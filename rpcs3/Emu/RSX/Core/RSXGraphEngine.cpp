@@ -20,6 +20,30 @@ namespace rsx
 		RSX_SHADER_CONTROL_PROGRAMMABLE_BLENDING |
 		RSX_SHADER_CONTROL_EMULATE_DEPTH_RANGE;
 
+	// Programmable blending reads back every color target declared by the surface target register.
+	// get_framebuffer_layout can drop individual targets (failed pitch check, color/depth aliasing, unused color),
+	// which leaves the backend with fewer bound attachments than the shader's mrt_buffers_count expects.
+	static bool has_complete_color_attachments(const rsx::context* ctx)
+	{
+		const auto& layout = ctx->fb.layout;
+		const auto mrt_indexes = rsx::utility::get_rtt_indexes(layout.target);
+
+		if (mrt_indexes.empty())
+		{
+			return false;
+		}
+
+		for (const auto& index : mrt_indexes)
+		{
+			if (!layout.color_addresses[index])
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	static bool evaluate_programmable_blending_state(rsx::context* ctx, u32& fragment_ctrl)
 	{
 		const bool is_blend_config_dirty = ctx->graphics_state.test(rsx::blend_config_dirty);
@@ -920,11 +944,14 @@ namespace rsx
 
 		// Programmable blending. Requires color attachments to read from.
 		if (RSX(m_ctx)->get_backend_config().supports_programmable_blending &&
-			!m_ctx->graphics_state.test(rsx::rtt_config_no_attachments))
+			!m_ctx->graphics_state.test(rsx::rtt_config_no_attachments) &&
+			has_complete_color_attachments(m_ctx))
 		{
 			expected_ctrl = m_ctx->program.fragment_program.ctrl & RSX_SHADER_CONTROL_PROGRAMMABLE_BLENDING;
 
-			if (m_ctx->graphics_state.test(rsx::pipeline_config_dirty))
+			// Also re-evaluate when PB is off, since it may have been suppressed by an incomplete framebuffer
+			// on an earlier draw without the blend configuration changing since.
+			if (m_ctx->graphics_state.test(rsx::pipeline_config_dirty) || !expected_ctrl)
 			{
 				evaluate_programmable_blending_state(m_ctx, expected_ctrl);
 			}
