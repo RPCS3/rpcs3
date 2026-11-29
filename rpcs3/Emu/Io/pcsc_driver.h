@@ -8,27 +8,37 @@
 #include <string_view>
 #include <vector>
 
-// Information about a detected card in a PC/SC reader
-struct pcsc_card_info
+// Presence and protocol flags for a detected card (scalar-only snapshot, zero heap allocations)
+struct pcsc_card_status
 {
 	bool present = false;
+	bool is_felica = false;
+	u8 felica_speed = 0; // 0 = default/unknown, 1 = 212 kbps, 2 = 424 kbps
+	bool is_mifare = false;
+	bool is_iso14443_4 = false;
+	bool is_type_b = false;
+	u8 sak = 0x00;
+	bool sak_valid = false;
+};
+
+// Information about a detected card in a PC/SC reader
+struct pcsc_card_info : pcsc_card_status
+{
 	std::vector<u8> atr;
 	std::vector<u8> uid;
 	std::vector<u8> pmm;
 	u16 system_code = 0xFFFF;
-	std::vector<u8> historical_bytes;
-	bool is_felica = false;
-	bool is_mifare = false;
-	bool is_iso14443_4 = false;
 	u16 atqa = 0x0000;
-	u8 sak = 0x00;
-	bool sak_valid = false;
+	std::vector<u8> historical_bytes;
+	std::vector<u8> ats;
 };
 
 // Cross-platform PC/SC smartcard / NFC reader driver
 class pcsc_driver
 {
 public:
+	static constexpr std::string_view fake_reader_name = "Fake";
+
 	pcsc_driver();
 	~pcsc_driver();
 
@@ -61,10 +71,17 @@ public:
 	// Disconnects from the current card
 	void disconnect_card(bool reset = false);
 
+	// Releases target session (resets auth / exits Part 3 mode, keeping non-reset handles warm until removal)
+	void release_target(bool reset_auth = false);
+
 	// Clears cached card identity information
 	void invalidate_card_cache();
 
-	// Returns card presence and identity information (UID, ATR, FeliCa/MIFARE type)
+	// Returns scalar card presence and protocol flags without copying vector fields.
+	// When verify_presence is false, returns the validated active session cache without re-polling PC/SC.
+	pcsc_card_status get_card_status(bool verify_presence = true);
+
+	// Returns card presence and identity information (UID, ATR, FeliCa/MIFARE type).
 	pcsc_card_info get_card_info();
 
 	// Sends APDU command via SCardTransmit and receives response (including SW1/SW2)
@@ -106,6 +123,27 @@ private:
 	struct impl;
 	std::unique_ptr<impl> m_impl;
 
+	// Populates and validates m_impl->m_cached_card_info while holding m_impl->m_mutex
+	bool ensure_card_info_locked(bool verify_presence);
+
 	// Configures reader hardware parameters (e.g. FeliCa polling on Identiv uTrust 370xF)
 	void configure_reader_if_needed();
+
+	// Opens a DIRECT handle for reader-level escape IOCTLs while holding m_impl->m_mutex
+	bool connect_direct_locked();
+
+	// Releases any temporary idle DIRECT handle while holding m_impl->m_mutex
+	void disconnect_direct_locked();
+
+	// Ensures an active shared T=0/T=1 card connection while holding m_impl->m_mutex
+	bool ensure_shared_card_locked();
+
+	// Stack-buffered / status-only internal transport helpers (caller holds m_impl->m_mutex)
+	bool transmit_apdu_buf(std::span<const u8> apdu, std::span<u8> rx_buf, usz& rx_len);
+	u16 transmit_apdu_sw(std::span<const u8> apdu);
+	bool control_buf(u32 control_code, std::span<const u8> in_data, std::span<u8> rx_buf, usz& rx_len);
+	bool send_escape_buf(std::span<const u8> escape_data, std::span<u8> rx_buf, usz& rx_len);
+
+	// Marks the reader as temporarily unavailable/disconnected while keeping the driver open for auto-reconnect
+	void mark_reader_disconnected(s64 ret);
 };
