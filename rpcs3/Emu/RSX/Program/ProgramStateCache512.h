@@ -206,9 +206,13 @@ static AVX512_ICL_FUNC u32 fragment_constant_slots(__m512i lo, __m512i hi)
 	// Adding 0b0110 carries bits 1/2 into bit 3
 	// We then need to OR bit 3 back into the result
 	const u32 candidateBits = ((matches & 0x66666666u) + 0x66666666u) | matches;
+	// Flow control instructions cannot have a data slot
+	const u32 lo_flow_ctl = _mm512_mask_test_epi32_mask(0x4444, lo, _mm512_set1_epi32(0x800000));
+	const u32 hi_flow_ctl = _mm512_mask_test_epi32_mask(0x4444, hi, _mm512_set1_epi32(0x800000));
+	const u32 flowControlBits = (lo_flow_ctl | (hi_flow_ctl << 16u)) << 1u;
 
 	// Returns a value we can use to lookup into the table
-	return _pext_u32(candidateBits, 0x88888888u);
+	return _pext_u32(candidateBits & ~flowControlBits, 0x88888888u);
 }
 
 static AVX512_ICL_FUNC NEVER_INLINE usz get_fragment_program_ucode_hash_512(const RSXFragmentProgram& program)
