@@ -19,6 +19,7 @@
 #include "Emu/RSX/Core/RSXRendererFactory.h"
 #include "Emu/RSX/Host/MM.h"
 #include "Emu/RSX/Host/RSXDMAWriter.h"
+#include "Emu/Io/openxr/openxr_thread.h"
 #include "Emu/RSX/NV47/HW/context_accessors.define.h"
 #include "Emu/Memory/vm_locking.h"
 
@@ -470,6 +471,10 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	m_device = const_cast<vk::render_device*>(&m_swapchain->get_device());
 	m_device->set_error_handler(vk::on_device_lost);
 
+#ifdef HAVE_OPENXR
+	m_openxr_share.create(m_device);
+#endif
+
 	vk::set_current_renderer(m_swapchain->get_device());
 	vk::init();
 
@@ -848,6 +853,21 @@ VKGSRender::~VKGSRender()
 
 	// Upscaler (references some global resources)
 	m_upscaler.reset();
+
+#ifdef HAVE_OPENXR
+	// No more frames for the headset
+	openxr::set_consumer(openxr::consumer::headset_rendering, false);
+
+	// The device is idle, so the copies of the frames that were not cleaned up yet are finished.
+	// Hand them to the OpenXR handler, so that their slots are freed.
+	for (auto& ctx : m_frame_context_storage)
+	{
+		m_openxr_share.on_frame_finished(std::exchange(ctx.openxr_frame, {}), true);
+	}
+
+	// Images imported from the OpenXR handler
+	m_openxr_share.destroy();
+#endif
 
 	// Heaps
 	vk::data_heap_manager::reset();
@@ -1312,28 +1332,26 @@ void VKGSRender::preload_shaders()
 	if (g_cfg.video.shadermode == shader_mode::async_with_interpreter ||
 		g_cfg.video.shadermode == shader_mode::interpreter_only)
 	{
-		std::unique_ptr<rsx::shader_loading_dialog> dlg = RSX(m_ctx)->overlay_manager()
+		std::unique_ptr<rsx::shader_loading_dialog_native> dlg = RSX(m_ctx)->overlay_manager()
 			? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
-			: std::make_unique<rsx::shader_loading_dialog>();
+			: nullptr;
+
 		m_shader_interpreter.preload(dlg.get());
-		dlg->close();
+
+		if (dlg)
+		{
+			dlg->close();
+		}
 	}
 
 	if (g_cfg.video.shadermode != shader_mode::interpreter_only)
 	{
-		if (!RSX(m_ctx)->overlay_manager())
-		{
-			m_frame->hide();
-			m_shaders_cache->load(nullptr);
-			m_frame->show();
-		}
-		else
-		{
-			rsx::shader_loading_dialog_native dlg(RSX(m_ctx));
+		std::unique_ptr<rsx::shader_loading_dialog_native> dlg = RSX(m_ctx)->overlay_manager()
+			? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
+			: nullptr;
 
-			// TODO: Handle window resize messages during loading on GPUs without OUT_OF_DATE_KHR support
-			m_shaders_cache->load(&dlg);
-		}
+		// TODO: Handle window resize messages during loading on GPUs without OUT_OF_DATE_KHR support
+		m_shaders_cache->load(dlg.get());
 	}
 }
 
@@ -2123,7 +2141,7 @@ void VKGSRender::load_program_env()
 			auto buf = m_fragment_constants_ring_info.map(m_fragment_constants_dynamic_offset, fragment_constants_size);
 
 			m_prog_buffer->fill_fragment_constants_buffer({ reinterpret_cast<float*>(buf), fragment_constants_size },
-				*ensure(m_fragment_prog), m_ctx->program.fragment_program, true);
+				*ensure(m_fragment_prog), m_ctx->program.fragment_program, false);
 
 			m_fragment_constants_ring_info.unmap();
 

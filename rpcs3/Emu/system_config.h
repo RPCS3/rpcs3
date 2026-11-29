@@ -163,6 +163,7 @@ struct cfg_root : cfg::node
 		cfg::_bool force_hw_MSAA_resolve{ this, "Force Hardware MSAA Resolve", false, true };
 		cfg::_bool stereo_enabled{ this, "3D Display Enabled", false };
 		cfg::_enum<stereo_render_mode_options> stereo_render_mode{ this, "3D Display Mode", stereo_render_mode_options::disabled, true };
+		cfg::_enum<openxr_render_mode> openxr_rendering{ this, "OpenXR Render Mode", openxr_render_mode::disabled, true };
 		cfg::_int<10, 99> screen_size{ this, "Screen size in inches", 24, false };
 		cfg::_bool debug_program_analyser{ this, "Debug Program Analyser", false };
 		cfg::_bool precise_zpass_count{ this, "Accurate ZCULL stats", true };
@@ -234,6 +235,8 @@ struct cfg_root : cfg::node
 		{
 			native_ui(cfg::node* _this) : cfg::node(_this, "Native UI") {}
 
+			cfg::_bool render_native_interface{ this, "Render native user interface", true, false };
+			cfg::_bool use_qt_osk{ this, "Use Qt On-Screen-Keyboard", false, false };
 			cfg::string default_font{ this, "Default Font", "Arial", false };
 		} ui{ this };
 
@@ -387,7 +390,6 @@ struct cfg_root : cfg::node
 		cfg::_bool show_mouse_and_keyboard_toggle_hint{ this, "Show mouse and keyboard toggle hint", true, true };
 		cfg::_bool show_fatal_error_hints{ this, "Show fatal error hints", false, true };
 		cfg::_bool show_capture_hints{ this, "Show capture hints", true, true };
-		cfg::_bool use_native_interface{ this, "Use native user interface", true };
 		cfg::_bool use_recursive_scan{this, "Use recursive scan", false};
 		cfg::string gdb_server{ this, "GDB Server", "127.0.0.1:2345" };
 		cfg::_bool silence_all_logs{ this, "Silence All Logs", false, true };
