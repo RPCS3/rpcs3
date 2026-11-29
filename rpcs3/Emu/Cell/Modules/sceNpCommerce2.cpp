@@ -412,9 +412,6 @@ error_code sceNpCommerce2GetCategoryContentsStart(u32 req_id, vm::cptr<char> cat
 	if (!categoryId || maxCountOfResults > SCE_NP_COMMERCE2_GETCAT_MAX_COUNT)
 		return SCE_NP_COMMERCE2_ERROR_INVALID_ARGUMENT;
 
-	if (startPosition > SCE_NP_COMMERCE2_GETCAT_MAX_COUNT)
-		return SCE_NP_COMMERCE2_ERROR_INVALID_INDEX;
-
 	return nph.get_product_manager().get_category_contents(req_id, categoryId.get_ptr(), startPosition, maxCountOfResults);
 }
 

@@ -22,7 +22,7 @@ namespace entitlement_key
 }
 
 inline static const std::string entitlements_engine_version = "1.0";
-inline static const std::regex entitlement_id_pattern(R"(^([A-Za-z0-9]{4,6}-[A-Za-z0-9]{9}_[0-9]{2})-[A-Za-z0-9_-]{6,}$)"); // Group 1 = Service ID
+inline static const std::regex entitlement_id_pattern(R"(^([A-Za-z0-9]{4,6}-[A-Za-z0-9]{9}_[0-9]{2})-[A-Za-z0-9]{6,}$)"); // Group 1 = Service ID
 
 namespace commerce2
 {
