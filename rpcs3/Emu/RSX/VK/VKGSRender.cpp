@@ -431,9 +431,7 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 		return;
 	}
 
-	bool gpu_found = false;
-	std::string adapter_name = g_cfg.video.vk.adapter;
-
+	const std::string adapter_name = g_cfg.video.vk.adapter;
 	display_handle_t display = m_frame->handle();
 
 #ifdef HAVE_X11
@@ -446,20 +444,19 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	}, display);
 #endif
 
-	for (auto &gpu : gpus)
+	auto selected_gpu = adapter_name.empty()
+		? gpus.end()
+		: std::ranges::find(gpus, adapter_name, FN(x.get_name()));
+
+	if (selected_gpu == gpus.end())
 	{
-		if (gpu.get_name() == adapter_name)
-		{
-			m_swapchain.reset(m_instance.create_swapchain(display, gpu));
-			gpu_found = true;
-			break;
-		}
+		selected_gpu = gpus.begin();
+		g_cfg.video.vk.adapter.set(selected_gpu->get_name());
+		rsx_log.warning("Configured GPU '%s' not found. Falling back to '%s'", adapter_name, selected_gpu->get_name());
 	}
 
-	if (!gpu_found || adapter_name.empty())
-	{
-		m_swapchain.reset(m_instance.create_swapchain(display, gpus[0]));
-	}
+	ensure(selected_gpu != gpus.end());
+	m_swapchain.reset(m_instance.create_swapchain(display, *selected_gpu));
 
 	if (!m_swapchain)
 	{
@@ -939,9 +936,34 @@ std::string VKGSRender::configured_logical_id() const
 
 	// An empty adapter selects the default GPU, which is the one in use
 	const std::string adapter = g_cfg.video.vk.adapter.to_string();
-	return adapter.empty()
-		? logical_id()
-		: "Vulkan | " + adapter;
+	if (adapter.empty())
+	{
+		// Default config. Return running config.
+		return logical_id();
+	}
+
+	const std::string configured_id = "Vulkan | " + adapter;
+	if (!m_device) [[ unlikely ]]
+	{
+		return configured_id;
+	}
+
+	const auto current_gpu = m_device->gpu().get_name();
+	if (adapter == current_gpu) [[ likely ]]
+	{
+		return configured_id;
+	}
+
+	// Adapter name does not match what we are currently running. Check if the selected GPU name is actually legit
+	if (!m_instance.is_gpu(adapter))
+	{
+		// Invalid config. Return running config
+		g_cfg.video.vk.adapter.set(current_gpu);
+		return logical_id();
+	}
+
+	// Real configuration change happened.
+	return configured_id;
 }
 
 bool VKGSRender::on_access_violation(rsx::context* ctx, u32 address, bool is_writing)
