@@ -19,6 +19,8 @@
 
 LOG_CHANNEL(patch_log, "PAT");
 
+extern u32 ppu_generate_id(std::string_view name);
+
 template <>
 void fmt_class_string<YAML::NodeType::value>::format(std::string& out, u64 arg)
 {
@@ -1235,6 +1237,10 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 			// Record the insertion point as a faux block.
 			g_fxo->need<ppu_patch_block_registry_t>();
 			g_fxo->get<ppu_patch_block_registry_t>().block_addresses.insert(resval);
+
+			// The return hook is a host callback too, not a non-returning GHC function
+			// ARM64 must escape to the gateway if this callback returns
+			g_fxo->get<ppu_patch_block_registry_t>().block_addresses.insert(addr + static_cast<u32>(p.value.long_value) * 4);
 
 			// Keep the initialized helper extent separate from its allocation padding
 			auto& ranges = g_fxo->get<ppu_patch_block_registry_t>().code_ranges;
