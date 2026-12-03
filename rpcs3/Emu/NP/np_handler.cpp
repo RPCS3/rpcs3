@@ -2054,7 +2054,12 @@ namespace np
 
 		auto ent_info = get_entitlement_info(service_id, ent_id);
 
-		if (ent_info.has_value())
+		if (!ent_info.has_value())
+		{
+			return SCE_NP_ERROR_ID_NOT_FOUND;
+		}
+
+		if (entitlement)
 		{
 			std::memset(entitlement.get_ptr(), 0, sizeof(SceNpEntitlement));
 			strcpy_trunc(entitlement->id.data, ent_id);
@@ -2064,11 +2069,9 @@ namespace np
 			entitlement->type = ent_info->type;
 			entitlement->remaining_count = ent_info->remaining;
 			entitlement->consumed_count = ent_info->consumed;
-
-			return CELL_OK;
 		}
 
-		return SCE_NP_ERROR_ID_NOT_FOUND;
+		return CELL_OK;
 	}
 
 	error_code np_handler::consume_entitlement(const char* service_id, const char* entitlement_id, u32 count)
