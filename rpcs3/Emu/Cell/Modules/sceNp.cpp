@@ -4474,7 +4474,7 @@ error_code sceNpManagerGetEntitlementById(vm::cptr<char> entId, vm::ptr<SceNpEnt
 		return SCE_NP_ERROR_NOT_INITIALIZED;
 	}
 
-	if (!entId || !ent)
+	if (!entId)
 	{
 		return SCE_NP_ERROR_INVALID_ARGUMENT;
 	}
