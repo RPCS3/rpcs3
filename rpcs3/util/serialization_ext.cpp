@@ -63,6 +63,11 @@ bool uncompressed_serialization_file_handler::handle_file_op(utils::serial& ar, 
 
 	if (pos == 0 && size == umax)
 	{
+		if (ar.pos == ar.data_offset)
+		{
+			return true;
+		}
+
 		// Discard loaded data until pos if profitable
 		const usz limit = ar.data_offset + ar.data.size();
 
@@ -356,6 +361,11 @@ bool compressed_serialization_file_handler::handle_file_op(utils::serial& ar, us
 
 	if (pos == 0 && size == umax)
 	{
+		if (ar.pos == ar.data_offset)
+		{
+			return true;
+		}
+
 		// Discard loaded data until pos if profitable
 		const usz limit = ar.data_offset + ar.data.size();
 
@@ -913,6 +923,11 @@ bool compressed_zstd_serialization_file_handler::handle_file_op(utils::serial& a
 
 	if (pos == 0 && size == umax)
 	{
+		if (ar.pos == ar.data_offset)
+		{
+			return true;
+		}
+
 		// Discard loaded data until pos if profitable
 		const usz limit = ar.data_offset + ar.data.size();
 
