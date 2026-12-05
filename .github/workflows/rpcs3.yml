@@ -9,6 +9,11 @@ on:
       - master # Only trigger push event on 'master' branch
   pull_request:
   workflow_dispatch:
+    inputs:
+      clean_caches:
+        description: 'Remove all code caches before building'
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
@@ -68,7 +73,7 @@ jobs:
           echo "clean=$found" >> "$GITHUB_OUTPUT"
 
       - name: Remove all code caches
-        if: steps.labels.outputs.clean == 'true'
+        if: steps.labels.outputs.clean == 'true' || inputs.clean_caches
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,7 +88,7 @@ jobs:
             echo "Removing $key (id $id)"
             gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" --silent
           done < code_caches.tsv
-          echo "Removed $(wc -l < code_caches.tsv) code cache(s) after merging a 'Shaders' or 'CI: Disable Build Caches' PR." >> "$GITHUB_STEP_SUMMARY"
+          echo "Removed $(wc -l < code_caches.tsv) code cache(s)." >> "$GITHUB_STEP_SUMMARY"
 
   Linux_Build:
     # Only run push event on master branch of main repo, but run all PRs
