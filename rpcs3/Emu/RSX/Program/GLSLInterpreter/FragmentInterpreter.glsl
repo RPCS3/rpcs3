@@ -589,7 +589,9 @@ void main()
 			test_addr = -1;
 			jump_addr = -1;
 		}
-		else if (ip == loop_end_addr)
+
+		// NOTE: The ENDIF we jumped to can also be the loop end.
+		if (ip == loop_end_addr)
 		{
 			if (counter > 0)
 			{
@@ -647,14 +649,11 @@ void main()
 			case RSX_FP_OPCODE_REP:
 				if (check_cond())
 				{
-					ur0 = GET_INST_BITS(2, 10, 8);                // Start
-					ur1 = GET_INST_BITS(2, 2, 8);                 // End
-					if (ur1 > ur0)
+					// Iteration count. Init and increment only drive the loop index register which programs cannot even access.
+					ur0 = GET_INST_BITS(2, 2, 8);
+					if (ur0 > 0u)
 					{
-						counter = int(ur1 - ur0 - 1);             // RANGE
-						ir0 = int(GET_INST_BITS(2, 19, 8));       // STEP
-						counter = max(counter, 0) / max(ir0, 1);  // ITERATIONS
-
+						counter = int(ur0) - 1;   // Remaining iterations after the first pass
 						loop_start_addr = ip + 1;
 						loop_end_addr = int(inst.words.w >> 2);
 						continue;
