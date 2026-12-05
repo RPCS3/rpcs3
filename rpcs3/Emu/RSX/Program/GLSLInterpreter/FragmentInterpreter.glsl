@@ -625,13 +625,13 @@ void main()
 				if (check_cond()) inst.end = true;
 				continue;
 			case RSX_FP_OPCODE_IFE:
-				ur0 = GET_INST_BITS(2, 0, 31); // ELSE addr
+				ur1 = GET_INST_BITS(2, 0, 31); // ELSE addr
 				if (check_cond())
 				{
 					// We've entered the IF block. Set up an exit trap to skip the ELSE block.
-					if (ur0 < inst.words.w)                  // If ELSE address is before ENDIF address..
+					if (ur1 < inst.words.w)                  // If ELSE address is before ENDIF address..
 					{
-						test_addr = int(ur0 >> 2u);           // When we reach ELSE block...
+						test_addr = int(ur1 >> 2u);           // When we reach ELSE block...
 						jump_addr = int(inst.words.w >> 2u);  // Jump to ENDIF
 					}
 					// If simple IF..ENDIF, do nothing
@@ -639,7 +639,7 @@ void main()
 				else
 				{
 					// Go to ELSE path. If ELSE is not provided, it matches ENDIF address.
-					ip = int(ur0 >> 2u);
+					ip = int(ur1 >> 2u);
 					inst_length = 0;
 				}
 				continue;
