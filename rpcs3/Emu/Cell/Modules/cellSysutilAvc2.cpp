@@ -83,6 +83,9 @@ void fmt_class_string<CellSysutilAvc2AttributeId>::format(std::string& out, u64 
 }
 
 struct avc2_cb_handle_t{};
+struct avc2_settings;
+static void avc2_restore_voice_engine(const avc2_settings& settings);
+
 struct avc2_settings
 {
 	avc2_settings() = default;
@@ -92,6 +95,7 @@ struct avc2_settings
 
 	SAVESTATE_INIT_POS(52);
 
+	mutable shared_mutex mutex;
 	shared_mutex mutex_cb;
 	vm::ptr<CellSysutilAvc2Callback> avc2_cb{};
 	vm::ptr<void> avc2_cb_arg{};
@@ -143,6 +147,7 @@ struct avc2_settings
 		}
 
 		save(ar);
+		avc2_restore_voice_engine(*this);
 	}
 
 	void save(utils::serial& ar)
@@ -154,6 +159,17 @@ struct avc2_settings
 		if (ar.is_writing() || version >= 2)
 		{
 			ar(voice_muting_players, voice_muting, video_muting, speaker_muting, speaker_volume_level);
+		}
+
+		if (ar.is_writing() || version >= 3)
+		{
+			ar(loaded, streaming, voice_detection, ctx_id, max_speakers, max_players);
+			ar(voice_detect_event_type, voice_detect_interval_time, voice_detect_signal_level, voice_max_bitrate, voice_data_fec,
+				voice_packet_contention, voice_dtx_mode, mic_status_detection, mic_setting_notification, voice_muting_notification, camera_status_detection);
+		}
+		else
+		{
+			loaded = !!avc2_cb;
 		}
 	}
 
@@ -478,20 +494,27 @@ public:
 	{
 		while (thread_ctrl::state() != thread_state::aborting)
 		{
-			thread_ctrl::wait_on(wakey, 0, 5000);
-			wakey.store(0);
-
-			std::lock_guard lock(mutex);
-			update_enabled_nl();
-			process_network_nl();
-			refresh_members_nl();
-
-			if (loaded && streaming && voice_chat_enabled)
+			if (!wakey)
 			{
-				capture_nl();
-				process_playback_nl();
-				send_periodic_status_nl();
+				thread_ctrl::wait_on(wakey, 0);
+				continue;
 			}
+
+			{
+				std::lock_guard lock(mutex);
+				update_enabled_nl();
+				process_network_nl();
+				refresh_members_nl();
+
+				if (loaded && streaming && voice_chat_enabled)
+				{
+					capture_nl();
+					process_playback_nl();
+					send_periodic_status_nl();
+				}
+			}
+
+			thread_ctrl::wait_for(5000);
 		}
 
 		std::lock_guard lock(mutex);
@@ -511,7 +534,8 @@ public:
 		logged_first_receive.store(false);
 		logged_first_mix.store(false);
 		logged_dtx_warning.store(false);
-		wake_up();
+		wakey.store(1);
+		wakey.notify_one();
 	}
 
 	void unload()
@@ -534,6 +558,7 @@ public:
 		logged_first_mix.store(false);
 		logged_dtx_warning.store(false);
 		close_microphone_nl();
+		wakey.store(0);
 	}
 
 	bool join_room(u64 new_room_id)
@@ -552,7 +577,6 @@ public:
 		members.clear();
 		refresh_members_nl(true);
 		send_mic_status_nl();
-		wake_up();
 		return true;
 	}
 
@@ -631,7 +655,6 @@ public:
 		streaming = enabled;
 		reset_audio_nl();
 		send_mic_status_nl();
-		wake_up();
 	}
 
 	void set_voice_detection(bool enabled)
@@ -807,12 +830,6 @@ private:
 	steady_clock::time_point local_last_event{};
 	steady_clock::time_point last_no_peer_warning{};
 	bool local_talking = false;
-
-	void wake_up()
-	{
-		wakey.store(1);
-		wakey.notify_one();
-	}
 
 	// Opens or closes the microphone and clears all pending audio to match the streaming state and the voice chat setting
 	void reset_audio_nl()
@@ -1426,6 +1443,24 @@ private:
 
 using avc2_voice_thread = named_thread<avc2_voice_engine>;
 
+static void avc2_restore_voice_engine(const avc2_settings& settings)
+{
+	auto engine = g_fxo->try_get<avc2_voice_thread>();
+	if (!engine || !settings.loaded)
+	{
+		return;
+	}
+
+	engine->load(settings.ctx_id, settings.max_players, settings.max_speakers, settings.mic_out_stream_sharing != 0);
+	engine->set_voice_muting(settings.voice_muting);
+	engine->set_speaker(settings.speaker_muting, settings.speaker_volume_level);
+	engine->set_attributes(settings.voice_detect_event_type, settings.voice_detect_interval_time,
+		settings.voice_detect_signal_level, settings.voice_data_fec != 0, settings.voice_dtx_mode != 0,
+		settings.mic_status_detection != 0);
+	engine->set_voice_detection(settings.voice_detection);
+	engine->set_streaming(settings.streaming);
+}
+
 void cellSysutilAvc2MixVoice(f32* out_buffer, u32 sample_count, u32 channel_count, f32 master_volume)
 {
 	if (auto engine = g_fxo->try_get<avc2_voice_thread>())
@@ -1464,6 +1499,7 @@ static void avc2_leave_session(avc2_settings& settings)
 void cellSysutilAvc2NotifyRoomDestroyed(u64 room_id)
 {
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded || !settings.joined || settings.room_id != room_id)
 	{
 		return;
@@ -1488,6 +1524,7 @@ error_code cellSysutilAvc2GetPlayerInfo(vm::cptr<SceNpMatching2RoomMemberId> pla
 	if (!player_id || !player_info)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!settings.joined)
@@ -1526,6 +1563,7 @@ error_code cellSysutilAvc2JoinChat(vm::cptr<SceNpMatching2RoomId> room_id, vm::p
 	// NOTE: room_id should be null if the current mode is Direct WAN/LAN
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
@@ -1561,6 +1599,7 @@ error_code cellSysutilAvc2StopStreaming()
 {
 	cellSysutilAvc2.notice("cellSysutilAvc2StopStreaming()");
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	settings.streaming = false;
@@ -1588,6 +1627,7 @@ error_code cellSysutilAvc2GetVideoMuting(vm::ptr<u8> muting)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	*muting = settings.video_muting;
 
 	return CELL_OK;
@@ -1640,6 +1680,7 @@ error_code cellSysutilAvc2SetVoiceMuting(u8 muting)
 	cellSysutilAvc2.notice("cellSysutilAvc2SetVoiceMuting(muting=0x%x)", muting);
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (muting > 1)
@@ -1654,6 +1695,7 @@ error_code cellSysutilAvc2StartVoiceDetection()
 {
 	cellSysutilAvc2.notice("cellSysutilAvc2StartVoiceDetection()");
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	settings.voice_detection = true;
@@ -1665,6 +1707,7 @@ error_code cellSysutilAvc2StopVoiceDetection()
 {
 	cellSysutilAvc2.notice("cellSysutilAvc2StopVoiceDetection()");
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	settings.voice_detection = false;
@@ -1680,6 +1723,7 @@ error_code cellSysutilAvc2GetAttribute(vm::ptr<CellSysutilAvc2Attribute> attr)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 
@@ -1730,6 +1774,7 @@ error_code cellSysutilAvc2SetSpeakerVolumeLevel(f32 level)
 	cellSysutilAvc2.notice("cellSysutilAvc2SetSpeakerVolumeLevel(level=%f)", level);
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!std::isfinite(level) || level < 0.0f || level > 40.0f)
@@ -1841,6 +1886,7 @@ error_code cellSysutilAvc2SetVideoMuting(u8 muting)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	settings.video_muting = muting;
 
 	return CELL_OK;
@@ -1851,6 +1897,7 @@ error_code cellSysutilAvc2SetPlayerVoiceMuting(SceNpMatching2RoomMemberId member
 	cellSysutilAvc2.trace("cellSysutilAvc2SetPlayerVoiceMuting(member_id=0x%x, muting=0x%x)", member_id, muting);
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!settings.joined)
@@ -1881,8 +1928,9 @@ error_code cellSysutilAvc2Unload()
 	cellSysutilAvc2.notice("cellSysutilAvc2Unload()");
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 
-	std::lock_guard lock(settings.mutex_cb);
+	std::lock_guard lock_cb(settings.mutex_cb);
 
 	if (!settings.avc2_cb)
 	{
@@ -1910,6 +1958,7 @@ error_code cellSysutilAvc2UnloadAsync()
 	cellSysutilAvc2.notice("cellSysutilAvc2UnloadAsync()");
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	settings.register_leave_on_unload();
@@ -1945,6 +1994,7 @@ error_code cellSysutilAvc2GetSpeakerVolumeLevel(vm::ptr<f32> level)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	*level = settings.speaker_volume_level;
@@ -1969,6 +2019,7 @@ error_code cellSysutilAvc2MicRead(vm::ptr<void> ptr, vm::ptr<u32> pSize)
 	cellSysutilAvc2.trace("cellSysutilAvc2MicRead(ptr=*0x%x, pSize=*0x%x)", ptr, pSize);
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 
@@ -2001,6 +2052,7 @@ error_code cellSysutilAvc2GetPlayerVoiceMuting(SceNpMatching2RoomMemberId member
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!settings.joined)
@@ -2020,6 +2072,7 @@ error_code cellSysutilAvc2JoinChatRequest(vm::cptr<SceNpMatching2RoomId> room_id
 	// NOTE: room_id should be null if the current mode is Direct WAN/LAN
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
@@ -2055,6 +2108,7 @@ error_code cellSysutilAvc2StartStreaming()
 {
 	cellSysutilAvc2.notice("cellSysutilAvc2StartStreaming()");
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	settings.streaming = true;
@@ -2152,6 +2206,7 @@ error_code cellSysutilAvc2LeaveChatRequest()
 	cellSysutilAvc2.notice("cellSysutilAvc2LeaveChatRequest()");
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!settings.joined)
@@ -2168,7 +2223,9 @@ error_code cellSysutilAvc2IsMicAttached(vm::ptr<u8> status)
 
 	if (!status)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
-	if (!g_fxo->get<avc2_settings>().loaded)
+	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
+	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 
 	*status = g_fxo->get<avc2_voice_thread>().microphone_status();
@@ -2190,6 +2247,7 @@ error_code cellSysutilAvc2GetSpeakerMuting(vm::ptr<u8> muting)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	*muting = settings.speaker_muting;
@@ -2216,6 +2274,7 @@ error_code cellSysutilAvc2EnumPlayers(vm::ptr<s32> players_num, vm::ptr<SceNpMat
 	if (!players_num)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!settings.joined)
@@ -2259,6 +2318,7 @@ error_code cellSysutilAvc2LeaveChat(vm::ptr<CellSysutilAvc2EventId> eventId, vm:
 {
 	cellSysutilAvc2.notice("cellSysutilAvc2LeaveChat(eventId=*0x%x, eventParam=*0x%x)", eventId, eventParam);
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (!settings.joined)
@@ -2274,6 +2334,7 @@ error_code cellSysutilAvc2SetSpeakerMuting(u8 muting)
 	cellSysutilAvc2.notice("cellSysutilAvc2SetSpeakerMuting(muting=0x%x)", muting);
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	if (muting > 1)
@@ -2298,6 +2359,7 @@ error_code cellSysutilAvc2Load_shared(SceNpMatching2ContextId ctx_id, u32 /*cont
 	}
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 
 	switch (init_param->media_type)
 	{
@@ -2364,7 +2426,7 @@ error_code cellSysutilAvc2Load_shared(SceNpMatching2ContextId ctx_id, u32 /*cont
 			return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 		}
 
-		std::lock_guard lock(settings.mutex_cb);
+		std::lock_guard lock_cb(settings.mutex_cb);
 
 		if (settings.avc2_cb)
 		{
@@ -2513,6 +2575,7 @@ error_code cellSysutilAvc2SetAttribute(vm::cptr<CellSysutilAvc2Attribute> attr)
 
 	cellSysutilAvc2.notice("cellSysutilAvc2SetAttribute(%s=%d)", attr->attr_id, attr->attr_param.int_param);
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	const u64 value = attr->attr_param.int_param;
@@ -2583,12 +2646,13 @@ error_code cellSysutilAvc2Unload2(u32 mediaType)
 	cellSysutilAvc2.notice("cellSysutilAvc2Unload2(mediaType=0x%x)", mediaType);
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 
 	switch (mediaType)
 	{
 	case CELL_SYSUTIL_AVC2_VOICE_CHAT:
 	{
-		std::lock_guard lock(settings.mutex_cb);
+		std::lock_guard lock_cb(settings.mutex_cb);
 
 		if (!settings.avc2_cb)
 		{
@@ -2598,15 +2662,15 @@ error_code cellSysutilAvc2Unload2(u32 mediaType)
 		// TODO: return error if the video chat is still loaded (probably CELL_AVC2_ERROR_INVALID_STATUS)
 		settings.register_leave_on_unload();
 		sysutil_unregister_cb_with_id<avc2_cb_handle_t>();
-			settings.avc2_cb = vm::null;
-			settings.avc2_cb_arg = vm::null;
-			g_fxo->get<avc2_voice_thread>().unload();
-			settings.loaded = false;
-			settings.joined = false;
-			settings.streaming = false;
-			settings.voice_detection = false;
-			settings.room_id = 0;
-			settings.local_member_id = 0;
+		settings.avc2_cb = vm::null;
+		settings.avc2_cb_arg = vm::null;
+		g_fxo->get<avc2_voice_thread>().unload();
+		settings.loaded = false;
+		settings.joined = false;
+		settings.streaming = false;
+		settings.voice_detection = false;
+		settings.room_id = 0;
+		settings.local_member_id = 0;
 		break;
 	}
 	case CELL_SYSUTIL_AVC2_VIDEO_CHAT:
@@ -2629,6 +2693,7 @@ error_code cellSysutilAvc2UnloadAsync2(u32 mediaType)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	auto& settings = g_fxo->get<avc2_settings>();
+	std::lock_guard lock(settings.mutex);
 	if (mediaType == CELL_SYSUTIL_AVC2_VOICE_CHAT && !settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 
@@ -2680,6 +2745,7 @@ error_code cellSysutilAvc2GetVoiceMuting(vm::ptr<u8> muting)
 		return CELL_AVC2_ERROR_INVALID_ARGUMENT;
 
 	const auto& settings = g_fxo->get<avc2_settings>();
+	reader_lock lock(settings.mutex);
 	if (!settings.loaded)
 		return CELL_AVC2_ERROR_NOT_INITIALIZED;
 	*muting = settings.voice_muting;
