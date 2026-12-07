@@ -3091,7 +3091,6 @@ namespace rsx
 			u8 subsurface_count = 1;
 			size3f scale{ 1.f, 1.f, 1.f };
 
-			// Decoded width, captured before the pitch fixup below may shrink attributes.width
 			const u16 decoded_width = attributes.width;
 
 			const auto packed_pitch = get_format_packed_pitch(attributes.gcm_format, attributes.width, !tex.border_type(), attributes.swizzled);
@@ -3159,12 +3158,10 @@ namespace rsx
 
 			if (is_unnormalized)
 			{
-				// Applied after the attribute decode above so every dimension (including depth) is valid
 				switch (extended_dimension)
 				{
 				case rsx::texture_dimension_extended::texture_dimension_cubemap:
-					// Cubemap coordinates are a direction: scaling the components unevenly would rotate it. HW behavior is unverified
-					break;
+					fmt::throw_exception("Unnormalized cubemap textures are not supported");
 				case rsx::texture_dimension_extended::texture_dimension_3d:
 					scale.depth /= attributes.depth;
 					[[ fallthrough ]];
