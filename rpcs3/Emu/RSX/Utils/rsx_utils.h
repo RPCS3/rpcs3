@@ -428,8 +428,8 @@ namespace rsx
 
 			const auto scale_edge = [&](u16 value) -> u16
 			{
-				const s64 numerator = 2 * s64{value} * scaled_clip - clip;
-				const s64 denominator = 2 * s64{clip};
+				const s32 numerator = 2 * s32{value} * static_cast<s32>(scaled_clip) - clip;
+				const s32 denominator = 2 * s32{clip};
 				return static_cast<u16>(numerator > 0 ? (numerator + denominator - 1) / denominator : 0);
 			};
 

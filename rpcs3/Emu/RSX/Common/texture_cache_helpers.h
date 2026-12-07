@@ -596,15 +596,15 @@ namespace rsx
 			// centre of the first or last guest texel still reads the host texel that straddles the edge, mostly outside the region.
 			// Keep the clamp on the centres of the outermost host texels that lie fully inside the region.
 			// An axis whose host size is not given or is a multiple of its guest size (no scaling, integer scales) keeps the guest clamp.
-			const auto clamp_to_host_texels = [](f32& clamp_min, f32& clamp_max, s64 region_offset, s64 region_size, s64 guest_size, s64 host_size)
+			const auto clamp_to_host_texels = [](f32& clamp_min, f32& clamp_max, s32 region_offset, s32 region_size, s32 guest_size, s32 host_size)
 			{
 				if (guest_size <= 0 || host_size <= 0 || host_size % guest_size == 0)
 				{
 					return;
 				}
 
-				const s64 first = (region_offset * host_size + guest_size - 1) / guest_size;  // ceil(start * scale)
-				const s64 end = ((region_offset + region_size) * host_size) / guest_size;     // floor(end * scale)
+				const s32 first = (region_offset * host_size + guest_size - 1) / guest_size;  // ceil(start * scale)
+				const s32 end = ((region_offset + region_size) * host_size) / guest_size;     // floor(end * scale)
 
 				if (first < end)
 				{
