@@ -958,32 +958,38 @@ namespace rsx
 		void ZCULL_control::on_report_completed(vm::addr_t address)
 		{
 			const auto location = rsx::classify_location(address);
-			if (!m_pages_accessed[location])
-			{
-				const auto page_address = utils::page_start(static_cast<u32>(address));
-				std::scoped_lock lock(m_pages_mutex);
 
-				if (auto found = m_locked_pages[location].find(page_address);
-					found != m_locked_pages[location].end())
-				{
-					auto& page = found->second;
-
-					ensure(page.has_refs());
-					page.release();
-				}
-			}
-
+			// The flag is only raised once all page refs have been converted to in-flight reports, so a set flag can be trusted without the lock
 			if (m_pages_accessed[location])
 			{
 				m_critical_reports_in_flight--;
+				return;
 			}
+
+			std::scoped_lock lock(m_pages_mutex);
+
+			// Sanity-check
+			if (m_pages_accessed[location])
+			{
+				m_critical_reports_in_flight--;
+				return;
+			}
+
+			const auto page_address = utils::page_start(static_cast<u32>(address));
+			const auto found = m_locked_pages[location].find(page_address);
+			if (found == m_locked_pages[location].end())
+			{
+				return;
+			}
+
+			ensure(found->second.has_refs());
+			found->second.release();
 		}
 
 		void ZCULL_control::disable_optimizations(::rsx::thread*, u32 location)
 		{
 			// Externally synchronized
 			rsx_log.warning("Reports area at location %s was accessed. ZCULL optimizations will be disabled.", location_tostring(location));
-			m_pages_accessed[location] = true;
 
 			// Unlock pages
 			for (auto& p : m_locked_pages[location])
@@ -1005,6 +1011,9 @@ namespace rsx
 			}
 
 			m_locked_pages[location].clear();
+
+			// Raise the flag last. Unlocked readers rely on it meaning the pages are unprotected and all refs are counted as in-flight.
+			m_pages_accessed[location] = true;
 		}
 
 		bool ZCULL_control::on_access_violation(u32 address)
@@ -1018,49 +1027,49 @@ namespace rsx
 				return false;
 			}
 
-			bool need_disable_optimizations = false;
 			{
 				reader_lock lock(m_pages_mutex);
 
-				if (auto found = m_locked_pages[location].find(page_address);
-					found != m_locked_pages[location].end())
+				auto& pages = m_locked_pages[location];
+				if (auto found = pages.find(page_address);
+					found == pages.end() || found->second.prot == utils::protection::rw)
 				{
-					lock.upgrade();
+					// Not one of ours
+					return false;
+				}
 
-					auto& fault_page = m_locked_pages[location][page_address];
-					if (fault_page.prot != utils::protection::rw)
-					{
-						if (fault_page.has_refs())
-						{
-							// R/W to active block
-							need_disable_optimizations = true;    // Defer actual operation
-							m_pages_accessed[location] = true;
-						}
-						else
-						{
-							// R/W to stale block, unload it and move on
-							utils::memory_protect(vm::base(page_address), utils::get_page_size(), utils::protection::rw);
-							m_locked_pages[location].erase(page_address);
+				lock.upgrade();
 
-							return true;
-						}
-					}
+				// Sanity-check
+				const auto found = pages.find(page_address);
+				if (found == pages.end())
+				{
+					return true;
+				}
+
+				if (!found->second.has_refs())
+				{
+					// R/W to stale block, unload it and move on
+					utils::memory_protect(vm::base(page_address), utils::get_page_size(), utils::protection::rw);
+					pages.erase(found);
+					return true;
 				}
 			}
 
-			// Deadlock avoidance, do not pause RSX FIFO eng while holding the pages lock
-			if (need_disable_optimizations)
-			{
-				auto thr = rsx::get_current_renderer();
-				rsx::eng_lock rlock(thr);
-				std::scoped_lock lock(m_pages_mutex);
-				disable_optimizations(thr, location);
+			// R/W to active block. Deadlock avoidance, do not pause RSX FIFO eng while holding the pages lock.
+			auto thr = rsx::get_current_renderer();
+			rsx::eng_lock rlock(thr);
+			std::scoped_lock lock(m_pages_mutex);
 
-				thr->eng_interrupt_mask |= rsx::pipe_flush_interrupt;
-				return true;
+			// Sanity-check
+			if (!m_pages_accessed[location])
+			{
+				disable_optimizations(thr, location);
 			}
 
-			return false;
+			// Always request the pipe flush since the guest is polling a report that is still pending
+			thr->eng_interrupt_mask |= rsx::pipe_flush_interrupt;
+			return true;
 		}
 
 

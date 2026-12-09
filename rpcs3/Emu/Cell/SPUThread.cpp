@@ -6688,7 +6688,7 @@ bool spu_thread::stop_and_signal(u32 code)
 		state += cpu_flag::stop + cpu_flag::wait + cpu_flag::ret;
 		set_status_npc();
 
-		status_npc.notify_one();
+		status_npc.notify_all();
 
 		int_ctrl[2].set(SPU_INT2_STAT_SPU_STOP_AND_SIGNAL_INT);
 		check_state();

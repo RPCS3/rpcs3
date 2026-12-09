@@ -483,6 +483,9 @@ target_sources(rpcs3_emu PRIVATE
     NP/upnp_config.cpp
     NP/upnp_handler.cpp
     NP/ip_address.cpp
+	NP/cmrc2_entitlements.cpp
+	NP/cmrc2_products.cpp
+	NP/cmrc2_util.cpp
     NP/generated/np2_structs.pb.cc
 )
 
@@ -571,7 +574,6 @@ target_sources(rpcs3_emu PRIVATE
     RSX/Overlays/overlay_user_list_dialog.cpp
     RSX/Overlays/overlay_utils.cpp
     RSX/Overlays/overlay_video.cpp
-    RSX/Overlays/Shaders/shader_loading_dialog.cpp
     RSX/Overlays/Shaders/shader_loading_dialog_native.cpp
     RSX/Program/Assembler/FPASM.cpp
     RSX/Program/Assembler/FPOpcodes.cpp
