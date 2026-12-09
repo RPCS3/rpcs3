@@ -1316,6 +1316,16 @@ void cellSysutilAvc2MixVoice(f32* out_buffer, u32 sample_count, u32 channel_coun
 	}
 }
 
+bool cellSysutilAvc2IsLoaded()
+{
+	if (auto settings = g_fxo->try_get<avc2_settings>())
+	{
+		reader_lock lock(settings->mutex);
+		return settings->loaded;
+	}
+	return false;
+}
+
 std::vector<avc2_voice_chat_member> cellSysutilAvc2GetVoiceChatMembers()
 {
 	if (auto engine = g_fxo->try_get<avc2_voice_thread>())
