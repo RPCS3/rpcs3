@@ -153,6 +153,7 @@ target_sources(rpcs3_emu PRIVATE
     Audio/audio_utils.cpp
     Audio/AudioDumper.cpp
     Audio/AudioBackend.cpp
+    Audio/microphone_device.cpp
     Audio/Cubeb/CubebBackend.cpp
     Audio/Cubeb/cubeb_enumerator.cpp
 )

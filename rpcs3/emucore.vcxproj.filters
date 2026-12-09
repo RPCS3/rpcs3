@@ -1381,6 +1381,9 @@
     <ClCompile Include="Emu\Audio\audio_utils.cpp">
       <Filter>Emu\Audio</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Audio\microphone_device.cpp">
+      <Filter>Emu\Audio</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\Cell\ErrorCodes.cpp">
       <Filter>Emu\Cell</Filter>
     </ClCompile>
@@ -2243,6 +2246,9 @@
     <ClInclude Include="Emu\Cell\Modules\cellVoice.h">
       <Filter>Emu\Cell\Modules</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\Cell\Modules\voice_chat_utils.h">
+      <Filter>Emu\Cell\Modules</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\Cell\Modules\cellCelp8Enc.h">
       <Filter>Emu\Cell\Modules</Filter>
     </ClInclude>
@@ -2956,6 +2962,9 @@
       <Filter>Emu\GPU\RSX\Overlays\Trophies</Filter>
     </ClInclude>
     <ClInclude Include="Emu\Audio\audio_utils.h">
+      <Filter>Emu\Audio</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\microphone_device.h">
       <Filter>Emu\Audio</Filter>
     </ClInclude>
     <ClInclude Include="util\video_source.h">
