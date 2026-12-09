@@ -3091,22 +3091,7 @@ namespace rsx
 			u8 subsurface_count = 1;
 			size3f scale{ 1.f, 1.f, 1.f };
 
-			if (is_unnormalized)
-			{
-				switch (extended_dimension)
-				{
-				case rsx::texture_dimension_extended::texture_dimension_3d:
-				case rsx::texture_dimension_extended::texture_dimension_cubemap:
-					scale.depth /= attributes.depth;
-					[[ fallthrough ]];
-				case rsx::texture_dimension_extended::texture_dimension_2d:
-					scale.height /= attributes.height;
-					[[ fallthrough ]];
-				default:
-					scale.width /= attributes.width;
-					break;
-				}
-			}
+			const u16 decoded_width = attributes.width;
 
 			const auto packed_pitch = get_format_packed_pitch(attributes.gcm_format, attributes.width, !tex.border_type(), attributes.swizzled);
 			if (!attributes.swizzled) [[likely]]
@@ -3169,6 +3154,24 @@ namespace rsx
 					attributes.address, static_cast<s32>(extended_dimension),
 					attributes.width, attributes.height, attributes.depth);
 				return {};
+			}
+
+			if (is_unnormalized)
+			{
+				switch (extended_dimension)
+				{
+				case rsx::texture_dimension_extended::texture_dimension_cubemap:
+					fmt::throw_exception("Unnormalized cubemap textures are not supported");
+				case rsx::texture_dimension_extended::texture_dimension_3d:
+					scale.depth /= attributes.depth;
+					[[ fallthrough ]];
+				case rsx::texture_dimension_extended::texture_dimension_2d:
+					scale.height /= attributes.height;
+					[[ fallthrough ]];
+				default:
+					scale.width /= decoded_width;
+					break;
+				}
 			}
 
 			if (options.is_compressed_format)
