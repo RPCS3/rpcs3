@@ -108,3 +108,7 @@
 	path = 3rdparty/protobuf/protobuf
 	url = ../../protocolbuffers/protobuf.git
 	ignore = dirty
+[submodule "3rdparty/OpenXR/OpenXR-SDK"]
+	path = 3rdparty/OpenXR/OpenXR-SDK
+	url = ../../KhronosGroup/OpenXR-SDK.git
+	ignore = dirty

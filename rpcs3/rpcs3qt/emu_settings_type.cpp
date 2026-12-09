@@ -19,7 +19,7 @@ cfg_location get_cfg_location(const cfg::_base& leaf)
 
 const std::map<emu_settings_type, cfg_location> settings_location =
 {
-	// Core Tab
+	// Core
 	{ emu_settings_type::PPUDecoder,                 get_cfg_location(local_cfg.core.ppu_decoder) },
 	{ emu_settings_type::SPUDecoder,                 get_cfg_location(local_cfg.core.spu_decoder) },
 	{ emu_settings_type::HookStaticFuncs,            get_cfg_location(local_cfg.core.hook_functions) },
@@ -62,8 +62,9 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::AccurateSpuReservations,    get_cfg_location(local_cfg.core.spu_accurate_reservations) },
 	{ emu_settings_type::AccurateSpuReservations,    get_cfg_location(local_cfg.core.spu_accurate_reservations) },
 	{ emu_settings_type::SPUMmioDelay,               get_cfg_location(local_cfg.core.spu_mmio_delay_enabled) },
+	{ emu_settings_type::PPUEventWakeUpDelay,        get_cfg_location(local_cfg.core.ppu_event_wakeup_delay) },
 
-	// Graphics Tab
+	// Video
 	{ emu_settings_type::Renderer,                   get_cfg_location(local_cfg.video.renderer) },
 	{ emu_settings_type::Resolution,                 get_cfg_location(local_cfg.video.resolution) },
 	{ emu_settings_type::AspectRatio,                get_cfg_location(local_cfg.video.aspect_ratio) },
@@ -91,6 +92,7 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::EmulateDepthCompare,        get_cfg_location(local_cfg.video.emulate_depth_compare) },
 	{ emu_settings_type::StereoRenderEnabled,        get_cfg_location(local_cfg.video.stereo_enabled) },
 	{ emu_settings_type::StereoRenderMode,           get_cfg_location(local_cfg.video.stereo_render_mode) },
+	{ emu_settings_type::OpenXRRenderMode,           get_cfg_location(local_cfg.video.openxr_rendering) },
 	{ emu_settings_type::ScreenSize,                 get_cfg_location(local_cfg.video.screen_size) },
 	{ emu_settings_type::StrictTextureFlushing,      get_cfg_location(local_cfg.video.strict_texture_flushing) },
 	{ emu_settings_type::ForceCPUBlitEmulation,      get_cfg_location(local_cfg.video.force_cpu_blit_processing) },
@@ -109,7 +111,6 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::VBlankRate,                 get_cfg_location(local_cfg.video.vblank_rate) },
 	{ emu_settings_type::VBlankNTSCFixup,            get_cfg_location(local_cfg.video.vblank_ntsc) },
 	{ emu_settings_type::DriverWakeUpDelay,          get_cfg_location(local_cfg.video.driver_wakeup_delay) },
-	{ emu_settings_type::PPUEventWakeUpDelay,        get_cfg_location(local_cfg.core.ppu_event_wakeup_delay) },
 	{ emu_settings_type::AllowHostGPULabels,         get_cfg_location(local_cfg.video.host_label_synchronization) },
 	{ emu_settings_type::DisableMSLFastMath,         get_cfg_location(local_cfg.video.disable_msl_fast_math) },
 	{ emu_settings_type::OutputScalingMode,          get_cfg_location(local_cfg.video.output_scaling) },
@@ -120,6 +121,8 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::DisableHWTexelRemapping,    get_cfg_location(local_cfg.video.disable_hardware_blending) },
 	{ emu_settings_type::FsrSharpeningStrength,      get_cfg_location(local_cfg.video.rcas_sharpening_intensity) },
 	{ emu_settings_type::DisableBlitEngineScaling,   get_cfg_location(local_cfg.video.disable_blit_engine_upscaling) },
+	{ emu_settings_type::RenderNativeInterface,      get_cfg_location(local_cfg.video.ui.render_native_interface) },
+	{ emu_settings_type::UseQtOsk,                   get_cfg_location(local_cfg.video.ui.use_qt_osk) },
 
 	// Vulkan
 	{ emu_settings_type::VulkanAdapter,                    get_cfg_location(local_cfg.video.vk.adapter) },
@@ -167,6 +170,7 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::AudioDevice,             get_cfg_location(local_cfg.audio.audio_device) },
 	{ emu_settings_type::AudioChannelLayout,      get_cfg_location(local_cfg.audio.channel_layout) },
 	{ emu_settings_type::MasterVolume,            get_cfg_location(local_cfg.audio.volume) },
+	{ emu_settings_type::VoiceChatMicVolume,      get_cfg_location(local_cfg.audio.voice_chat_mic_volume) },
 	{ emu_settings_type::EnableBuffering,         get_cfg_location(local_cfg.audio.enable_buffering) },
 	{ emu_settings_type::AudioBufferDuration,     get_cfg_location(local_cfg.audio.desired_buffer_duration) },
 	{ emu_settings_type::EnableTimeStretching,    get_cfg_location(local_cfg.audio.enable_time_stretching) },
@@ -207,7 +211,6 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::PreventDisplaySleep,             get_cfg_location(local_cfg.misc.prevent_display_sleep) },
 	{ emu_settings_type::ShowTrophyPopups,                get_cfg_location(local_cfg.misc.show_trophy_popups) },
 	{ emu_settings_type::ShowRpcnPopups,                  get_cfg_location(local_cfg.misc.show_rpcn_popups) },
-	{ emu_settings_type::UseNativeInterface,              get_cfg_location(local_cfg.misc.use_native_interface) },
 	{ emu_settings_type::UseRecursiveScan,                get_cfg_location(local_cfg.misc.use_recursive_scan) },
 	{ emu_settings_type::ShowShaderCompilationHint,       get_cfg_location(local_cfg.misc.show_shader_compilation_hint) },
 	{ emu_settings_type::ShowPPUCompilationHint,          get_cfg_location(local_cfg.misc.show_ppu_compilation_hint) },
@@ -233,6 +236,7 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::DeriveMacFromPsid, get_cfg_location(local_cfg.net.derive_mac_from_psid) },
 	{ emu_settings_type::PSNCountry,     get_cfg_location(local_cfg.net.country) },
 	{ emu_settings_type::EnableClans,    get_cfg_location(local_cfg.net.clans_enabled) },
+	{ emu_settings_type::EnableVoiceChat, get_cfg_location(local_cfg.net.voice_chat_enabled) },
 
 	// System
 	{ emu_settings_type::LicenseArea,           get_cfg_location(local_cfg.sys.license_area) },

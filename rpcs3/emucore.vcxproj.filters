@@ -28,6 +28,9 @@
     <Filter Include="Emu\Io\Null">
       <UniqueIdentifier>{fcac6852-b45f-4cf2-afee-cf56bcea14e5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Emu\Io\openxr">
+      <UniqueIdentifier>{244b66a0-133d-4ca9-b212-6d2753b82725}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Emu\GPU">
       <UniqueIdentifier>{6674e2ab-90cd-47de-a852-d21643ab18c2}</UniqueIdentifier>
     </Filter>
@@ -987,9 +990,6 @@
     <ClCompile Include="Emu\RSX\Overlays\Shaders\shader_loading_dialog_native.cpp">
       <Filter>Emu\GPU\RSX\Overlays\Shaders</Filter>
     </ClCompile>
-    <ClCompile Include="Emu\RSX\Overlays\Shaders\shader_loading_dialog.cpp">
-      <Filter>Emu\GPU\RSX\Overlays\Shaders</Filter>
-    </ClCompile>
     <ClCompile Include="Emu\Cell\lv2\sys_crypto_engine.cpp">
       <Filter>Emu\Cell\lv2</Filter>
     </ClCompile>
@@ -1162,6 +1162,15 @@
     <ClCompile Include="Emu\perf_monitor.cpp">
       <Filter>Emu</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Io\openxr\openxr_session.cpp">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\Io\openxr\openxr_input.cpp">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\Io\openxr\openxr_renderer.cpp">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClCompile>
     <ClCompile Include="Crypto\decrypt_binaries.cpp">
       <Filter>Crypto</Filter>
     </ClCompile>
@@ -1223,6 +1232,9 @@
       <Filter>Emu\GPU\RSX\Overlays\HomeMenu\Pages</Filter>
     </ClCompile>
     <ClCompile Include="Emu\RSX\Overlays\HomeMenu\overlay_home_menu_sidebar_page.cpp">
+      <Filter>Emu\GPU\RSX\Overlays\HomeMenu\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\RSX\Overlays\HomeMenu\overlay_home_menu_voice_chat.cpp">
       <Filter>Emu\GPU\RSX\Overlays\HomeMenu\Pages</Filter>
     </ClCompile>
     <ClCompile Include="Emu\RSX\Overlays\overlay_animated_icon.cpp">
@@ -1488,6 +1500,14 @@
     </ClCompile>
     <ClCompile Include="Emu\Cell\lv2\sys_bluetooth.cpp">
       <Filter>Emu\Cell\lv2</Filter>
+    <ClCompile Include="Emu\NP\cmrc2_entitlements.cpp">
+      <Filter>Emu\NP</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\NP\cmrc2_products.cpp">
+      <Filter>Emu\NP</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\NP\cmrc2_util.cpp">
+      <Filter>Emu\NP</Filter>
     </ClCompile>
     <ClCompile Include="Emu\Io\usio.cpp">
       <Filter>Emu\Io\USIO</Filter>
@@ -2328,9 +2348,6 @@
     <ClInclude Include="Emu\RSX\Overlays\Shaders\shader_loading_dialog_native.h">
       <Filter>Emu\GPU\RSX\Overlays\Shaders</Filter>
     </ClInclude>
-    <ClInclude Include="Emu\RSX\Overlays\Shaders\shader_loading_dialog.h">
-      <Filter>Emu\GPU\RSX\Overlays\Shaders</Filter>
-    </ClInclude>
     <ClInclude Include="Emu\title.h">
       <Filter>Emu</Filter>
     </ClInclude>
@@ -2578,6 +2595,27 @@
     <ClInclude Include="Emu\perf_monitor.hpp">
       <Filter>Emu</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_common.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_frame_share.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_frame_share_vk.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_input.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_renderer.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_session.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Io\openxr\openxr_thread.h">
+      <Filter>Emu\Io\openxr</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\RSX\Common\ranged_map.hpp">
       <Filter>Emu\GPU\RSX\Common</Filter>
     </ClInclude>
@@ -2699,6 +2737,9 @@
       <Filter>Emu\GPU\RSX\Overlays\HomeMenu\Pages</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\Overlays\HomeMenu\overlay_home_menu_sidebar_page.h">
+      <Filter>Emu\GPU\RSX\Overlays\HomeMenu\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\Overlays\HomeMenu\overlay_home_menu_voice_chat.h">
       <Filter>Emu\GPU\RSX\Overlays\HomeMenu\Pages</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\Overlays\overlay_loading_icon.hpp">
@@ -3058,6 +3099,15 @@
     <ClInclude Include="util\midi_types.h">
       <Filter>Utilities</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\NP\cmrc2_entitlements.h">
+      <Filter>Emu\NP</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\NP\cmrc2_products.h">
+      <Filter>Emu\NP</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\NP\cmrc2_util.h">
+      <Filter>Emu\NP</Filter>
+    </ClIndluce>
     <ClInclude Include="Emu\Io\usio_types.h">
       <Filter>Emu\Io\USIO</Filter>
     </ClInclude>

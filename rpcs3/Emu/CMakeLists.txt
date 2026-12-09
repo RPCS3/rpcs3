@@ -483,6 +483,9 @@ target_sources(rpcs3_emu PRIVATE
     NP/upnp_config.cpp
     NP/upnp_handler.cpp
     NP/ip_address.cpp
+	NP/cmrc2_entitlements.cpp
+	NP/cmrc2_products.cpp
+	NP/cmrc2_util.cpp
     NP/generated/np2_structs.pb.cc
 )
 
@@ -534,6 +537,7 @@ target_sources(rpcs3_emu PRIVATE
     RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
     RSX/Overlays/HomeMenu/overlay_home_menu_savestate.cpp
     RSX/Overlays/HomeMenu/overlay_home_menu_sidebar_page.cpp
+    RSX/Overlays/HomeMenu/overlay_home_menu_voice_chat.cpp
     RSX/Overlays/BigPicture/overlay_big_picture.cpp
     RSX/Overlays/BigPicture/overlay_big_picture_game_details.cpp
     RSX/Overlays/BigPicture/overlay_big_picture_game_grid.cpp
@@ -571,7 +575,6 @@ target_sources(rpcs3_emu PRIVATE
     RSX/Overlays/overlay_user_list_dialog.cpp
     RSX/Overlays/overlay_utils.cpp
     RSX/Overlays/overlay_video.cpp
-    RSX/Overlays/Shaders/shader_loading_dialog.cpp
     RSX/Overlays/Shaders/shader_loading_dialog_native.cpp
     RSX/Program/Assembler/FPASM.cpp
     RSX/Program/Assembler/FPOpcodes.cpp
@@ -609,6 +612,7 @@ if(NOT ANDROID AND NOT APPLE)
         RSX/GL/GLFragmentProgram.cpp
         RSX/GL/GLGSRender.cpp
         RSX/GL/GLHelpers.cpp
+        RSX/GL/GLOpenXRShare.cpp
         RSX/GL/GLOverlays.cpp
         RSX/GL/GLPipelineCompiler.cpp
         RSX/GL/GLPresent.cpp
@@ -671,6 +675,7 @@ if(TARGET 3rdparty_vulkan)
         RSX/VK/VKHelpers.cpp
         RSX/VK/VKMemAlloc.cpp
         RSX/VK/VKOverlays.cpp
+        RSX/VK/VKOpenXRShare.cpp
         RSX/VK/VKPipelineCompiler.cpp
         RSX/VK/VKPresent.cpp
         RSX/VK/VKProgramPipeline.cpp
@@ -693,6 +698,15 @@ if(TARGET 3rdparty_vulkan)
     endif()
 endif()
 
+# OpenXR
+if(TARGET 3rdparty_openxr)
+    target_sources(rpcs3_emu PRIVATE
+        Io/openxr/openxr_input.cpp
+        Io/openxr/openxr_renderer.cpp
+        Io/openxr/openxr_session.cpp
+    )
+endif()
+
 if(NOT WIN32)
     set(THREADS_PREFER_PTHREAD_FLAG ON)
 endif()
@@ -707,6 +721,7 @@ target_link_libraries(rpcs3_emu
         3rdparty::opengl
         3rdparty::stblib
         3rdparty::vulkan
+        3rdparty::openxr
         3rdparty::glew
         3rdparty::libusb
         3rdparty::hidapi

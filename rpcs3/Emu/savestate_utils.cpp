@@ -40,7 +40,7 @@ static std::array<serial_ver_t, 34> s_serial_versions;
 		return ::s_serial_versions[identifier].current_version;\
 	}
 
-SERIALIZATION_VER(global_version, 0,                            25) // For stuff not listed here
+SERIALIZATION_VER(global_version, 0,                            26) // For stuff not listed here
 SERIALIZATION_VER(ppu, 1,                                       1, 2/*PPU sleep order*/, 3/*PPU FNID and module*/)
 SERIALIZATION_VER(spu, 2,                                       1)
 SERIALIZATION_VER(lv2_sync, 3,                                  1)
@@ -58,7 +58,7 @@ namespace vm
 
 namespace rsx
 {
-	SERIALIZATION_VER(rsx, 10,                                  8/*Multi-context: every context, its FIFO channel, lv2 driver state and the pending flip's context*/)
+	SERIALIZATION_VER(rsx, 10,                                  8/*Multi-context: every context, its FIFO channel, lv2 driver state and the pending flip's context*/, 9/*FIFO LOCAL flag*/)
 }
 
 namespace np
@@ -89,7 +89,7 @@ SERIALIZATION_VER(sys_io, 23,                                   2)
 SERIALIZATION_VER(LLE, 24,                                      1)
 SERIALIZATION_VER(HLE, 25,                                      1)
 
-SERIALIZATION_VER(cellSysutil, 26,                              1, 2/*AVC2 Muting,Volume*/)
+SERIALIZATION_VER(cellSysutil, 26,                              1, 2/*AVC2 Muting,Volume*/, 3/*AVC2 Voice Chat*/)
 SERIALIZATION_VER(cellDmuxPamf, 27,                             1)
 
 // For future modules
