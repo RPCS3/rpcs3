@@ -260,6 +260,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellAudio.cpp
     Cell/Modules/cellAudioOut.cpp
     Cell/Modules/cellAuthDialog.cpp
+    Cell/Modules/cellAvcEnc.cpp
     Cell/Modules/cellAvconfExt.cpp
     Cell/Modules/cellBgdl.cpp
     Cell/Modules/cellCamera.cpp
