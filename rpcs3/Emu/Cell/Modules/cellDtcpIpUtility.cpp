@@ -81,8 +81,75 @@ error_code cellDtcpIpSuspendActivationForDebug()
 	return CELL_OK;
 }
 
+error_code cellDtcpIpCloseContent()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpFinalizeAuthentication()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpGetHttpStatusCode()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpInitializeAuthentication()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpInitializeEx()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpOpenContentEx()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpSetByteSeekRange()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpStartAuthentication()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpStopAuthentication()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellDtcpIpUtility)("cellDtcpIpUtility", []()
 {
+	static ppu_static_module cellDtcpIpUtilityClearTextByte("cellDtcpIpUtilityClearTextByte", []()
+	{
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpCloseContent);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpFinalizeAuthentication);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpGetHttpStatusCode);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpInitializeAuthentication);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpInitializeEx);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpOpenContentEx);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpSetByteSeekRange);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpStartAuthentication);
+		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpStopAuthentication);
+	});
+
 	REG_FUNC(cellDtcpIpUtility, cellDtcpIpRead);
 	REG_FUNC(cellDtcpIpUtility, cellDtcpIpFinalize);
 	REG_FUNC(cellDtcpIpUtility, cellDtcpIpActivate);
