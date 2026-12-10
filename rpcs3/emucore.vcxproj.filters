@@ -609,6 +609,9 @@
     <ClCompile Include="Emu\Cell\Modules\cellSail.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Cell\Modules\cellSailAvi.cpp">
+      <Filter>Emu\Cell\Modules</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\Cell\Modules\cellSailRec.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>

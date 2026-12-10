@@ -275,6 +275,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellRtcAlarm,
 		&ppu_module_manager::cellRudp,
 		&ppu_module_manager::cellSail,
+		&ppu_module_manager::cellSailAvi,
 		&ppu_module_manager::cellSailRec,
 		&ppu_module_manager::cellSaveData,
 		&ppu_module_manager::cellMinisSaveData,

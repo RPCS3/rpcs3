@@ -313,6 +313,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellRtc.cpp
     Cell/Modules/cellRudp.cpp
     Cell/Modules/cellSail.cpp
+    Cell/Modules/cellSailAvi.cpp
     Cell/Modules/cellSailRec.cpp
     Cell/Modules/cellSaveData.cpp
     Cell/Modules/cellScreenshot.cpp
