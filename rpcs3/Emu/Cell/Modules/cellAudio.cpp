@@ -2519,6 +2519,24 @@ error_code cellAudioUnsetPersonalDevice(ppu_thread& ppu, s32 iPersonalStream)
 	return CELL_OK;
 }
 
+error_code cellAudio_6E6C9CE2()
+{
+	cellAudio.todo("cellAudio_6E6C9CE2()");
+	return CELL_OK;
+}
+
+error_code cellAudio_95E90F95()
+{
+	cellAudio.todo("cellAudio_95E90F95()");
+	return CELL_OK;
+}
+
+error_code cellAudio_B8C3BB95()
+{
+	cellAudio.todo("cellAudio_B8C3BB95()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellAudio)("cellAudio", []()
 {
 	REG_FUNC(cellAudio, cellAudioInit);
@@ -2544,4 +2562,7 @@ DECLARE(ppu_module_manager::cellAudio)("cellAudio", []()
 	REG_FUNC(cellAudio, cellAudioSendAck);
 	REG_FUNC(cellAudio, cellAudioSetPersonalDevice);
 	REG_FUNC(cellAudio, cellAudioUnsetPersonalDevice);
+	REG_FNID(cellAudio, 0x6E6C9CE2, cellAudio_6E6C9CE2);
+	REG_FNID(cellAudio, 0x95E90F95, cellAudio_95E90F95);
+	REG_FNID(cellAudio, 0xB8C3BB95, cellAudio_B8C3BB95);
 });
