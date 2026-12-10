@@ -314,6 +314,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellPhotoDecode.cpp
     Cell/Modules/cellPhotoExport.cpp
     Cell/Modules/cellPhotoImport.cpp
+    Cell/Modules/cellPhotoNetSharingUtil.cpp
     Cell/Modules/cellPngDec.cpp
     Cell/Modules/cellPngEnc.cpp
     Cell/Modules/cellPrint.cpp

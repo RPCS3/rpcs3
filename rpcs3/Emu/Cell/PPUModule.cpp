@@ -276,6 +276,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellPhotoDecode,
 		&ppu_module_manager::cellPhotoExport,
 		&ppu_module_manager::cellPhotoImportUtil,
+		&ppu_module_manager::cellPhotoNetSharingUtil,
 		&ppu_module_manager::cellPngDec,
 		&ppu_module_manager::cellPngEnc,
 		&ppu_module_manager::cellPrint,
