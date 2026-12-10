@@ -243,6 +243,7 @@ public:
 	static const ppu_static_module cellPhotoExport;
 	static const ppu_static_module cellPhotoImportUtil;
 	static const ppu_static_module cellPhotoNetSharingUtil;
+	static const ppu_static_module cellPhotoUtility2;
 	static const ppu_static_module cellPngDec;
 	static const ppu_static_module cellPngEnc;
 	static const ppu_static_module cellPrint;

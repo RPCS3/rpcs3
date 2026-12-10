@@ -615,6 +615,9 @@
     <ClCompile Include="Emu\Cell\Modules\cellPhotoNetSharingUtil.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Cell\Modules\cellPhotoUtility2.cpp">
+      <Filter>Emu\Cell\Modules</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\Cell\Modules\cellPngDec.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>
