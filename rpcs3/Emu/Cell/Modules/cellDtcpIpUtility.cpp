@@ -147,6 +147,36 @@ error_code cellDtcpIpSetEncryptedDataEx()
 	return CELL_OK;
 }
 
+error_code cellDtcpIpMoveClose()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpMoveCommitment()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpMoveOpen()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpMoveOpenEx()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpMoveRead()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellDtcpIpUtility)("cellDtcpIpUtility", []()
 {
 	static ppu_static_module cellDtcpIpUtilityClearTextByte("cellDtcpIpUtilityClearTextByte", []()
@@ -166,6 +196,15 @@ DECLARE(ppu_module_manager::cellDtcpIpUtility)("cellDtcpIpUtility", []()
 	{
 		REG_FUNC(cellDtcpIpUtilityEx, cellDtcpIpOpenEx);
 		REG_FUNC(cellDtcpIpUtilityEx, cellDtcpIpSetEncryptedDataEx);
+	});
+
+	static ppu_static_module cellDtcpIpUtilityMove("cellDtcpIpUtilityMove", []()
+	{
+		REG_FUNC(cellDtcpIpUtilityMove, cellDtcpIpMoveClose);
+		REG_FUNC(cellDtcpIpUtilityMove, cellDtcpIpMoveCommitment);
+		REG_FUNC(cellDtcpIpUtilityMove, cellDtcpIpMoveOpen);
+		REG_FUNC(cellDtcpIpUtilityMove, cellDtcpIpMoveOpenEx);
+		REG_FUNC(cellDtcpIpUtilityMove, cellDtcpIpMoveRead);
 	});
 
 	REG_FUNC(cellDtcpIpUtility, cellDtcpIpRead);
