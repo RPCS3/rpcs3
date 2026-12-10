@@ -166,6 +166,7 @@ public:
 	static std::unordered_map<std::string, ppu_static_module*>& get();
 
 	static const ppu_static_module BEISOBMFExportForUser;
+	static const ppu_static_module BEMP2SYSExportForUser;
 	static const ppu_static_module cellAdec;
 	static const ppu_static_module cellAtrac;
 	static const ppu_static_module cellAtrac3dec;
