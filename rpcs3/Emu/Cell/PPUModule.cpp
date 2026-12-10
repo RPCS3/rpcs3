@@ -310,6 +310,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellSysutilAvc2,
 		&ppu_module_manager::cellSysutilAvcExt,
 		&ppu_module_manager::cellSysutilNpEula,
+		&ppu_module_manager::cellSysutilSysChat,
 		&ppu_module_manager::cellSysutilMisc,
 		&ppu_module_manager::cellTRHDdec,
 		&ppu_module_manager::cellUsbd,

@@ -276,6 +276,7 @@ public:
 	static const ppu_static_module cellSysutilAvc2;
 	static const ppu_static_module cellSysutilAvcExt;
 	static const ppu_static_module cellSysutilNpEula;
+	static const ppu_static_module cellSysutilSysChat;
 	static const ppu_static_module cellSysutilMisc;
 	static const ppu_static_module cellTRHDdec;
 	static const ppu_static_module cellUsbd;
