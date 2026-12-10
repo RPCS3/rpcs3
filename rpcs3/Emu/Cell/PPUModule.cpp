@@ -299,6 +299,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellSpurs,
 		&ppu_module_manager::cellSpursJq,
 		&ppu_module_manager::cellSsl,
+		&ppu_module_manager::cellStorageData,
 		&ppu_module_manager::cellSubDisplay,
 		&ppu_module_manager::cellSync,
 		&ppu_module_manager::cellSync2,

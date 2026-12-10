@@ -265,6 +265,7 @@ public:
 	static const ppu_static_module cellSpurs;
 	static const ppu_static_module cellSpursJq;
 	static const ppu_static_module cellSsl;
+	static const ppu_static_module cellStorageData;
 	static const ppu_static_module cellSubDisplay;
 	static const ppu_static_module cellSync;
 	static const ppu_static_module cellSync2;
