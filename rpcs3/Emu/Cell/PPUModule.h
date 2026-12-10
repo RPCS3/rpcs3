@@ -288,6 +288,7 @@ public:
 	static const ppu_static_module cellVideoUpload;
 	static const ppu_static_module cellVoice;
 	static const ppu_static_module cellVpost;
+	static const ppu_static_module cellVpost2;
 	static const ppu_static_module cellWMAdec;
 	static const ppu_static_module cellWMALSLdec;
 	static const ppu_static_module cellWMAPROdec;
