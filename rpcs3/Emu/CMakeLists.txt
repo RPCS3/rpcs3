@@ -352,6 +352,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellSysutil.cpp
     Cell/Modules/cellSysutilMisc.cpp
     Cell/Modules/cellSysutilNpEula.cpp
+    Cell/Modules/cellSysutilSysChat.cpp
     Cell/Modules/cellUsbd.cpp
     Cell/Modules/cellUsbpspcm.cpp
     Cell/Modules/cellUserInfo.cpp

@@ -461,6 +461,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellSysutilAvcExt.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSysutilMisc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSysutilNpEula.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellSysutilSysChat.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellUsbd.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellUsbpspcm.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellUserInfo.cpp" />
