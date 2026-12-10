@@ -322,6 +322,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellVideoUpload,
 		&ppu_module_manager::cellVoice,
 		&ppu_module_manager::cellVpost,
+		&ppu_module_manager::cellVpost2,
 		&ppu_module_manager::cellWMAdec,
 		&ppu_module_manager::cellWMALSLdec,
 		&ppu_module_manager::cellWMAPROdec,
