@@ -2864,17 +2864,90 @@ DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 	REG_FUNC(cellSaveData, cellSaveDataListImport);
 });
 
+error_code cellMinisSaveDataAutoDelete()
+{
+	cellSaveData.todo("cellMinisSaveDataAutoDelete()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataAutoLoad()
+{
+	cellSaveData.todo("cellMinisSaveDataAutoLoad()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataAutoSave()
+{
+	cellSaveData.todo("cellMinisSaveDataAutoSave()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataDelete()
+{
+	cellSaveData.todo("cellMinisSaveDataDelete()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataFixedLoad()
+{
+	cellSaveData.todo("cellMinisSaveDataFixedLoad()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataFixedSave()
+{
+	cellSaveData.todo("cellMinisSaveDataFixedSave()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListAutoLoad()
+{
+	cellSaveData.todo("cellMinisSaveDataListAutoLoad()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListAutoSave()
+{
+	cellSaveData.todo("cellMinisSaveDataListAutoSave()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListDelete()
+{
+	cellSaveData.todo("cellMinisSaveDataListDelete()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListLoad()
+{
+	cellSaveData.todo("cellMinisSaveDataListLoad()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListSave()
+{
+	cellSaveData.todo("cellMinisSaveDataListSave()");
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataSingleDelete()
+{
+	cellSaveData.todo("cellMinisSaveDataSingleDelete()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellMinisSaveData)("cellMinisSaveData", []()
 {
-	// libsysutil_savedata_psp functions:
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataDelete); // 0x6eb168b3
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListDelete); // 0xe63eb964
-
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedLoad); // 0x66515c18
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedSave); // 0xf3f974b8
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListLoad); // 0xba161d45
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListSave); // 0xa342a73f
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoLoad); // 0x22f2a553
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoSave); // 0xa931356e
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoLoad); // 0xfc3045d9
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataSingleDelete);
 });
