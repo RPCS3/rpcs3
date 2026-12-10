@@ -367,6 +367,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellWebBrowser.cpp
     Cell/Modules/HLE_PATCHES.cpp
     Cell/Modules/libad_async.cpp
+    Cell/Modules/libad_billboard_util.cpp
     Cell/Modules/libad_core.cpp
     Cell/Modules/libavcdec.cpp
     Cell/Modules/libdivx311dec.cpp
