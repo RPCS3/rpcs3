@@ -213,6 +213,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellAvconfExt,
 		&ppu_module_manager::cellAuthDialogUtility,
 		&ppu_module_manager::cellAvcEnc,
+		&ppu_module_manager::cellAvcEncSmall,
 		&ppu_module_manager::cellBGDL,
 		&ppu_module_manager::cellCamera,
 		&ppu_module_manager::cellCelp8Dec,
