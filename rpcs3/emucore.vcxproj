@@ -402,6 +402,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellL10n.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellLibprof.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellM2AACenc.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellM2AACenc_spurs.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellMic.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellMouse.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellMsgDialog.cpp" />

@@ -252,6 +252,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellLibprof,
 		&ppu_module_manager::cellM2AACdec,
 		&ppu_module_manager::cellM2AACenc,
+		&ppu_module_manager::cellM2AACenc_spurs,
 		&ppu_module_manager::cellM2BCdec,
 		&ppu_module_manager::cellM4AacDec,
 		&ppu_module_manager::cellM4AacDec2ch,
