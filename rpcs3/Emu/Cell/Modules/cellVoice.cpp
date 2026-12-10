@@ -63,20 +63,6 @@ namespace
 
 	using voice_frame = std::array<f32, voice_frame_samples>;
 
-	template <typename T>
-	T load(const u8* src)
-	{
-		T value{};
-		std::memcpy(&value, src, sizeof(T));
-		return value;
-	}
-
-	template <typename T>
-	void store(u8* dst, const T& value)
-	{
-		std::memcpy(dst, &value, sizeof(T));
-	}
-
 	bool is_input_port(u32 type)
 	{
 		return type <= CELLVOICE_PORTTYPE_IN_VOICE;
@@ -164,33 +150,33 @@ namespace
 		return static_cast<s16>(std::clamp(value * 32768.0f, -32768.0f, 32767.0f));
 	}
 
-	f32 read_pcm_sample(const u8* src, u32 type)
+	f32 read_pcm_sample(std::span<const u8> src, usz pos, u32 type)
 	{
 		switch (type)
 		{
-		case CELLVOICE_PCM_FLOAT: return load<be_t<f32>>(src);
-		case CELLVOICE_PCM_FLOAT_LITTLE_ENDIAN: return load<le_t<f32>>(src);
-		case CELLVOICE_PCM_SHORT: return static_cast<s16>(load<be_t<s16>>(src)) / 32768.0f;
-		case CELLVOICE_PCM_SHORT_LITTLE_ENDIAN: return static_cast<s16>(load<le_t<s16>>(src)) / 32768.0f;
-		case CELLVOICE_PCM_INTEGER: return static_cast<f32>(static_cast<s32>(load<be_t<s32>>(src)) / 2147483648.0);
-		case CELLVOICE_PCM_INTEGER_LITTLE_ENDIAN: return static_cast<f32>(static_cast<s32>(load<le_t<s32>>(src)) / 2147483648.0);
+		case CELLVOICE_PCM_FLOAT: return read_from_ptr<be_t<f32>>(src, pos);
+		case CELLVOICE_PCM_FLOAT_LITTLE_ENDIAN: return read_from_ptr<le_t<f32>>(src, pos);
+		case CELLVOICE_PCM_SHORT: return static_cast<s16>(read_from_ptr<be_t<s16>>(src, pos)) / 32768.0f;
+		case CELLVOICE_PCM_SHORT_LITTLE_ENDIAN: return static_cast<s16>(read_from_ptr<le_t<s16>>(src, pos)) / 32768.0f;
+		case CELLVOICE_PCM_INTEGER: return static_cast<f32>(static_cast<s32>(read_from_ptr<be_t<s32>>(src, pos)) / 2147483648.0);
+		case CELLVOICE_PCM_INTEGER_LITTLE_ENDIAN: return static_cast<f32>(static_cast<s32>(read_from_ptr<le_t<s32>>(src, pos)) / 2147483648.0);
 		default: return 0.0f;
 		}
 	}
 
-	void write_pcm_sample(u8* dst, f32 value, u32 type)
+	void write_pcm_sample(std::span<u8> dst, usz pos, f32 value, u32 type)
 	{
 		value = std::clamp(value, -1.0f, 1.0f);
 		const s32 int_value = static_cast<s32>(std::clamp(value * 2147483648.0, -2147483648.0, 2147483647.0));
 
 		switch (type)
 		{
-		case CELLVOICE_PCM_FLOAT: store<be_t<f32>>(dst, value); break;
-		case CELLVOICE_PCM_FLOAT_LITTLE_ENDIAN: store<le_t<f32>>(dst, value); break;
-		case CELLVOICE_PCM_SHORT: store<be_t<s16>>(dst, to_s16(value)); break;
-		case CELLVOICE_PCM_SHORT_LITTLE_ENDIAN: store<le_t<s16>>(dst, to_s16(value)); break;
-		case CELLVOICE_PCM_INTEGER: store<be_t<s32>>(dst, int_value); break;
-		case CELLVOICE_PCM_INTEGER_LITTLE_ENDIAN: store<le_t<s32>>(dst, int_value); break;
+		case CELLVOICE_PCM_FLOAT: write_to_ptr<be_t<f32>>(dst, pos, value); break;
+		case CELLVOICE_PCM_FLOAT_LITTLE_ENDIAN: write_to_ptr<le_t<f32>>(dst, pos, value); break;
+		case CELLVOICE_PCM_SHORT: write_to_ptr<be_t<s16>>(dst, pos, to_s16(value)); break;
+		case CELLVOICE_PCM_SHORT_LITTLE_ENDIAN: write_to_ptr<le_t<s16>>(dst, pos, to_s16(value)); break;
+		case CELLVOICE_PCM_INTEGER: write_to_ptr<be_t<s32>>(dst, pos, int_value); break;
+		case CELLVOICE_PCM_INTEGER_LITTLE_ENDIAN: write_to_ptr<le_t<s32>>(dst, pos, int_value); break;
 		default: break;
 		}
 	}
@@ -207,20 +193,16 @@ namespace
 		return static_cast<f32>(std::clamp(20.0 * std::log10(std::max(rms, 0.00001)) + 100.0, 0.0, 100.0));
 	}
 
-	void pop_front(std::deque<u8>& buffer, u8* dst, usz size)
+	void pop_front(std::deque<u8>& buffer, std::span<u8> dst)
 	{
-		std::copy_n(buffer.begin(), size, dst);
-		buffer.erase(buffer.begin(), buffer.begin() + size);
+		std::copy_n(buffer.begin(), dst.size(), dst.begin());
+		buffer.erase(buffer.begin(), buffer.begin() + dst.size());
 	}
 
 	// Drops leading bytes that cannot start a frame and returns the number of complete frames
 	u32 count_voice_frames(std::deque<u8>& buffer)
 	{
-		usz garbage = 0;
-		while (garbage < buffer.size() && !voice_frame_size_for_magic(buffer[garbage]))
-		{
-			garbage++;
-		}
+		const usz garbage = std::distance(buffer.cbegin(), std::find_if(buffer.cbegin(), buffer.cend(), [](u8 value) { return voice_frame_size_for_magic(value); }));
 
 		if (garbage)
 		{
@@ -244,6 +226,11 @@ namespace
 
 	void drop_voice_frame(std::deque<u8>& buffer)
 	{
+		if (buffer.empty())
+		{
+			return;
+		}
+
 		const usz size = std::min<usz>(buffer.size(), std::max<u32>(1, voice_frame_size_for_magic(buffer.front())));
 		buffer.erase(buffer.begin(), buffer.begin() + size);
 	}
@@ -254,15 +241,25 @@ namespace
 		const usz count = low_rate ? voice_frame_samples / 2 : voice_frame_samples;
 
 		std::array<s16, voice_frame_samples> pcm{};
-		for (usz i = 0; i < count; i++)
+		if (low_rate)
 		{
-			pcm[i] = low_rate ? to_s16((in[i * 2] + in[i * 2 + 1]) * 0.5f) : to_s16(in[i]);
+			for (usz i = 0; i < count; i++)
+			{
+				pcm[i] = to_s16((in[i * 2] + in[i * 2 + 1]) * 0.5f);
+			}
+		}
+		else
+		{
+			for (usz i = 0; i < count; i++)
+			{
+				pcm[i] = to_s16(in[i]);
+			}
 		}
 
 		std::array<u8, voice_frame_header_size + voice_frame_samples / 2> frame{};
 		frame[0] = low_rate ? voice_frame_magic_8k : voice_frame_magic_16k;
 		frame[1] = static_cast<u8>(index);
-		store<le_t<s16>>(frame.data() + 2, static_cast<s16>(predictor));
+		write_to_ptr<le_t<s16>>(frame, 2, static_cast<s16>(predictor));
 		voice_chat::ima_encode({pcm.data(), count}, frame.data() + voice_frame_header_size, predictor, index);
 
 		out.insert(out.end(), frame.begin(), frame.begin() + voice_frame_header_size + count / 2);
@@ -272,13 +269,13 @@ namespace
 	{
 		std::array<u8, voice_frame_header_size + voice_frame_samples / 2> frame{};
 		const u32 size = voice_frame_size_for_magic(buffer.front());
-		pop_front(buffer, frame.data(), size);
+		pop_front(buffer, {frame.data(), size});
 
 		const bool low_rate = frame[0] == voice_frame_magic_8k;
 		const usz count = low_rate ? voice_frame_samples / 2 : voice_frame_samples;
 
 		std::array<s16, voice_frame_samples> pcm{};
-		voice_chat::ima_decode(frame.data() + voice_frame_header_size, {pcm.data(), count}, static_cast<s16>(load<le_t<s16>>(frame.data() + 2)), frame[1]);
+		voice_chat::ima_decode(frame.data() + voice_frame_header_size, {pcm.data(), count}, read_from_ptr<le_t<s16>>(frame, 2), frame[1]);
 
 		if (low_rate)
 		{
@@ -308,7 +305,7 @@ namespace
 bool voice_manager::is_connected(u16 ips, u16 ops) const
 {
 	const u32 edge = (u32{ips} << 16) | ops;
-	return std::find(connections.begin(), connections.end(), edge) != connections.end();
+	return std::ranges::contains(connections, edge);
 }
 
 void voice_manager::connect(u16 ips, u16 ops)
@@ -411,21 +408,21 @@ public:
 			return;
 		}
 
-		std::lock_guard lock(output_mutex);
+		std::lock_guard lock(m_output_mutex);
 
-		if (!output_primed)
+		if (!m_output_primed)
 		{
-			if (output.size() < voice_output_prebuffer)
+			if (m_output.size() < voice_output_prebuffer)
 			{
 				return;
 			}
-			output_primed = true;
+			m_output_primed = true;
 		}
 
-		const usz count = std::min<usz>(samples, output.size());
+		const usz count = std::min<usz>(samples, m_output.size());
 		for (usz i = 0; i < count; i++)
 		{
-			const f32 sample = std::clamp(output[i] * master_volume, -1.0f, 1.0f);
+			const f32 sample = std::clamp(m_output[i] * master_volume, -1.0f, 1.0f);
 			out[i * channels] += sample;
 			if (channels > 1)
 			{
@@ -433,39 +430,39 @@ public:
 			}
 		}
 
-		output.erase(output.begin(), output.begin() + count);
-		output_primed = !output.empty();
+		m_output.erase(m_output.begin(), m_output.begin() + count);
+		m_output_primed = !m_output.empty();
 	}
 
 private:
-	voice_chat::microphone microphone;
-	std::vector<s16> mic_pending;
-	bool mic_attached = false;
-	steady_clock::time_point last_mic_attempt{};
-	steady_clock::time_point next_tick{};
+	voice_chat::microphone m_microphone;
+	std::vector<s16> m_mic_pending;
+	bool m_mic_attached = false;
+	steady_clock::time_point m_last_mic_attempt{};
+	steady_clock::time_point m_next_tick{};
 
-	shared_mutex output_mutex;
-	std::deque<f32> output;
-	bool output_primed = false;
-	f32 last_output_sample = 0.0f;
+	shared_mutex m_output_mutex;
+	std::deque<f32> m_output;
+	bool m_output_primed = false;
+	f32 m_last_output_sample = 0.0f;
 
 	void stop_nl()
 	{
-		if (microphone.is_open())
+		if (m_microphone.is_open())
 		{
-			microphone.close();
+			m_microphone.close();
 			cellVoice.notice("cellVoice microphone closed");
 		}
 
-		mic_pending.clear();
-		mic_attached = false;
-		last_mic_attempt = {};
-		next_tick = {};
-		last_output_sample = 0.0f;
+		m_mic_pending.clear();
+		m_mic_attached = false;
+		m_last_mic_attempt = {};
+		m_next_tick = {};
+		m_last_output_sample = 0.0f;
 
-		std::lock_guard lock(output_mutex);
-		output.clear();
-		output_primed = false;
+		std::lock_guard lock(m_output_mutex);
+		m_output.clear();
+		m_output_primed = false;
 	}
 
 	static bool has_mic_port(const voice_manager& manager)
@@ -477,19 +474,19 @@ private:
 	{
 		const bool wanted = has_mic_port(manager) && is_microphone_present();
 
-		if (!wanted && microphone.is_open())
+		if (!wanted && m_microphone.is_open())
 		{
-			microphone.close();
-			mic_pending.clear();
+			m_microphone.close();
+			m_mic_pending.clear();
 			cellVoice.notice("cellVoice microphone closed");
 		}
-		else if (wanted && !microphone.is_open() && steady_clock::now() - last_mic_attempt >= 5s)
+		else if (wanted && !m_microphone.is_open() && steady_clock::now() - m_last_mic_attempt >= 5s)
 		{
-			last_mic_attempt = steady_clock::now();
+			m_last_mic_attempt = steady_clock::now();
 
-			if (microphone.open(voice_sample_rate))
+			if (m_microphone.open(voice_sample_rate))
 			{
-				const microphone_device& device = microphone.get_device();
+				const microphone_device& device = m_microphone.get_device();
 				cellVoice.notice("cellVoice microphone opened: '%s' (%d Hz, %d channel(s))", device.get_device_name(), device.get_raw_samplingrate(), device.get_num_channels());
 			}
 			else
@@ -498,15 +495,15 @@ private:
 			}
 		}
 
-		if (microphone.is_open() != mic_attached)
+		if (m_microphone.is_open() != m_mic_attached)
 		{
-			mic_attached = microphone.is_open();
+			m_mic_attached = m_microphone.is_open();
 
 			for (const auto& [id, port] : manager.ports)
 			{
 				if (port.info.portType == CELLVOICE_PORTTYPE_IN_MIC)
 				{
-					manager.send_event(mic_attached ? CELLVOICE_EVENT_PORT_ATTACHED : CELLVOICE_EVENT_PORT_DETACHED, id);
+					manager.send_event(m_mic_attached ? CELLVOICE_EVENT_PORT_ATTACHED : CELLVOICE_EVENT_PORT_DETACHED, id);
 				}
 			}
 		}
@@ -522,13 +519,13 @@ private:
 
 		update_microphone_nl(manager);
 
-		if (microphone.is_open())
+		if (m_microphone.is_open())
 		{
-			microphone.read(mic_pending);
+			m_microphone.read(m_mic_pending);
 
-			if (mic_pending.size() > voice_mic_max_pending)
+			if (m_mic_pending.size() > voice_mic_max_pending)
 			{
-				mic_pending.erase(mic_pending.begin(), mic_pending.end() - voice_mic_max_pending);
+				m_mic_pending.erase(m_mic_pending.begin(), m_mic_pending.end() - voice_mic_max_pending);
 			}
 		}
 
@@ -536,19 +533,19 @@ private:
 
 		if (Emu.IsPaused())
 		{
-			next_tick = {};
+			m_next_tick = {};
 			return true;
 		}
 
-		if (next_tick == steady_clock::time_point{} || now - next_tick > 200ms)
+		if (m_next_tick == steady_clock::time_point{} || now - m_next_tick > 200ms)
 		{
-			next_tick = now;
+			m_next_tick = now;
 		}
 
-		for (u32 i = 0; i < voice_max_catchup_frames && next_tick <= now; i++)
+		for (u32 i = 0; i < voice_max_catchup_frames && m_next_tick <= now; i++)
 		{
 			process_frame_nl(manager);
-			next_tick += std::chrono::milliseconds(voice_frame_ms);
+			m_next_tick += std::chrono::milliseconds(voice_frame_ms);
 		}
 
 		return true;
@@ -602,11 +599,11 @@ private:
 		}
 
 		std::array<u8, voice_frame_samples * 4> raw{};
-		pop_front(rt.buffer, raw.data(), frame_bytes);
+		pop_front(rt.buffer, {raw.data(), frame_bytes});
 
 		for (u32 i = 0; i < voice_frame_samples; i++)
 		{
-			out[i] = read_pcm_sample(raw.data() + i * sample_size, type);
+			out[i] = read_pcm_sample(raw, i * sample_size, type);
 		}
 
 		return true;
@@ -644,21 +641,21 @@ private:
 
 	void push_output(const voice_frame& frame)
 	{
-		std::lock_guard lock(output_mutex);
+		std::lock_guard lock(m_output_mutex);
 
-		f32 previous = last_output_sample;
+		f32 previous = m_last_output_sample;
 		for (const f32 current : frame)
 		{
-			output.push_back(previous + (current - previous) * (1.0f / 3.0f));
-			output.push_back(previous + (current - previous) * (2.0f / 3.0f));
-			output.push_back(current);
+			m_output.push_back(previous + (current - previous) * (1.0f / 3.0f));
+			m_output.push_back(previous + (current - previous) * (2.0f / 3.0f));
+			m_output.push_back(current);
 			previous = current;
 		}
-		last_output_sample = previous;
+		m_last_output_sample = previous;
 
-		if (output.size() > voice_output_max)
+		if (m_output.size() > voice_output_max)
 		{
-			output.erase(output.begin(), output.end() - voice_output_max);
+			m_output.erase(m_output.begin(), m_output.end() - voice_output_max);
 		}
 	}
 
@@ -666,11 +663,11 @@ private:
 	{
 		std::optional<std::array<s16, voice_frame_samples>> mic_frame;
 
-		if (mic_pending.size() >= voice_frame_samples)
+		if (m_mic_pending.size() >= voice_frame_samples)
 		{
 			mic_frame.emplace();
-			std::copy_n(mic_pending.begin(), voice_frame_samples, mic_frame->begin());
-			mic_pending.erase(mic_pending.begin(), mic_pending.begin() + voice_frame_samples);
+			std::copy_n(m_mic_pending.begin(), voice_frame_samples, mic_frame->begin());
+			m_mic_pending.erase(m_mic_pending.begin(), m_mic_pending.begin() + voice_frame_samples);
 		}
 
 		std::unordered_map<u16, voice_frame> inputs;
@@ -807,7 +804,7 @@ private:
 
 				for (u32 i = 0; i < voice_frame_samples; i++)
 				{
-					write_pcm_sample(raw.data() + i * sample_size, mixed[i], data_type);
+					write_pcm_sample(raw, i * sample_size, mixed[i], data_type);
 				}
 
 				rt.buffer.insert(rt.buffer.end(), raw.begin(), raw.begin() + voice_frame_samples * sample_size);
@@ -1869,7 +1866,7 @@ error_code cellVoiceReadFromOPort(u32 ops, vm::ptr<void> data, vm::ptr<u32> size
 
 	if (count)
 	{
-		pop_front(rt.buffer, static_cast<u8*>(data.get_ptr()), count);
+		pop_front(rt.buffer, {static_cast<u8*>(data.get_ptr()), count});
 	}
 
 	*size = ::narrow<u32>(count);
