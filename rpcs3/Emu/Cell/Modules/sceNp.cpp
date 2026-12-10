@@ -7513,6 +7513,18 @@ DECLARE(ppu_module_manager::sceNpBasicLimited)
 	ppu_module_manager::register_static_function<&sceNpBasicLimited_0xEB42E2E6>("sceNpBasicLimited", ppu_select_name("sceNpBasicLimited", "sceNpBasicLimited_0xEB42E2E6"), BIND_FUNC_WITH_BLR(sceNpBasicLimited_0xEB42E2E6, "sceNpBasicLimited"), 0xEB42E2E6);
 });
 
+s32 sceNp_417A40E5()
+{
+	sceNp.todo("sceNp_417A40E5()");
+	return CELL_OK;
+}
+
+s32 sceNp_A41DDED6()
+{
+	sceNp.todo("sceNp_A41DDED6()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sceNp)
 ("sceNp", []() {
 	REG_FUNC(sceNp, sceNpInit);
@@ -7754,4 +7766,6 @@ DECLARE(ppu_module_manager::sceNp)
 	REG_FUNC(sceNp, _Z31_sce_np_sysutil_send_packet_subiRN4cxml8DocumentE);
 	REG_FUNC(sceNp, _Z37sce_np_matching_set_matching2_runningb);
 	REG_FUNC(sceNp, _Z32_sce_np_sysutil_cxml_prepare_docPN16sysutil_cxmlutil11FixedMemoryERN4cxml8DocumentEPKcRNS2_7ElementES6_i);
+	REG_FNID(sceNp, 0x417A40E5, sceNp_417A40E5);
+	REG_FNID(sceNp, 0xA41DDED6, sceNp_A41DDED6);
 });
