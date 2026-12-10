@@ -2537,8 +2537,110 @@ error_code cellAudio_B8C3BB95()
 	return CELL_OK;
 }
 
+error_code mios2_Client_Finalize()
+{
+	cellAudio.todo("mios2_Client_Finalize()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_Initialize()
+{
+	cellAudio.todo("mios2_Client_Initialize()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_Send()
+{
+	cellAudio.todo("mios2_Client_Send()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_SendAsync()
+{
+	cellAudio.todo("mios2_Client_SendAsync()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_SendAsyncWait()
+{
+	cellAudio.todo("mios2_Client_SendAsyncWait()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_SendBlocking()
+{
+	cellAudio.todo("mios2_Client_SendBlocking()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_SharedMemoryAllocate()
+{
+	cellAudio.todo("mios2_Client_SharedMemoryAllocate()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_SharedMemoryFree()
+{
+	cellAudio.todo("mios2_Client_SharedMemoryFree()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_SharedMemoryMap()
+{
+	cellAudio.todo("mios2_Client_SharedMemoryMap()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_VirtualCreate()
+{
+	cellAudio.todo("mios2_Client_VirtualCreate()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_VirtualDestroy()
+{
+	cellAudio.todo("mios2_Client_VirtualDestroy()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_1E100B60()
+{
+	cellAudio.todo("mios2_Client_1E100B60()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_496A6DCD()
+{
+	cellAudio.todo("mios2_Client_496A6DCD()");
+	return CELL_OK;
+}
+
+error_code mios2_Client_DB53CB2C()
+{
+	cellAudio.todo("mios2_Client_DB53CB2C()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellAudio)("cellAudio", []()
 {
+	static ppu_static_module mios2_Client("mios2_Client", []()
+	{
+		REG_FUNC(mios2_Client, mios2_Client_Finalize);
+		REG_FUNC(mios2_Client, mios2_Client_Initialize);
+		REG_FUNC(mios2_Client, mios2_Client_Send);
+		REG_FUNC(mios2_Client, mios2_Client_SendAsync);
+		REG_FUNC(mios2_Client, mios2_Client_SendAsyncWait);
+		REG_FUNC(mios2_Client, mios2_Client_SendBlocking);
+		REG_FUNC(mios2_Client, mios2_Client_SharedMemoryAllocate);
+		REG_FUNC(mios2_Client, mios2_Client_SharedMemoryFree);
+		REG_FUNC(mios2_Client, mios2_Client_SharedMemoryMap);
+		REG_FUNC(mios2_Client, mios2_Client_VirtualCreate);
+		REG_FUNC(mios2_Client, mios2_Client_VirtualDestroy);
+		REG_FNID(mios2_Client, 0x1E100B60, mios2_Client_1E100B60);
+		REG_FNID(mios2_Client, 0x496A6DCD, mios2_Client_496A6DCD);
+		REG_FNID(mios2_Client, 0xDB53CB2C, mios2_Client_DB53CB2C);
+	});
+
 	REG_FUNC(cellAudio, cellAudioInit);
 	REG_FUNC(cellAudio, cellAudioPortClose);
 	REG_FUNC(cellAudio, cellAudioPortStop);
