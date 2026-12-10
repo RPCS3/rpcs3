@@ -135,6 +135,18 @@ error_code cellDtcpIpStopAuthentication()
 	return CELL_OK;
 }
 
+error_code cellDtcpIpOpenEx()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
+error_code cellDtcpIpSetEncryptedDataEx()
+{
+	UNIMPLEMENTED_FUNC(cellDtcpIpUtility);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellDtcpIpUtility)("cellDtcpIpUtility", []()
 {
 	static ppu_static_module cellDtcpIpUtilityClearTextByte("cellDtcpIpUtilityClearTextByte", []()
@@ -148,6 +160,12 @@ DECLARE(ppu_module_manager::cellDtcpIpUtility)("cellDtcpIpUtility", []()
 		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpSetByteSeekRange);
 		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpStartAuthentication);
 		REG_FUNC(cellDtcpIpUtilityClearTextByte, cellDtcpIpStopAuthentication);
+	});
+
+	static ppu_static_module cellDtcpIpUtilityEx("cellDtcpIpUtilityEx", []()
+	{
+		REG_FUNC(cellDtcpIpUtilityEx, cellDtcpIpOpenEx);
+		REG_FUNC(cellDtcpIpUtilityEx, cellDtcpIpSetEncryptedDataEx);
 	});
 
 	REG_FUNC(cellDtcpIpUtility, cellDtcpIpRead);
