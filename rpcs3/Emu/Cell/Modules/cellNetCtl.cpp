@@ -558,8 +558,40 @@ error_code cellNetCtl_BBA7A54F()
 	return CELL_OK;
 }
 
+error_code cellNetCtlMintXAddHandler()
+{
+	cellNetCtl.todo("cellNetCtlMintXAddHandler()");
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXDelHandler()
+{
+	cellNetCtl.todo("cellNetCtlMintXDelHandler()");
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXGetInfo()
+{
+	cellNetCtl.todo("cellNetCtlMintXGetInfo()");
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXGetState()
+{
+	cellNetCtl.todo("cellNetCtlMintXGetState()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellNetCtl)("cellNetCtl", []()
 {
+	static ppu_static_module cellNetCtlMintX("cellNetCtlMintX", []()
+	{
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXAddHandler);
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXDelHandler);
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXGetInfo);
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXGetState);
+	});
+
 	REG_FUNC(cellNetCtl, cellNetCtlInit);
 	REG_FUNC(cellNetCtl, cellNetCtlTerm);
 
