@@ -2056,8 +2056,75 @@ error_code cellGame_E2256137()
 	return CELL_OK;
 }
 
+error_code cellGameStorageWritePerfExt()
+{
+	cellGame.todo("cellGameStorageWritePerfExt()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_23EC78CE()
+{
+	cellGame.todo("cellGameStorage_23EC78CE()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_50771F25()
+{
+	cellGame.todo("cellGameStorage_50771F25()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_5ACD77EA()
+{
+	cellGame.todo("cellGameStorage_5ACD77EA()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_8DBD9594()
+{
+	cellGame.todo("cellGameStorage_8DBD9594()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_A9201831()
+{
+	cellGame.todo("cellGameStorage_A9201831()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_D7724C0A()
+{
+	cellGame.todo("cellGameStorage_D7724C0A()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_DD713774()
+{
+	cellGame.todo("cellGameStorage_DD713774()");
+	return CELL_OK;
+}
+
+error_code cellGameStorage_E90726AF()
+{
+	cellGame.todo("cellGameStorage_E90726AF()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 {
+	static ppu_static_module cellGameStorage("cellGameStorage", []()
+	{
+		REG_FUNC(cellGameStorage, cellGameStorageWritePerfExt);
+		REG_FNID(cellGameStorage, 0x23EC78CE, cellGameStorage_23EC78CE);
+		REG_FNID(cellGameStorage, 0x50771F25, cellGameStorage_50771F25);
+		REG_FNID(cellGameStorage, 0x5ACD77EA, cellGameStorage_5ACD77EA);
+		REG_FNID(cellGameStorage, 0x8DBD9594, cellGameStorage_8DBD9594);
+		REG_FNID(cellGameStorage, 0xA9201831, cellGameStorage_A9201831);
+		REG_FNID(cellGameStorage, 0xD7724C0A, cellGameStorage_D7724C0A);
+		REG_FNID(cellGameStorage, 0xDD713774, cellGameStorage_DD713774);
+		REG_FNID(cellGameStorage, 0xE90726AF, cellGameStorage_E90726AF);
+	});
+
 	REG_FUNC(cellGame, cellGameBootCheck);
 	REG_FUNC(cellGame, cellGamePatchCheck);
 	REG_FUNC(cellGame, cellGameDataCheck);
