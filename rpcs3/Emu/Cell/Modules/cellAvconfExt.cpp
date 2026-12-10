@@ -635,6 +635,24 @@ error_code cellVideoOutGetResolutionAvailability2()
 	return CELL_OK;
 }
 
+error_code cellSysutilAvconfExt_0F8ABE05()
+{
+	cellAvconfExt.todo("cellSysutilAvconfExt_0F8ABE05()");
+	return CELL_OK;
+}
+
+error_code cellSysutilAvconfExt_2BAF4A33()
+{
+	cellAvconfExt.todo("cellSysutilAvconfExt_2BAF4A33()");
+	return CELL_OK;
+}
+
+error_code cellSysutilAvconfExt_341D9459()
+{
+	cellAvconfExt.todo("cellSysutilAvconfExt_341D9459()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellAvconfExt)("cellSysutilAvconfExt", []()
 {
 	REG_FUNC(cellSysutilAvconfExt, cellAudioOutUnregisterDevice);
@@ -658,4 +676,7 @@ DECLARE(ppu_module_manager::cellAvconfExt)("cellSysutilAvconfExt", []()
 	REG_FUNC(cellSysutilAvconfExt, cellAudioOutGetConfiguration2);
 	REG_FUNC(cellSysutilAvconfExt, cellAudioOutConfigure2);
 	REG_FUNC(cellSysutilAvconfExt, cellVideoOutGetResolutionAvailability2);
+	REG_FNID(cellSysutilAvconfExt, 0x0F8ABE05, cellSysutilAvconfExt_0F8ABE05);
+	REG_FNID(cellSysutilAvconfExt, 0x2BAF4A33, cellSysutilAvconfExt_2BAF4A33);
+	REG_FNID(cellSysutilAvconfExt, 0x341D9459, cellSysutilAvconfExt_341D9459);
 });
