@@ -2331,6 +2331,18 @@ error_code cellVdecSetPts(u32 handle, vm::ptr<void> unk)
 	return CELL_OK;
 }
 
+error_code libvdec_20DA0CFA()
+{
+	UNIMPLEMENTED_FUNC(cellVdec);
+	return CELL_OK;
+}
+
+error_code libvdec_652B7BC0()
+{
+	UNIMPLEMENTED_FUNC(cellVdec);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellVdec)("libvdec", []()
 {
 #if LIBAVCODEC_VERSION_INT < AV_VERSION_INT(58, 10, 100)
@@ -2359,6 +2371,8 @@ DECLARE(ppu_module_manager::cellVdec)("libvdec", []()
 	REG_FUNC(libvdec, cellVdecSetFrameRate);
 	REG_FUNC(libvdec, cellVdecSetFrameRateExt); // 0xcffc42a5
 	REG_FUNC(libvdec, cellVdecSetPts); // 0x3ce2e4f8
+	REG_FNID(libvdec, 0x20DA0CFA, libvdec_20DA0CFA);
+	REG_FNID(libvdec, 0x652B7BC0, libvdec_652B7BC0);
 
 	REG_HIDDEN_FUNC(vdecEntry);
 });
