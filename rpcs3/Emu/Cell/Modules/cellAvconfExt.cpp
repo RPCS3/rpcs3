@@ -637,19 +637,19 @@ error_code cellVideoOutGetResolutionAvailability2()
 
 error_code cellSysutilAvconfExt_0F8ABE05()
 {
-	cellAvconfExt.todo("cellSysutilAvconfExt_0F8ABE05()");
+	UNIMPLEMENTED_FUNC(cellAvconfExt);
 	return CELL_OK;
 }
 
 error_code cellSysutilAvconfExt_2BAF4A33()
 {
-	cellAvconfExt.todo("cellSysutilAvconfExt_2BAF4A33()");
+	UNIMPLEMENTED_FUNC(cellAvconfExt);
 	return CELL_OK;
 }
 
 error_code cellSysutilAvconfExt_341D9459()
 {
-	cellAvconfExt.todo("cellSysutilAvconfExt_341D9459()");
+	UNIMPLEMENTED_FUNC(cellAvconfExt);
 	return CELL_OK;
 }
 

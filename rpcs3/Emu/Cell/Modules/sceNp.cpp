@@ -7515,121 +7515,121 @@ DECLARE(ppu_module_manager::sceNpBasicLimited)
 
 s32 sceNp_417A40E5()
 {
-	sceNp.todo("sceNp_417A40E5()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNp_A41DDED6()
 {
-	sceNp.todo("sceNp_A41DDED6()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerExecDownload()
 {
-	sceNp.todo("sceNpInstallerExecDownload()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerExecVideoDownload()
 {
-	sceNp.todo("sceNpInstallerExecVideoDownload()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerGetFacebookParam()
 {
-	sceNp.todo("sceNpInstallerGetFacebookParam()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerGetFacebookParam2()
 {
-	sceNp.todo("sceNpInstallerGetFacebookParam2()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerGetGuestSignIn()
 {
-	sceNp.todo("sceNpInstallerGetGuestSignIn()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerGetNpEnv()
 {
-	sceNp.todo("sceNpInstallerGetNpEnv()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerInit()
 {
-	sceNp.todo("sceNpInstallerInit()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerPreOrder()
 {
-	sceNp.todo("sceNpInstallerPreOrder()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerTellFriend()
 {
-	sceNp.todo("sceNpInstallerTellFriend()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstallerTerm()
 {
-	sceNp.todo("sceNpInstallerTerm()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstaller_00826A2C()
 {
-	sceNp.todo("sceNpInstaller_00826A2C()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstaller_08286290()
 {
-	sceNp.todo("sceNpInstaller_08286290()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstaller_0D09EEE5()
 {
-	sceNp.todo("sceNpInstaller_0D09EEE5()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstaller_5BCAA091()
 {
-	sceNp.todo("sceNpInstaller_5BCAA091()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstaller_779A92E8()
 {
-	sceNp.todo("sceNpInstaller_779A92E8()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpInstaller_C76449A4()
 {
-	sceNp.todo("sceNpInstaller_C76449A4()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpManagerGetPassword()
 {
-	sceNp.todo("sceNpManagerGetPassword()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 
 s32 sceNpManagerSignout()
 {
-	sceNp.todo("sceNpManagerSignout()");
+	UNIMPLEMENTED_FUNC(sceNp);
 	return CELL_OK;
 }
 

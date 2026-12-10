@@ -2093,13 +2093,13 @@ error_code cellSearchEnd(CellSearchId searchId)
 
 error_code cellSearchUtilityContentManage_032B0B5F()
 {
-	cellSearch.todo("cellSearchUtilityContentManage_032B0B5F()");
+	UNIMPLEMENTED_FUNC(cellSearch);
 	return CELL_OK;
 }
 
 error_code cellSearchUtilityContentManage_69F9EBF3()
 {
-	cellSearch.todo("cellSearchUtilityContentManage_69F9EBF3()");
+	UNIMPLEMENTED_FUNC(cellSearch);
 	return CELL_OK;
 }
 

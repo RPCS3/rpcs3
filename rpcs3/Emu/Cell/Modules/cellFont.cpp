@@ -2419,19 +2419,19 @@ error_code cellFontsetUSleep()
 
 error_code cellFont_47B70477()
 {
-	cellFont.todo("cellFont_47B70477()");
+	UNIMPLEMENTED_FUNC(cellFont);
 	return CELL_OK;
 }
 
 error_code cellFont_57E03823()
 {
-	cellFont.todo("cellFont_57E03823()");
+	UNIMPLEMENTED_FUNC(cellFont);
 	return CELL_OK;
 }
 
 error_code cellFont_8D5094C4()
 {
-	cellFont.todo("cellFont_8D5094C4()");
+	UNIMPLEMENTED_FUNC(cellFont);
 	return CELL_OK;
 }
 

@@ -235,67 +235,67 @@ error_code sys_config_unregister_service()
 
 error_code sys_io_10DA8DCC()
 {
-	sys_io.todo("sys_io_10DA8DCC()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code sys_io_13ED2BA4()
 {
-	sys_io.todo("sys_io_13ED2BA4()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code sys_io_5A2645AF()
 {
-	sys_io.todo("sys_io_5A2645AF()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code sys_io_5C016E79()
 {
-	sys_io.todo("sys_io_5C016E79()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code sys_io_7009B738()
 {
-	sys_io.todo("sys_io_7009B738()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code sys_io_73BB2D74()
 {
-	sys_io.todo("sys_io_73BB2D74()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code sys_io_CCC785DF()
 {
-	sys_io.todo("sys_io_CCC785DF()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code cellPadDbgGetData()
 {
-	sys_io.todo("cellPadDbgGetData()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code cellPadDbgLddRegisterController()
 {
-	sys_io.todo("cellPadDbgLddRegisterController()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code cellPadDbgLddSetDataInsertMode()
 {
-	sys_io.todo("cellPadDbgLddSetDataInsertMode()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 
 error_code cellPadDbgPeriphRegisterDevice()
 {
-	sys_io.todo("cellPadDbgPeriphRegisterDevice()");
+	UNIMPLEMENTED_FUNC(sys_io);
 	return CELL_OK;
 }
 

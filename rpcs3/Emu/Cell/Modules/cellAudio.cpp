@@ -2521,103 +2521,103 @@ error_code cellAudioUnsetPersonalDevice(ppu_thread& ppu, s32 iPersonalStream)
 
 error_code cellAudio_6E6C9CE2()
 {
-	cellAudio.todo("cellAudio_6E6C9CE2()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code cellAudio_95E90F95()
 {
-	cellAudio.todo("cellAudio_95E90F95()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code cellAudio_B8C3BB95()
 {
-	cellAudio.todo("cellAudio_B8C3BB95()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_Finalize()
 {
-	cellAudio.todo("mios2_Client_Finalize()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_Initialize()
 {
-	cellAudio.todo("mios2_Client_Initialize()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_Send()
 {
-	cellAudio.todo("mios2_Client_Send()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_SendAsync()
 {
-	cellAudio.todo("mios2_Client_SendAsync()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_SendAsyncWait()
 {
-	cellAudio.todo("mios2_Client_SendAsyncWait()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_SendBlocking()
 {
-	cellAudio.todo("mios2_Client_SendBlocking()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_SharedMemoryAllocate()
 {
-	cellAudio.todo("mios2_Client_SharedMemoryAllocate()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_SharedMemoryFree()
 {
-	cellAudio.todo("mios2_Client_SharedMemoryFree()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_SharedMemoryMap()
 {
-	cellAudio.todo("mios2_Client_SharedMemoryMap()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_VirtualCreate()
 {
-	cellAudio.todo("mios2_Client_VirtualCreate()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_VirtualDestroy()
 {
-	cellAudio.todo("mios2_Client_VirtualDestroy()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_1E100B60()
 {
-	cellAudio.todo("mios2_Client_1E100B60()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_496A6DCD()
 {
-	cellAudio.todo("mios2_Client_496A6DCD()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 
 error_code mios2_Client_DB53CB2C()
 {
-	cellAudio.todo("mios2_Client_DB53CB2C()");
+	UNIMPLEMENTED_FUNC(cellAudio);
 	return CELL_OK;
 }
 

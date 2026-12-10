@@ -4438,37 +4438,37 @@ error_code cellGemWriteExternalPort(u32 gem_num, vm::ptr<u8[CELL_GEM_EXTERNAL_PO
 
 error_code cellGemGetMagData()
 {
-	cellGem.todo("cellGemGetMagData()");
+	UNIMPLEMENTED_FUNC(cellGem);
 	return CELL_OK;
 }
 
 error_code libgem_0D03DBDC()
 {
-	cellGem.todo("libgem_0D03DBDC()");
+	UNIMPLEMENTED_FUNC(cellGem);
 	return CELL_OK;
 }
 
 error_code libgem_0E61785C()
 {
-	cellGem.todo("libgem_0E61785C()");
+	UNIMPLEMENTED_FUNC(cellGem);
 	return CELL_OK;
 }
 
 error_code libgem_155CE38B()
 {
-	cellGem.todo("libgem_155CE38B()");
+	UNIMPLEMENTED_FUNC(cellGem);
 	return CELL_OK;
 }
 
 error_code libgem_615698B8()
 {
-	cellGem.todo("libgem_615698B8()");
+	UNIMPLEMENTED_FUNC(cellGem);
 	return CELL_OK;
 }
 
 error_code libgem_D7B1837D()
 {
-	cellGem.todo("libgem_D7B1837D()");
+	UNIMPLEMENTED_FUNC(cellGem);
 	return CELL_OK;
 }
 
