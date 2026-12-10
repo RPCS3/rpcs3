@@ -2847,8 +2847,26 @@ void cellSysutil_SaveData_init()
 	REG_FUNC(cellSysutil, cellSaveDataAutoSave);
 }
 
+error_code cellSaveDataDuplicate_039511AB()
+{
+	cellSaveData.todo("cellSaveDataDuplicate_039511AB()");
+	return CELL_OK;
+}
+
+error_code cellSaveDataDuplicate_BBEE1221()
+{
+	cellSaveData.todo("cellSaveDataDuplicate_BBEE1221()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 {
+	static ppu_static_module cellSaveDataDuplicate("cellSaveDataDuplicate", []()
+	{
+		REG_FNID(cellSaveDataDuplicate, 0x039511AB, cellSaveDataDuplicate_039511AB);
+		REG_FNID(cellSaveDataDuplicate, 0xBBEE1221, cellSaveDataDuplicate_BBEE1221);
+	});
+
 	// libsysutil_savedata functions:
 	REG_FUNC(cellSaveData, cellSaveDataUserGetListItem);
 	REG_FUNC(cellSaveData, cellSaveDataGetListItem);
