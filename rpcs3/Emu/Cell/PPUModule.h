@@ -168,6 +168,7 @@ public:
 	static const ppu_static_module BEISOBMFExportForUser;
 	static const ppu_static_module BEMP2SYSExportForUser;
 	static const ppu_static_module cellAdec;
+	static const ppu_static_module cellAsfParser2AStd;
 	static const ppu_static_module cellAtrac;
 	static const ppu_static_module cellAtrac3dec;
 	static const ppu_static_module cellAtrac3multidec;
