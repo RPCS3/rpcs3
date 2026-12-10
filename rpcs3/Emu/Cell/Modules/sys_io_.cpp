@@ -233,6 +233,48 @@ error_code sys_config_unregister_service()
 }
 
 
+error_code sys_io_10DA8DCC()
+{
+	sys_io.todo("sys_io_10DA8DCC()");
+	return CELL_OK;
+}
+
+error_code sys_io_13ED2BA4()
+{
+	sys_io.todo("sys_io_13ED2BA4()");
+	return CELL_OK;
+}
+
+error_code sys_io_5A2645AF()
+{
+	sys_io.todo("sys_io_5A2645AF()");
+	return CELL_OK;
+}
+
+error_code sys_io_5C016E79()
+{
+	sys_io.todo("sys_io_5C016E79()");
+	return CELL_OK;
+}
+
+error_code sys_io_7009B738()
+{
+	sys_io.todo("sys_io_7009B738()");
+	return CELL_OK;
+}
+
+error_code sys_io_73BB2D74()
+{
+	sys_io.todo("sys_io_73BB2D74()");
+	return CELL_OK;
+}
+
+error_code sys_io_CCC785DF()
+{
+	sys_io.todo("sys_io_CCC785DF()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sys_io)("sys_io", []()
 {
 	cellPad_init();
@@ -247,6 +289,13 @@ DECLARE(ppu_module_manager::sys_io)("sys_io", []()
 	REG_FUNC(sys_io, sys_config_register_service);
 	REG_FUNC(sys_io, sys_config_unregister_io_error_handler);
 	REG_FUNC(sys_io, sys_config_unregister_service);
+	REG_FNID(sys_io, 0x10DA8DCC, sys_io_10DA8DCC);
+	REG_FNID(sys_io, 0x13ED2BA4, sys_io_13ED2BA4);
+	REG_FNID(sys_io, 0x5A2645AF, sys_io_5A2645AF);
+	REG_FNID(sys_io, 0x5C016E79, sys_io_5C016E79);
+	REG_FNID(sys_io, 0x7009B738, sys_io_7009B738);
+	REG_FNID(sys_io, 0x73BB2D74, sys_io_73BB2D74);
+	REG_FNID(sys_io, 0xCCC785DF, sys_io_CCC785DF);
 
 	REG_HIDDEN_FUNC(config_event_entry);
 });
