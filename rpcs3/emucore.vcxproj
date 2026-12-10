@@ -475,6 +475,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellVpost2.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellWebBrowser.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libad_async.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\libad_billboard_util.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libad_core.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libavcdec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libdivx311dec.cpp" />

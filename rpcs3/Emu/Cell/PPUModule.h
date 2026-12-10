@@ -293,6 +293,7 @@ public:
 	static const ppu_static_module cellWMALSLdec;
 	static const ppu_static_module cellWMAPROdec;
 	static const ppu_static_module libad_async;
+	static const ppu_static_module libad_billboard_util;
 	static const ppu_static_module libad_core;
 	static const ppu_static_module libavcdec;
 	static const ppu_static_module libdivx311dec;

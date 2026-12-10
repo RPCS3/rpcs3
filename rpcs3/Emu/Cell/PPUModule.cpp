@@ -327,6 +327,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellWMALSLdec,
 		&ppu_module_manager::cellWMAPROdec,
 		&ppu_module_manager::libad_async,
+		&ppu_module_manager::libad_billboard_util,
 		&ppu_module_manager::libad_core,
 		&ppu_module_manager::libavcdec,
 		&ppu_module_manager::libdivx311dec,
