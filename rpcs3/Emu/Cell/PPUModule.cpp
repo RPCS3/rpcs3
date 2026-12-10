@@ -203,6 +203,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::BEISOBMFExportForUser,
 		&ppu_module_manager::BEMP2SYSExportForUser,
 		&ppu_module_manager::cellAdec,
+		&ppu_module_manager::cellAsfParser2AStd,
 		&ppu_module_manager::cellAtrac,
 		&ppu_module_manager::cellAtrac3dec,
 		&ppu_module_manager::cellAtrac3multidec,

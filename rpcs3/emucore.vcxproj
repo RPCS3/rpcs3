@@ -363,6 +363,7 @@
     <ClCompile Include="Emu\Cell\Modules\BEISOBMFExportForUser.cpp" />
     <ClCompile Include="Emu\Cell\Modules\BEMP2SYSExportForUser.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAdec.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellAsfParser2AStd.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAtrac.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAtracMulti.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAtracXdec.cpp" />
