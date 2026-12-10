@@ -222,6 +222,7 @@ public:
 	static const ppu_static_module cellM4AacDec;
 	static const ppu_static_module cellM4AacDec2ch;
 	static const ppu_static_module cellM4AacDec2chmod;
+	static const ppu_static_module cellM4hdEnc;
 	static const ppu_static_module cellMic;
 	static const ppu_static_module cellMP3dec;
 	static const ppu_static_module cellMP3Sdec;
