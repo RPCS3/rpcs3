@@ -294,6 +294,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellM2AACenc.cpp
     Cell/Modules/cellM2AACenc_spurs.cpp
     Cell/Modules/cellM4hdEnc.cpp
+    Cell/Modules/cellM4vEnc.cpp
     Cell/Modules/cellMic.cpp
     Cell/Modules/cellMouse.cpp
     Cell/Modules/cellMsgDialog.cpp
