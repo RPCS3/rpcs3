@@ -275,8 +275,40 @@ error_code sys_io_CCC785DF()
 	return CELL_OK;
 }
 
+error_code cellPadDbgGetData()
+{
+	sys_io.todo("cellPadDbgGetData()");
+	return CELL_OK;
+}
+
+error_code cellPadDbgLddRegisterController()
+{
+	sys_io.todo("cellPadDbgLddRegisterController()");
+	return CELL_OK;
+}
+
+error_code cellPadDbgLddSetDataInsertMode()
+{
+	sys_io.todo("cellPadDbgLddSetDataInsertMode()");
+	return CELL_OK;
+}
+
+error_code cellPadDbgPeriphRegisterDevice()
+{
+	sys_io.todo("cellPadDbgPeriphRegisterDevice()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sys_io)("sys_io", []()
 {
+	static ppu_static_module sys_io_debug("sys_io_debug", []()
+	{
+		REG_FUNC(sys_io_debug, cellPadDbgGetData);
+		REG_FUNC(sys_io_debug, cellPadDbgLddRegisterController);
+		REG_FUNC(sys_io_debug, cellPadDbgLddSetDataInsertMode);
+		REG_FUNC(sys_io_debug, cellPadDbgPeriphRegisterDevice);
+	});
+
 	cellPad_init();
 	cellKb_init();
 	cellMouse_init();
