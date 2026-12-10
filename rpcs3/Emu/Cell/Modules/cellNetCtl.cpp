@@ -536,49 +536,49 @@ error_code cellGameUpdateCheckStartWithoutDialogAsyncEx(vm::ptr<CellGameUpdateCa
 
 error_code cellNetCtl_090597CA()
 {
-	cellNetCtl.todo("cellNetCtl_090597CA()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtl_29A668E6()
 {
-	cellNetCtl.todo("cellNetCtl_29A668E6()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtl_BA18E99D()
 {
-	cellNetCtl.todo("cellNetCtl_BA18E99D()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtl_BBA7A54F()
 {
-	cellNetCtl.todo("cellNetCtl_BBA7A54F()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtlMintXAddHandler()
 {
-	cellNetCtl.todo("cellNetCtlMintXAddHandler()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtlMintXDelHandler()
 {
-	cellNetCtl.todo("cellNetCtlMintXDelHandler()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtlMintXGetInfo()
 {
-	cellNetCtl.todo("cellNetCtlMintXGetInfo()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 
 error_code cellNetCtlMintXGetState()
 {
-	cellNetCtl.todo("cellNetCtlMintXGetState()");
+	UNIMPLEMENTED_FUNC(cellNetCtl);
 	return CELL_OK;
 }
 

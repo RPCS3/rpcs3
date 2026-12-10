@@ -226,151 +226,151 @@ error_code cellPngEncReset(u32 handle)
 
 error_code cellPngEncCoreClose()
 {
-	cellPngEnc.todo("cellPngEncCoreClose()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreCreate()
 {
-	cellPngEnc.todo("cellPngEncCoreCreate()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreDestroy()
 {
-	cellPngEnc.todo("cellPngEncCoreDestroy()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreEncodeData()
 {
-	cellPngEnc.todo("cellPngEncCoreEncodeData()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreExtCreate()
 {
-	cellPngEnc.todo("cellPngEncCoreExtCreate()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreOpen()
 {
-	cellPngEnc.todo("cellPngEncCoreOpen()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreOpen2()
 {
-	cellPngEnc.todo("cellPngEncCoreOpen2()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEncCoreWriteHeader()
 {
-	cellPngEnc.todo("cellPngEncCoreWriteHeader()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_151A07D7()
 {
-	cellPngEnc.todo("cellPngEnc_151A07D7()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_17D64665()
 {
-	cellPngEnc.todo("cellPngEnc_17D64665()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_27C15E2E()
 {
-	cellPngEnc.todo("cellPngEnc_27C15E2E()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_40F325FE()
 {
-	cellPngEnc.todo("cellPngEnc_40F325FE()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_5440BFB6()
 {
-	cellPngEnc.todo("cellPngEnc_5440BFB6()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_61B8DCFA()
 {
-	cellPngEnc.todo("cellPngEnc_61B8DCFA()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_73C3C708()
 {
-	cellPngEnc.todo("cellPngEnc_73C3C708()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_8343A1BF()
 {
-	cellPngEnc.todo("cellPngEnc_8343A1BF()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_89BE8E6A()
 {
-	cellPngEnc.todo("cellPngEnc_89BE8E6A()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_ABFF71C8()
 {
-	cellPngEnc.todo("cellPngEnc_ABFF71C8()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_C301A3D6()
 {
-	cellPngEnc.todo("cellPngEnc_C301A3D6()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_D1B63B08()
 {
-	cellPngEnc.todo("cellPngEnc_D1B63B08()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_DA85FF96()
 {
-	cellPngEnc.todo("cellPngEnc_DA85FF96()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_DAF2709F()
 {
-	cellPngEnc.todo("cellPngEnc_DAF2709F()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_E4BBD3DC()
 {
-	cellPngEnc.todo("cellPngEnc_E4BBD3DC()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_E6154656()
 {
-	cellPngEnc.todo("cellPngEnc_E6154656()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 
 error_code cellPngEnc_FB4A4BF0()
 {
-	cellPngEnc.todo("cellPngEnc_FB4A4BF0()");
+	UNIMPLEMENTED_FUNC(cellPngEnc);
 	return CELL_OK;
 }
 

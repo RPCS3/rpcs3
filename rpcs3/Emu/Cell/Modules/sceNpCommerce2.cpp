@@ -1376,79 +1376,79 @@ error_code sceNpCommerce2DoServiceListFinishAsync(u32 ctx_id)
 
 error_code sceNpCommerce2_0300B928()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_0300B928()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_18CE3DE0()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_18CE3DE0()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_330D9C3D()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_330D9C3D()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_3A42BC5D()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_3A42BC5D()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_4B321A46()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_4B321A46()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_5F1351C8()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_5F1351C8()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_6A53FDF9()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_6A53FDF9()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_7A848DA8()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_7A848DA8()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_816974F2()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_816974F2()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_9684D405()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_9684D405()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_D4671D30()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_D4671D30()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_D46C9283()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_D46C9283()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 
 error_code sceNpCommerce2_D8871AA8()
 {
-	sceNpCommerce2.todo("sceNpCommerce2_D8871AA8()");
+	UNIMPLEMENTED_FUNC(sceNpCommerce2);
 	return CELL_OK;
 }
 

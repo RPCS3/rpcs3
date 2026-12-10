@@ -1613,25 +1613,25 @@ s32 cellGcmCallback(ppu_thread& ppu, vm::ptr<CellGcmContextData> context, u32 co
 
 error_code cellGcmSys_A22F34AE()
 {
-	cellGcmSys.todo("cellGcmSys_A22F34AE()");
+	UNIMPLEMENTED_FUNC(cellGcmSys);
 	return CELL_OK;
 }
 
 error_code cellGcmSys_AA076302()
 {
-	cellGcmSys.todo("cellGcmSys_AA076302()");
+	UNIMPLEMENTED_FUNC(cellGcmSys);
 	return CELL_OK;
 }
 
 error_code cellGcmSys_B22FF041()
 {
-	cellGcmSys.todo("cellGcmSys_B22FF041()");
+	UNIMPLEMENTED_FUNC(cellGcmSys);
 	return CELL_OK;
 }
 
 error_code cellGcmSys_B96BFD78()
 {
-	cellGcmSys.todo("cellGcmSys_B96BFD78()");
+	UNIMPLEMENTED_FUNC(cellGcmSys);
 	return CELL_OK;
 }
 

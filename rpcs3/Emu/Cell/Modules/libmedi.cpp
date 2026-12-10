@@ -66,199 +66,199 @@ error_code cellMediatorSign()
 
 error_code libmedi_05A32CAB()
 {
-	libmedi.todo("libmedi_05A32CAB()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_07D543C9()
 {
-	libmedi.todo("libmedi_07D543C9()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_0E234FD5()
 {
-	libmedi.todo("libmedi_0E234FD5()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_171F4E82()
 {
-	libmedi.todo("libmedi_171F4E82()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_19B0E5DA()
 {
-	libmedi.todo("libmedi_19B0E5DA()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_1D78724D()
 {
-	libmedi.todo("libmedi_1D78724D()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_2DECE23D()
 {
-	libmedi.todo("libmedi_2DECE23D()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_3134876F()
 {
-	libmedi.todo("libmedi_3134876F()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_34248619()
 {
-	libmedi.todo("libmedi_34248619()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_39EE2B1C()
 {
-	libmedi.todo("libmedi_39EE2B1C()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_42E96C91()
 {
-	libmedi.todo("libmedi_42E96C91()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_47B210E2()
 {
-	libmedi.todo("libmedi_47B210E2()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_4F60BB15()
 {
-	libmedi.todo("libmedi_4F60BB15()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_57FF9BFF()
 {
-	libmedi.todo("libmedi_57FF9BFF()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_5C94F752()
 {
-	libmedi.todo("libmedi_5C94F752()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_5E415F25()
 {
-	libmedi.todo("libmedi_5E415F25()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_64AF8CA3()
 {
-	libmedi.todo("libmedi_64AF8CA3()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_6A503294()
 {
-	libmedi.todo("libmedi_6A503294()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_6B2EB131()
 {
-	libmedi.todo("libmedi_6B2EB131()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_6CDCF1B3()
 {
-	libmedi.todo("libmedi_6CDCF1B3()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_6E36B28A()
 {
-	libmedi.todo("libmedi_6E36B28A()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_8F3EA763()
 {
-	libmedi.todo("libmedi_8F3EA763()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_9E482132()
 {
-	libmedi.todo("libmedi_9E482132()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_A5E7431E()
 {
-	libmedi.todo("libmedi_A5E7431E()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_ABE055B1()
 {
-	libmedi.todo("libmedi_ABE055B1()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_AE5BE3F0()
 {
-	libmedi.todo("libmedi_AE5BE3F0()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_B7FDC42F()
 {
-	libmedi.todo("libmedi_B7FDC42F()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_C2FC0A91()
 {
-	libmedi.todo("libmedi_C2FC0A91()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_CF11CA12()
 {
-	libmedi.todo("libmedi_CF11CA12()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_D587B5AF()
 {
-	libmedi.todo("libmedi_D587B5AF()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_D9D9578E()
 {
-	libmedi.todo("libmedi_D9D9578E()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_FC219C9D()
 {
-	libmedi.todo("libmedi_FC219C9D()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 
 error_code libmedi_FD939B86()
 {
-	libmedi.todo("libmedi_FD939B86()");
+	UNIMPLEMENTED_FUNC(libmedi);
 	return CELL_OK;
 }
 

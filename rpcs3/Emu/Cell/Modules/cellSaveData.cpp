@@ -2849,13 +2849,13 @@ void cellSysutil_SaveData_init()
 
 error_code cellSaveDataDuplicate_039511AB()
 {
-	cellSaveData.todo("cellSaveDataDuplicate_039511AB()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellSaveDataDuplicate_BBEE1221()
 {
-	cellSaveData.todo("cellSaveDataDuplicate_BBEE1221()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
@@ -2884,73 +2884,73 @@ DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 
 error_code cellMinisSaveDataAutoDelete()
 {
-	cellSaveData.todo("cellMinisSaveDataAutoDelete()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataAutoLoad()
 {
-	cellSaveData.todo("cellMinisSaveDataAutoLoad()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataAutoSave()
 {
-	cellSaveData.todo("cellMinisSaveDataAutoSave()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataDelete()
 {
-	cellSaveData.todo("cellMinisSaveDataDelete()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataFixedLoad()
 {
-	cellSaveData.todo("cellMinisSaveDataFixedLoad()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataFixedSave()
 {
-	cellSaveData.todo("cellMinisSaveDataFixedSave()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataListAutoLoad()
 {
-	cellSaveData.todo("cellMinisSaveDataListAutoLoad()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataListAutoSave()
 {
-	cellSaveData.todo("cellMinisSaveDataListAutoSave()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataListDelete()
 {
-	cellSaveData.todo("cellMinisSaveDataListDelete()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataListLoad()
 {
-	cellSaveData.todo("cellMinisSaveDataListLoad()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataListSave()
 {
-	cellSaveData.todo("cellMinisSaveDataListSave()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 
 error_code cellMinisSaveDataSingleDelete()
 {
-	cellSaveData.todo("cellMinisSaveDataSingleDelete()");
+	UNIMPLEMENTED_FUNC(cellSaveData);
 	return CELL_OK;
 }
 

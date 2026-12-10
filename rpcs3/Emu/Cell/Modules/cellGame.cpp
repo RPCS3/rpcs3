@@ -1998,115 +1998,115 @@ void cellSysutil_GameData_init()
 
 error_code cellGame_130BF824()
 {
-	cellGame.todo("cellGame_130BF824()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_23EC78CE()
 {
-	cellGame.todo("cellGame_23EC78CE()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_47DB7335()
 {
-	cellGame.todo("cellGame_47DB7335()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_50771F25()
 {
-	cellGame.todo("cellGame_50771F25()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_5A067101()
 {
-	cellGame.todo("cellGame_5A067101()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_78C7CBB5()
 {
-	cellGame.todo("cellGame_78C7CBB5()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_8DBD9594()
 {
-	cellGame.todo("cellGame_8DBD9594()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_9C79F4F1()
 {
-	cellGame.todo("cellGame_9C79F4F1()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_D7724C0A()
 {
-	cellGame.todo("cellGame_D7724C0A()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGame_E2256137()
 {
-	cellGame.todo("cellGame_E2256137()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorageWritePerfExt()
 {
-	cellGame.todo("cellGameStorageWritePerfExt()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_23EC78CE()
 {
-	cellGame.todo("cellGameStorage_23EC78CE()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_50771F25()
 {
-	cellGame.todo("cellGameStorage_50771F25()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_5ACD77EA()
 {
-	cellGame.todo("cellGameStorage_5ACD77EA()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_8DBD9594()
 {
-	cellGame.todo("cellGameStorage_8DBD9594()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_A9201831()
 {
-	cellGame.todo("cellGameStorage_A9201831()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_D7724C0A()
 {
-	cellGame.todo("cellGameStorage_D7724C0A()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_DD713774()
 {
-	cellGame.todo("cellGameStorage_DD713774()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 
 error_code cellGameStorage_E90726AF()
 {
-	cellGame.todo("cellGameStorage_E90726AF()");
+	UNIMPLEMENTED_FUNC(cellGame);
 	return CELL_OK;
 }
 

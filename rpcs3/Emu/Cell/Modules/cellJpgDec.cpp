@@ -390,37 +390,37 @@ error_code cellJpgDecExtSetParameter()
 
 error_code cellJpgDecSpSetOpenMode()
 {
-	cellJpgDec.todo("cellJpgDecSpSetOpenMode()");
+	UNIMPLEMENTED_FUNC(cellJpgDec);
 	return CELL_OK;
 }
 
 error_code cellJpgDec_2040B89D()
 {
-	cellJpgDec.todo("cellJpgDec_2040B89D()");
+	UNIMPLEMENTED_FUNC(cellJpgDec);
 	return CELL_OK;
 }
 
 error_code cellJpgDec_CD06942A()
 {
-	cellJpgDec.todo("cellJpgDec_CD06942A()");
+	UNIMPLEMENTED_FUNC(cellJpgDec);
 	return CELL_OK;
 }
 
 error_code cellJpgDec_D92D2667()
 {
-	cellJpgDec.todo("cellJpgDec_D92D2667()");
+	UNIMPLEMENTED_FUNC(cellJpgDec);
 	return CELL_OK;
 }
 
 error_code cellJpgDec_DB9AFFCE()
 {
-	cellJpgDec.todo("cellJpgDec_DB9AFFCE()");
+	UNIMPLEMENTED_FUNC(cellJpgDec);
 	return CELL_OK;
 }
 
 error_code cellJpgDec_DDC1202A()
 {
-	cellJpgDec.todo("cellJpgDec_DDC1202A()");
+	UNIMPLEMENTED_FUNC(cellJpgDec);
 	return CELL_OK;
 }
 
