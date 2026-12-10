@@ -423,6 +423,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellPhotoDecode.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPhotoExport.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPhotoImport.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellPhotoNetSharingUtil.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPngDec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPngEnc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPrint.cpp" />
