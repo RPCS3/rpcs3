@@ -183,8 +183,180 @@ error_code cellVideoPlayerUtility_D3B6BDC9()
 	return CELL_OK;
 }
 
+error_code StereoVideo_cellVideoPlayerClose()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerFinalize()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetAudioTrackInfo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetAudioTrackNumber()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetOutputPicture()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetOutputStereoPicture()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetPlaybackStatus()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetSubtitleTrackInfo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetSubtitleTrackNumber()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetTransferPictureInfo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerGetVolume()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerInitializeStereoVideo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerOpen()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerOpenContentId()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerPlaybackControl()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetAudioTrack()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetDownloadPosition()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetFileIoCallback()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetStartPosition()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetStopPosition()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetSubtitleTrack()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetTransferComplete()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerSetVolume()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code StereoVideo_cellVideoPlayerTransferPicture()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellVideoPlayerUtility)("cellVideoPlayerUtility", []()
 {
+	static ppu_static_module cellVideoPlayerUtilityStereoVideo("cellVideoPlayerUtilityStereoVideo", []()
+	{
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerClose", StereoVideo_cellVideoPlayerClose);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerFinalize", StereoVideo_cellVideoPlayerFinalize);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetAudioTrackInfo", StereoVideo_cellVideoPlayerGetAudioTrackInfo);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetAudioTrackNumber", StereoVideo_cellVideoPlayerGetAudioTrackNumber);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetOutputPicture", StereoVideo_cellVideoPlayerGetOutputPicture);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetOutputStereoPicture", StereoVideo_cellVideoPlayerGetOutputStereoPicture);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetPlaybackStatus", StereoVideo_cellVideoPlayerGetPlaybackStatus);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetSubtitleTrackInfo", StereoVideo_cellVideoPlayerGetSubtitleTrackInfo);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetSubtitleTrackNumber", StereoVideo_cellVideoPlayerGetSubtitleTrackNumber);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetTransferPictureInfo", StereoVideo_cellVideoPlayerGetTransferPictureInfo);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerGetVolume", StereoVideo_cellVideoPlayerGetVolume);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerInitializeStereoVideo", StereoVideo_cellVideoPlayerInitializeStereoVideo);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerOpen", StereoVideo_cellVideoPlayerOpen);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerOpenContentId", StereoVideo_cellVideoPlayerOpenContentId);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerPlaybackControl", StereoVideo_cellVideoPlayerPlaybackControl);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetAudioTrack", StereoVideo_cellVideoPlayerSetAudioTrack);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetDownloadPosition", StereoVideo_cellVideoPlayerSetDownloadPosition);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetFileIoCallback", StereoVideo_cellVideoPlayerSetFileIoCallback);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetStartPosition", StereoVideo_cellVideoPlayerSetStartPosition);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetStopPosition", StereoVideo_cellVideoPlayerSetStopPosition);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetSubtitleTrack", StereoVideo_cellVideoPlayerSetSubtitleTrack);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetTransferComplete", StereoVideo_cellVideoPlayerSetTransferComplete);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerSetVolume", StereoVideo_cellVideoPlayerSetVolume);
+		REG_FNID(cellVideoPlayerUtilityStereoVideo, "cellVideoPlayerTransferPicture", StereoVideo_cellVideoPlayerTransferPicture);
+	});
+
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerInitialize);
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerSetStartPosition);
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerGetVolume);
