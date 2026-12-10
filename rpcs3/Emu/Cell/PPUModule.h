@@ -179,6 +179,7 @@ public:
 	static const ppu_static_module cellAuthDialogUtility;
 	static const ppu_static_module cellAvcEnc;
 	static const ppu_static_module cellAvcEncSmall;
+	static const ppu_static_module cellAvchatJpgDec;
 	static const ppu_static_module cellBGDL;
 	static const ppu_static_module cellCamera;
 	static const ppu_static_module cellCelp8Dec;
