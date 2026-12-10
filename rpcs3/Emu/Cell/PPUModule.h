@@ -241,6 +241,7 @@ public:
 	static const ppu_static_module cellRtcAlarm;
 	static const ppu_static_module cellRudp;
 	static const ppu_static_module cellSail;
+	static const ppu_static_module cellSailAvi;
 	static const ppu_static_module cellSailRec;
 	static const ppu_static_module cellSaveData;
 	static const ppu_static_module cellMinisSaveData;
