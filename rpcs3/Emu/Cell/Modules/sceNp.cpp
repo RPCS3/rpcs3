@@ -7525,8 +7525,124 @@ s32 sceNp_A41DDED6()
 	return CELL_OK;
 }
 
+s32 sceNpInstallerExecDownload()
+{
+	sceNp.todo("sceNpInstallerExecDownload()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerExecVideoDownload()
+{
+	sceNp.todo("sceNpInstallerExecVideoDownload()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetFacebookParam()
+{
+	sceNp.todo("sceNpInstallerGetFacebookParam()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetFacebookParam2()
+{
+	sceNp.todo("sceNpInstallerGetFacebookParam2()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetGuestSignIn()
+{
+	sceNp.todo("sceNpInstallerGetGuestSignIn()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetNpEnv()
+{
+	sceNp.todo("sceNpInstallerGetNpEnv()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerInit()
+{
+	sceNp.todo("sceNpInstallerInit()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerPreOrder()
+{
+	sceNp.todo("sceNpInstallerPreOrder()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerTellFriend()
+{
+	sceNp.todo("sceNpInstallerTellFriend()");
+	return CELL_OK;
+}
+
+s32 sceNpInstallerTerm()
+{
+	sceNp.todo("sceNpInstallerTerm()");
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_00826A2C()
+{
+	sceNp.todo("sceNpInstaller_00826A2C()");
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_08286290()
+{
+	sceNp.todo("sceNpInstaller_08286290()");
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_0D09EEE5()
+{
+	sceNp.todo("sceNpInstaller_0D09EEE5()");
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_5BCAA091()
+{
+	sceNp.todo("sceNpInstaller_5BCAA091()");
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_779A92E8()
+{
+	sceNp.todo("sceNpInstaller_779A92E8()");
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_C76449A4()
+{
+	sceNp.todo("sceNpInstaller_C76449A4()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sceNp)
 ("sceNp", []() {
+	static ppu_static_module sceNpInstaller("sceNpInstaller", []()
+	{
+		REG_FUNC(sceNpInstaller, sceNpInstallerExecDownload);
+		REG_FUNC(sceNpInstaller, sceNpInstallerExecVideoDownload);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetFacebookParam);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetFacebookParam2);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetGuestSignIn);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetNpEnv);
+		REG_FUNC(sceNpInstaller, sceNpInstallerInit);
+		REG_FUNC(sceNpInstaller, sceNpInstallerPreOrder);
+		REG_FUNC(sceNpInstaller, sceNpInstallerTellFriend);
+		REG_FUNC(sceNpInstaller, sceNpInstallerTerm);
+		REG_FNID(sceNpInstaller, 0x00826A2C, sceNpInstaller_00826A2C);
+		REG_FNID(sceNpInstaller, 0x08286290, sceNpInstaller_08286290);
+		REG_FNID(sceNpInstaller, 0x0D09EEE5, sceNpInstaller_0D09EEE5);
+		REG_FNID(sceNpInstaller, 0x5BCAA091, sceNpInstaller_5BCAA091);
+		REG_FNID(sceNpInstaller, 0x779A92E8, sceNpInstaller_779A92E8);
+		REG_FNID(sceNpInstaller, 0xC76449A4, sceNpInstaller_C76449A4);
+	});
+
 	REG_FUNC(sceNp, sceNpInit);
 	REG_FUNC(sceNp, sceNpTerm);
 	REG_FUNC(sceNp, sceNpDrmIsAvailable);
