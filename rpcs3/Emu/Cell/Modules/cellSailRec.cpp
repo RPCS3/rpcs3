@@ -447,9 +447,39 @@ error_code cellApostSrcMini_CAA48B00()
 	return CELL_OK;
 }
 
+error_code cellMp4_0B1E4B8F()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellMp4_15CCEA27()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellMp4_390BFF1F()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellMp4_C4E9C174()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSailRec)("cellSailRec", []()
 {
-	static ppu_static_module cellMp4("cellMp4");
+	static ppu_static_module cellMp4("cellMp4", []()
+	{
+		REG_FNID(cellMp4, 0x0B1E4B8F, cellMp4_0B1E4B8F);
+		REG_FNID(cellMp4, 0x15CCEA27, cellMp4_15CCEA27);
+		REG_FNID(cellMp4, 0x390BFF1F, cellMp4_390BFF1F);
+		REG_FNID(cellMp4, 0xC4E9C174, cellMp4_C4E9C174);
+	});
 	static ppu_static_module cellApostSrcMini("cellApostSrcMini", []()
 	{
 		REG_FUNC(cellApostSrcMini, cellApostSrcAdjustFirst);
