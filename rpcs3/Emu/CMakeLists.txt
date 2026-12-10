@@ -251,6 +251,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/lv2/sys_usbd.cpp
     Cell/lv2/sys_vm.cpp
     Cell/Modules/BEISOBMFExportForUser.cpp
+    Cell/Modules/BEMP2SYSExportForUser.cpp
     Cell/Modules/cellAdec.cpp
     Cell/Modules/cellAtrac.cpp
     Cell/Modules/cellAtracMulti.cpp
