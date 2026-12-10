@@ -310,5 +310,6 @@ struct avc2_voice_chat_member
 	bool muted = false;
 };
 
+bool cellSysutilAvc2IsLoaded();
 std::vector<avc2_voice_chat_member> cellSysutilAvc2GetVoiceChatMembers();
 void cellSysutilAvc2SetVoiceChatMemberMuting(const std::string& npid, bool muted);

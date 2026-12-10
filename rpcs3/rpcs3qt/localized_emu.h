@@ -237,6 +237,7 @@ private:
 		case localized_string_id::HOME_MENU_VOICE_CHAT: return tr("Voice Chat");
 		case localized_string_id::HOME_MENU_VOICE_CHAT_ENABLE: return tr("Enable Voice Chat", "Voice Chat");
 		case localized_string_id::HOME_MENU_VOICE_CHAT_MIC_VOLUME: return tr("Microphone Volume", "Voice Chat");
+		case localized_string_id::HOME_MENU_VOICE_CHAT_MUTE_MIC: return tr("Mute Microphone", "Voice Chat");
 		case localized_string_id::HOME_MENU_VOICE_CHAT_MUTE_PLAYER: return tr("Mute %0", "Voice Chat").arg(std::forward<Args>(args)...);
 		case localized_string_id::HOME_MENU_VOICE_CHAT_NO_PLAYERS: return tr("No other players in the voice chat", "Voice Chat");
 		case localized_string_id::HOME_MENU_RESTART: return tr("Restart Game");
