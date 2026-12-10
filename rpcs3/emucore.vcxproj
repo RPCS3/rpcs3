@@ -447,6 +447,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellSpursSpu.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSsl.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellStorage.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellStorageData.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSubDisplay.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSync.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSync2.cpp" />

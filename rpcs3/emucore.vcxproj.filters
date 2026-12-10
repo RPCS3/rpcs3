@@ -684,6 +684,9 @@
     <ClCompile Include="Emu\Cell\Modules\cellStorage.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Cell\Modules\cellStorageData.cpp">
+      <Filter>Emu\Cell\Modules</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\Cell\Modules\cellSubDisplay.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>
