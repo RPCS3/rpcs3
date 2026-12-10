@@ -552,6 +552,9 @@
     <ClCompile Include="Emu\Cell\Modules\cellM2AACenc_spurs.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Cell\Modules\cellM4hdEnc.cpp">
+      <Filter>Emu\Cell\Modules</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\Cell\Modules\cellMic.cpp">
       <Filter>Emu\Cell\Modules</Filter>
     </ClCompile>

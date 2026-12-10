@@ -257,6 +257,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellM4AacDec,
 		&ppu_module_manager::cellM4AacDec2ch,
 		&ppu_module_manager::cellM4AacDec2chmod,
+		&ppu_module_manager::cellM4hdEnc,
 		&ppu_module_manager::cellMic,
 		&ppu_module_manager::cellMP3dec,
 		&ppu_module_manager::cellMP3Sdec,
