@@ -890,24 +890,19 @@ bool patch_engine::read_patch_node(patch_info& info, YAML::Node node, const YAML
 	return is_valid;
 }
 
-void patch_engine::append_global_patches()
+void patch_engine::load_patches()
 {
-	// Regular patch.yml
+	// Append global patches
 	load(m_map, get_patches_path() + "patch.yml");
 
-	// Imported patch.yml
-	load(m_map, get_imported_patch_path());
-}
-
-void patch_engine::append_title_patches(std::string_view title_id)
-{
-	if (title_id.empty())
+	// Append any imported patches
+	for (auto& entry : fs::dir(get_patches_path()))
 	{
-		return;
+		if (entry.name.ends_with("_patch.yml")) 
+		{
+			load(m_map, get_patches_path() + entry.name);
+		}
 	}
-
-	// Regular patch.yml
-	load(m_map, fmt::format("%s%s_patch.yml", get_patches_path(), title_id));
 }
 
 void unmap_vm_area(std::shared_ptr<vm::block_t>& ptr)
