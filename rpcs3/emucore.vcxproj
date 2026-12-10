@@ -380,6 +380,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellCelpEnc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellCrossController.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDaisy.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellDecPsnvideoUtility.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDmux.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDmuxPamf.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDtcpIpUtility.cpp" />
