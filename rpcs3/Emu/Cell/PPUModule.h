@@ -165,6 +165,7 @@ public:
 	// We need this to deal with the enumeration over all ppu_static_modules that happens in ppu_initialize_modules
 	static std::unordered_map<std::string, ppu_static_module*>& get();
 
+	static const ppu_static_module BEISOBMFExportForUser;
 	static const ppu_static_module cellAdec;
 	static const ppu_static_module cellAtrac;
 	static const ppu_static_module cellAtrac3dec;

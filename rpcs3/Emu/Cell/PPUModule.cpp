@@ -200,6 +200,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 
 	const std::initializer_list<const ppu_static_module*> registered
 	{
+		&ppu_module_manager::BEISOBMFExportForUser,
 		&ppu_module_manager::cellAdec,
 		&ppu_module_manager::cellAtrac,
 		&ppu_module_manager::cellAtrac3dec,

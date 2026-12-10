@@ -1,0 +1,134 @@
+#include "stdafx.h"
+#include "Emu/Cell/PPUModule.h"
+
+LOG_CHANNEL(BEISOBMFExportForUser);
+
+error_code BEISOBMFExportForUser_0A254D91()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_14387B80()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_19056EF2()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_206078AE()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_380755EA()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_43C3AE21()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_6C6E4FC1()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_7121473A()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_77689C49()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_92840AB8()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_A543048D()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_B583BC37()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_C2A152BE()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_CB2FF632()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_E3F16DED()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_EEE738E3()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_F7724BB0()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+error_code BEISOBMFExportForUser_FF240C76()
+{
+	UNIMPLEMENTED_FUNC(BEISOBMFExportForUser);
+	return CELL_OK;
+}
+
+DECLARE(ppu_module_manager::BEISOBMFExportForUser)("BEISOBMFExportForUser", []()
+{
+	REG_FNID(BEISOBMFExportForUser, 0x0A254D91, BEISOBMFExportForUser_0A254D91);
+	REG_FNID(BEISOBMFExportForUser, 0x14387B80, BEISOBMFExportForUser_14387B80);
+	REG_FNID(BEISOBMFExportForUser, 0x19056EF2, BEISOBMFExportForUser_19056EF2);
+	REG_FNID(BEISOBMFExportForUser, 0x206078AE, BEISOBMFExportForUser_206078AE);
+	REG_FNID(BEISOBMFExportForUser, 0x380755EA, BEISOBMFExportForUser_380755EA);
+	REG_FNID(BEISOBMFExportForUser, 0x43C3AE21, BEISOBMFExportForUser_43C3AE21);
+	REG_FNID(BEISOBMFExportForUser, 0x6C6E4FC1, BEISOBMFExportForUser_6C6E4FC1);
+	REG_FNID(BEISOBMFExportForUser, 0x7121473A, BEISOBMFExportForUser_7121473A);
+	REG_FNID(BEISOBMFExportForUser, 0x77689C49, BEISOBMFExportForUser_77689C49);
+	REG_FNID(BEISOBMFExportForUser, 0x92840AB8, BEISOBMFExportForUser_92840AB8);
+	REG_FNID(BEISOBMFExportForUser, 0xA543048D, BEISOBMFExportForUser_A543048D);
+	REG_FNID(BEISOBMFExportForUser, 0xB583BC37, BEISOBMFExportForUser_B583BC37);
+	REG_FNID(BEISOBMFExportForUser, 0xC2A152BE, BEISOBMFExportForUser_C2A152BE);
+	REG_FNID(BEISOBMFExportForUser, 0xCB2FF632, BEISOBMFExportForUser_CB2FF632);
+	REG_FNID(BEISOBMFExportForUser, 0xE3F16DED, BEISOBMFExportForUser_E3F16DED);
+	REG_FNID(BEISOBMFExportForUser, 0xEEE738E3, BEISOBMFExportForUser_EEE738E3);
+	REG_FNID(BEISOBMFExportForUser, 0xF7724BB0, BEISOBMFExportForUser_F7724BB0);
+	REG_FNID(BEISOBMFExportForUser, 0xFF240C76, BEISOBMFExportForUser_FF240C76);
+});
