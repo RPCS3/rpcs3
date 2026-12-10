@@ -351,10 +351,124 @@ error_code cellSailComposerNotifySessionError()
 	return CELL_OK;
 }
 
+error_code cellApostSrcAdjustFirst()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcAdjustLast()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcFinalize()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcFinalizeHandle()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcGetWorksize()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcInitialize()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcInitialize2()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcInitialize3()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcInitializeHandle()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcProcess()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcProcessAsync()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcProcessHandle()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcSetSPURSParam()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcTruncate()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcTruncateHandle()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
+error_code cellApostSrcMini_CAA48B00()
+{
+	UNIMPLEMENTED_FUNC(cellSailRec);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSailRec)("cellSailRec", []()
 {
 	static ppu_static_module cellMp4("cellMp4");
-	static ppu_static_module cellApostSrcMini("cellApostSrcMini");
+	static ppu_static_module cellApostSrcMini("cellApostSrcMini", []()
+	{
+		REG_FUNC(cellApostSrcMini, cellApostSrcAdjustFirst);
+		REG_FUNC(cellApostSrcMini, cellApostSrcAdjustLast);
+		REG_FUNC(cellApostSrcMini, cellApostSrcFinalize);
+		REG_FUNC(cellApostSrcMini, cellApostSrcFinalizeHandle);
+		REG_FUNC(cellApostSrcMini, cellApostSrcGetWorksize);
+		REG_FUNC(cellApostSrcMini, cellApostSrcInitialize);
+		REG_FUNC(cellApostSrcMini, cellApostSrcInitialize2);
+		REG_FUNC(cellApostSrcMini, cellApostSrcInitialize3);
+		REG_FUNC(cellApostSrcMini, cellApostSrcInitializeHandle);
+		REG_FUNC(cellApostSrcMini, cellApostSrcProcess);
+		REG_FUNC(cellApostSrcMini, cellApostSrcProcessAsync);
+		REG_FUNC(cellApostSrcMini, cellApostSrcProcessHandle);
+		REG_FUNC(cellApostSrcMini, cellApostSrcSetSPURSParam);
+		REG_FUNC(cellApostSrcMini, cellApostSrcTruncate);
+		REG_FUNC(cellApostSrcMini, cellApostSrcTruncateHandle);
+		REG_FNID(cellApostSrcMini, 0xCAA48B00, cellApostSrcMini_CAA48B00);
+	});
 
 	REG_FUNC(cellSailRec, cellSailProfileSetEsAudioParameter);
 	REG_FUNC(cellSailRec, cellSailProfileSetEsVideoParameter);
