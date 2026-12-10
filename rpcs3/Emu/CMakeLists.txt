@@ -291,6 +291,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellKey2char.cpp
     Cell/Modules/cellL10n.cpp
     Cell/Modules/cellLibprof.cpp
+    Cell/Modules/cellM2AACenc.cpp
     Cell/Modules/cellMic.cpp
     Cell/Modules/cellMouse.cpp
     Cell/Modules/cellMsgDialog.cpp
