@@ -105,6 +105,84 @@ error_code cellVideoPlayerPlaybackControl()
 	return CELL_OK;
 }
 
+error_code cellVideoPlayerGetAudioTrackInfo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerGetAudioTrackNumber()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerGetSubtitleTrackInfo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerGetSubtitleTrackNumber()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerInitializeStereoVideo()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerOpenContentId()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerOpenFileId()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerSetAudioTrack()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerSetFileIoCallback()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerSetSubtitleTrack()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerTransferPicture()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerUtility_09544995()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
+error_code cellVideoPlayerUtility_D3B6BDC9()
+{
+	UNIMPLEMENTED_FUNC(cellVideoPlayerUtility);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellVideoPlayerUtility)("cellVideoPlayerUtility", []()
 {
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerInitialize);
@@ -124,4 +202,17 @@ DECLARE(ppu_module_manager::cellVideoPlayerUtility)("cellVideoPlayerUtility", []
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerSetTransferComplete);
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerGetOutputPicture);
 	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerPlaybackControl);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerGetAudioTrackInfo);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerGetAudioTrackNumber);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerGetSubtitleTrackInfo);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerGetSubtitleTrackNumber);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerInitializeStereoVideo);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerOpenContentId);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerOpenFileId);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerSetAudioTrack);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerSetFileIoCallback);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerSetSubtitleTrack);
+	REG_FUNC(cellVideoPlayerUtility, cellVideoPlayerTransferPicture);
+	REG_FNID(cellVideoPlayerUtility, 0x09544995, cellVideoPlayerUtility_09544995);
+	REG_FNID(cellVideoPlayerUtility, 0xD3B6BDC9, cellVideoPlayerUtility_D3B6BDC9);
 });
