@@ -2091,8 +2091,26 @@ error_code cellSearchEnd(CellSearchId searchId)
 	return CELL_OK;
 }
 
+error_code cellSearchUtilityContentManage_032B0B5F()
+{
+	cellSearch.todo("cellSearchUtilityContentManage_032B0B5F()");
+	return CELL_OK;
+}
+
+error_code cellSearchUtilityContentManage_69F9EBF3()
+{
+	cellSearch.todo("cellSearchUtilityContentManage_69F9EBF3()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSearch)("cellSearchUtility", []()
 {
+	static ppu_static_module cellSearchUtilityContentManage("cellSearchUtilityContentManage", []()
+	{
+		REG_FNID(cellSearchUtilityContentManage, 0x032B0B5F, cellSearchUtilityContentManage_032B0B5F);
+		REG_FNID(cellSearchUtilityContentManage, 0x69F9EBF3, cellSearchUtilityContentManage_69F9EBF3);
+	});
+
 	REG_FUNC(cellSearchUtility, cellSearchInitialize);
 	REG_FUNC(cellSearchUtility, cellSearchFinalize);
 	REG_FUNC(cellSearchUtility, cellSearchStartListSearch);
