@@ -1112,8 +1112,19 @@ error_code sys_fs_AE4A225E()
 	return CELL_OK;
 }
 
+error_code sys_fs_ps2disc_8160A811()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellFs)("sys_fs", []()
 {
+	static ppu_static_module sys_fs_ps2disc("sys_fs_ps2disc", []()
+	{
+		REG_FNID(sys_fs_ps2disc, 0x8160A811, sys_fs_ps2disc_8160A811);
+	});
+
 	REG_FUNC(sys_fs, cellFsAccess);
 	REG_FUNC(sys_fs, cellFsAclRead);
 	REG_FUNC(sys_fs, cellFsAclWrite);
