@@ -7621,6 +7621,18 @@ s32 sceNpInstaller_C76449A4()
 	return CELL_OK;
 }
 
+s32 sceNpManagerGetPassword()
+{
+	sceNp.todo("sceNpManagerGetPassword()");
+	return CELL_OK;
+}
+
+s32 sceNpManagerSignout()
+{
+	sceNp.todo("sceNpManagerSignout()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sceNp)
 ("sceNp", []() {
 	static ppu_static_module sceNpInstaller("sceNpInstaller", []()
@@ -7641,6 +7653,12 @@ DECLARE(ppu_module_manager::sceNp)
 		REG_FNID(sceNpInstaller, 0x5BCAA091, sceNpInstaller_5BCAA091);
 		REG_FNID(sceNpInstaller, 0x779A92E8, sceNpInstaller_779A92E8);
 		REG_FNID(sceNpInstaller, 0xC76449A4, sceNpInstaller_C76449A4);
+	});
+
+	static ppu_static_module sceNpManagerInt("sceNpManagerInt", []()
+	{
+		REG_FUNC(sceNpManagerInt, sceNpManagerGetPassword);
+		REG_FUNC(sceNpManagerInt, sceNpManagerSignout);
 	});
 
 	REG_FUNC(sceNp, sceNpInit);
