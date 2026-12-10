@@ -224,6 +224,7 @@ static void ppu_initialize_modules(ppu_linkage_info* link, utils::serial* ar = n
 		&ppu_module_manager::cellCrossController,
 		&ppu_module_manager::cellDaisy,
 		&ppu_module_manager::cellDDPdec,
+		&ppu_module_manager::cellDecPsnvideoUtility,
 		&ppu_module_manager::cellDmux,
 		&ppu_module_manager::cellDmuxPamf,
 		&ppu_module_manager::cellDtcpIpUtility,

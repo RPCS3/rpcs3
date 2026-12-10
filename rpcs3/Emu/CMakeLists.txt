@@ -270,6 +270,7 @@ target_sources(rpcs3_emu PRIVATE
     Cell/Modules/cellCelpEnc.cpp
     Cell/Modules/cellCrossController.cpp
     Cell/Modules/cellDaisy.cpp
+    Cell/Modules/cellDecPsnvideoUtility.cpp
     Cell/Modules/cellDmux.cpp
     Cell/Modules/cellDmuxPamf.cpp
     Cell/Modules/cellDtcpIpUtility.cpp
