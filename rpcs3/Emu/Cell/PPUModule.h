@@ -217,6 +217,7 @@ public:
 	static const ppu_static_module cellLibprof;
 	static const ppu_static_module cellM2AACdec;
 	static const ppu_static_module cellM2AACenc;
+	static const ppu_static_module cellM2AACenc_spurs;
 	static const ppu_static_module cellM2BCdec;
 	static const ppu_static_module cellM4AacDec;
 	static const ppu_static_module cellM4AacDec2ch;
