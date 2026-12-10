@@ -1996,6 +1996,66 @@ void cellSysutil_GameData_init()
 	REG_FUNC(cellSysutil, cellGameUnregisterDiscChangeCallback);
 }
 
+error_code cellGame_130BF824()
+{
+	cellGame.todo("cellGame_130BF824()");
+	return CELL_OK;
+}
+
+error_code cellGame_23EC78CE()
+{
+	cellGame.todo("cellGame_23EC78CE()");
+	return CELL_OK;
+}
+
+error_code cellGame_47DB7335()
+{
+	cellGame.todo("cellGame_47DB7335()");
+	return CELL_OK;
+}
+
+error_code cellGame_50771F25()
+{
+	cellGame.todo("cellGame_50771F25()");
+	return CELL_OK;
+}
+
+error_code cellGame_5A067101()
+{
+	cellGame.todo("cellGame_5A067101()");
+	return CELL_OK;
+}
+
+error_code cellGame_78C7CBB5()
+{
+	cellGame.todo("cellGame_78C7CBB5()");
+	return CELL_OK;
+}
+
+error_code cellGame_8DBD9594()
+{
+	cellGame.todo("cellGame_8DBD9594()");
+	return CELL_OK;
+}
+
+error_code cellGame_9C79F4F1()
+{
+	cellGame.todo("cellGame_9C79F4F1()");
+	return CELL_OK;
+}
+
+error_code cellGame_D7724C0A()
+{
+	cellGame.todo("cellGame_D7724C0A()");
+	return CELL_OK;
+}
+
+error_code cellGame_E2256137()
+{
+	cellGame.todo("cellGame_E2256137()");
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 {
 	REG_FUNC(cellGame, cellGameBootCheck);
@@ -2017,6 +2077,16 @@ DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 
 	REG_FUNC(cellGame, cellGameThemeInstall);
 	REG_FUNC(cellGame, cellGameThemeInstallFromBuffer);
+	REG_FNID(cellGame, 0x130BF824, cellGame_130BF824);
+	REG_FNID(cellGame, 0x23EC78CE, cellGame_23EC78CE);
+	REG_FNID(cellGame, 0x47DB7335, cellGame_47DB7335);
+	REG_FNID(cellGame, 0x50771F25, cellGame_50771F25);
+	REG_FNID(cellGame, 0x5A067101, cellGame_5A067101);
+	REG_FNID(cellGame, 0x78C7CBB5, cellGame_78C7CBB5);
+	REG_FNID(cellGame, 0x8DBD9594, cellGame_8DBD9594);
+	REG_FNID(cellGame, 0x9C79F4F1, cellGame_9C79F4F1);
+	REG_FNID(cellGame, 0xD7724C0A, cellGame_D7724C0A);
+	REG_FNID(cellGame, 0xE2256137, cellGame_E2256137);
 
 	REG_VAR(cellGame, g_stat_get).flag(MFF_HIDDEN);
 	REG_VAR(cellGame, g_stat_set).flag(MFF_HIDDEN);
