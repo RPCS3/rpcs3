@@ -210,11 +210,8 @@ public:
 	// Load patch_config.yml
 	static patch_map load_config();
 
-	// Load from file and append to member patches map
-	void append_global_patches();
-
-	// Load from title relevant files and append to member patches map
-	void append_title_patches(std::string_view title_id);
+	// Load patch.yml and other files suffixed with _patch.yml
+	void load_patches();
 
 	// Apply patch (returns the number of entries applied)
 	void apply(std::vector<u32>& applied_total, const std::string& name, std::function<u8*(u32, u32)> mem_translate, u32 filesz = -1, u32 min_addr = 0);
