@@ -890,24 +890,49 @@ bool patch_engine::read_patch_node(patch_info& info, YAML::Node node, const YAML
 	return is_valid;
 }
 
-void patch_engine::append_global_patches()
+bool patch_engine::load_patches(patch_map& patches)
 {
-	// Regular patch.yml
-	load(m_map, get_patches_path() + "patch.yml");
+	const std::string patches_path = patch_engine::get_patches_path();
 
-	// Imported patch.yml
-	load(m_map, get_imported_patch_path());
-}
+	std::vector<std::string> path_list;
+	path_list.push_back("patch.yml");
+	path_list.push_back("imported_patch.yml");
 
-void patch_engine::append_title_patches(std::string_view title_id)
-{
-	if (title_id.empty())
+	std::vector<std::string> found;
+
+	for (auto&& entry : fs::dir(patches_path))
 	{
-		return;
+		if (entry.is_directory || !entry.name.ends_with("_patch.yml"))
+		{
+			continue;
+		}
+
+		if (!std::ranges::contains(path_list, entry.name))
+		{
+			found.push_back(std::move(entry.name));
+		}
 	}
 
-	// Regular patch.yml
-	load(m_map, fmt::format("%s%s_patch.yml", get_patches_path(), title_id));
+	std::sort(found.begin(), found.end());
+	path_list.insert(path_list.end(), std::make_move_iterator(found.begin()), std::make_move_iterator(found.end()));
+
+	bool success = true;
+
+	for (const std::string& path : path_list)
+	{
+		if (!patch_engine::load(patches, patches_path + path))
+		{
+			patch_log.error("Errors in patch file '%s'", path);
+			success = false;
+		}
+	}
+
+	return success;
+}
+
+void patch_engine::load_patches()
+{
+	load_patches(m_map);
 }
 
 void unmap_vm_area(std::shared_ptr<vm::block_t>& ptr)
