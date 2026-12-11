@@ -2,7 +2,6 @@
 #include <QDialogButtonBox>
 #include <QGuiApplication>
 #include <QScreen>
-#include <QDir>
 #include <QMenu>
 #include <QAction>
 #include <QCheckBox>
@@ -199,36 +198,15 @@ void patch_manager_dialog::load_patches(bool show_error)
 {
 	m_map.clear();
 
-	// NOTE: Make sure these paths are loaded in the same order as they are applied on boot
-
-	const std::string patches_path = patch_engine::get_patches_path();
-	const QStringList filters      = QStringList() << "*_patch.yml";
-
-	QStringList path_list;
-	path_list << "patch.yml";
-	path_list << "imported_patch.yml";
-	path_list << QDir(QString::fromStdString(patches_path)).entryList(filters);
-	path_list.removeDuplicates(); // make sure to load patch.yml and imported_patch.yml only once
-
-	bool has_errors = false;
-
-	for (const QString& path : path_list)
-	{
-		if (!patch_engine::load(m_map, patches_path + path.toStdString()))
-		{
-			has_errors = true;
-			patch_log.error("Errors in patch file '%s'", path);
-		}
-	}
-
-	if (show_error && has_errors)
+	// NOTE: Make sure the patch files are loaded in the same order as they are applied on boot
+	if (!patch_engine::load_patches(m_map) && show_error)
 	{
 		// Open a warning dialog after the patch manager was opened
-		QTimer::singleShot(100, [this, patches_path]()
+		QTimer::singleShot(100, [this]()
 		{
 			QMessageBox::warning(this, tr("Incompatible patches detected"),
 				tr("Some of your patches are not compatible with the current version of RPCS3's Patch Manager.\n\nMake sure that all the patches located in \"%0\" contain the proper formatting that is required for the Patch Manager Version %1.")
-				.arg(QString::fromStdString(patches_path)).arg(QString::fromStdString(patch_engine_version)));
+				.arg(QString::fromStdString(patch_engine::get_patches_path())).arg(QString::fromStdString(patch_engine_version)));
 		});
 	}
 }
