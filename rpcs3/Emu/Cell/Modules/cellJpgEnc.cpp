@@ -89,6 +89,72 @@ s32 cellJpgEncReset()
 	return CELL_OK;
 }
 
+s32 cellJpgEncCoreClose()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreCreate()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreDestroy()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreEncodeData()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreEncodeData2()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreExtCreate()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreOpen()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreWriteHeader()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEncCoreWriteHeader2()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEnc_0DB3FD1D()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
+s32 cellJpgEnc_C606034C()
+{
+	UNIMPLEMENTED_FUNC(cellJpgEnc);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellJpgEnc)("cellJpgEnc", []()
 {
 	REG_FUNC(cellJpgEnc, cellJpgEncQueryAttr);
@@ -101,4 +167,15 @@ DECLARE(ppu_module_manager::cellJpgEnc)("cellJpgEnc", []()
 	REG_FUNC(cellJpgEnc, cellJpgEncWaitForOutput);
 	REG_FUNC(cellJpgEnc, cellJpgEncGetStreamInfo);
 	REG_FUNC(cellJpgEnc, cellJpgEncReset);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreClose);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreCreate);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreDestroy);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreEncodeData);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreEncodeData2);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreExtCreate);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreOpen);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreWriteHeader);
+	REG_FUNC(cellJpgEnc, cellJpgEncCoreWriteHeader2);
+	REG_FNID(cellJpgEnc, 0x0DB3FD1D, cellJpgEnc_0DB3FD1D);
+	REG_FNID(cellJpgEnc, 0xC606034C, cellJpgEnc_C606034C);
 });

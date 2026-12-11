@@ -165,7 +165,10 @@ public:
 	// We need this to deal with the enumeration over all ppu_static_modules that happens in ppu_initialize_modules
 	static std::unordered_map<std::string, ppu_static_module*>& get();
 
+	static const ppu_static_module BEISOBMFExportForUser;
+	static const ppu_static_module BEMP2SYSExportForUser;
 	static const ppu_static_module cellAdec;
+	static const ppu_static_module cellAsfParser2AStd;
 	static const ppu_static_module cellAtrac;
 	static const ppu_static_module cellAtrac3dec;
 	static const ppu_static_module cellAtrac3multidec;
@@ -174,6 +177,9 @@ public:
 	static const ppu_static_module cellAudio;
 	static const ppu_static_module cellAvconfExt;
 	static const ppu_static_module cellAuthDialogUtility;
+	static const ppu_static_module cellAvcEnc;
+	static const ppu_static_module cellAvcEncSmall;
+	static const ppu_static_module cellAvchatJpgDec;
 	static const ppu_static_module cellBGDL;
 	static const ppu_static_module cellCamera;
 	static const ppu_static_module cellCelp8Dec;
@@ -183,6 +189,7 @@ public:
 	static const ppu_static_module cellCrossController;
 	static const ppu_static_module cellDaisy;
 	static const ppu_static_module cellDDPdec;
+	static const ppu_static_module cellDecPsnvideoUtility;
 	static const ppu_static_module cellDmux;
 	static const ppu_static_module cellDmuxPamf;
 	static const ppu_static_module cellDtcpIpUtility;
@@ -211,10 +218,14 @@ public:
 	static const ppu_static_module cell_libac3dec;
 	static const ppu_static_module cellLibprof;
 	static const ppu_static_module cellM2AACdec;
+	static const ppu_static_module cellM2AACenc;
+	static const ppu_static_module cellM2AACenc_spurs;
 	static const ppu_static_module cellM2BCdec;
 	static const ppu_static_module cellM4AacDec;
 	static const ppu_static_module cellM4AacDec2ch;
 	static const ppu_static_module cellM4AacDec2chmod;
+	static const ppu_static_module cellM4hdEnc;
+	static const ppu_static_module cellM4vEnc;
 	static const ppu_static_module cellMic;
 	static const ppu_static_module cellMP3dec;
 	static const ppu_static_module cellMP3Sdec;
@@ -231,6 +242,8 @@ public:
 	static const ppu_static_module cellPhotoDecode;
 	static const ppu_static_module cellPhotoExport;
 	static const ppu_static_module cellPhotoImportUtil;
+	static const ppu_static_module cellPhotoNetSharingUtil;
+	static const ppu_static_module cellPhotoUtility2;
 	static const ppu_static_module cellPngDec;
 	static const ppu_static_module cellPngEnc;
 	static const ppu_static_module cellPrint;
@@ -241,6 +254,7 @@ public:
 	static const ppu_static_module cellRtcAlarm;
 	static const ppu_static_module cellRudp;
 	static const ppu_static_module cellSail;
+	static const ppu_static_module cellSailAvi;
 	static const ppu_static_module cellSailRec;
 	static const ppu_static_module cellSaveData;
 	static const ppu_static_module cellMinisSaveData;
@@ -251,6 +265,7 @@ public:
 	static const ppu_static_module cellSpurs;
 	static const ppu_static_module cellSpursJq;
 	static const ppu_static_module cellSsl;
+	static const ppu_static_module cellStorageData;
 	static const ppu_static_module cellSubDisplay;
 	static const ppu_static_module cellSync;
 	static const ppu_static_module cellSync2;
@@ -261,6 +276,7 @@ public:
 	static const ppu_static_module cellSysutilAvc2;
 	static const ppu_static_module cellSysutilAvcExt;
 	static const ppu_static_module cellSysutilNpEula;
+	static const ppu_static_module cellSysutilSysChat;
 	static const ppu_static_module cellSysutilMisc;
 	static const ppu_static_module cellTRHDdec;
 	static const ppu_static_module cellUsbd;
@@ -272,10 +288,12 @@ public:
 	static const ppu_static_module cellVideoUpload;
 	static const ppu_static_module cellVoice;
 	static const ppu_static_module cellVpost;
+	static const ppu_static_module cellVpost2;
 	static const ppu_static_module cellWMAdec;
 	static const ppu_static_module cellWMALSLdec;
 	static const ppu_static_module cellWMAPROdec;
 	static const ppu_static_module libad_async;
+	static const ppu_static_module libad_billboard_util;
 	static const ppu_static_module libad_core;
 	static const ppu_static_module libavcdec;
 	static const ppu_static_module libdivx311dec;

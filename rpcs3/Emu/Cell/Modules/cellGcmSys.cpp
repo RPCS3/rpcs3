@@ -1611,6 +1611,30 @@ s32 cellGcmCallback(ppu_thread& ppu, vm::ptr<CellGcmContextData> context, u32 co
 
 //----------------------------------------------------------------------------
 
+error_code cellGcmSys_A22F34AE()
+{
+	UNIMPLEMENTED_FUNC(cellGcmSys);
+	return CELL_OK;
+}
+
+error_code cellGcmSys_AA076302()
+{
+	UNIMPLEMENTED_FUNC(cellGcmSys);
+	return CELL_OK;
+}
+
+error_code cellGcmSys_B22FF041()
+{
+	UNIMPLEMENTED_FUNC(cellGcmSys);
+	return CELL_OK;
+}
+
+error_code cellGcmSys_B96BFD78()
+{
+	UNIMPLEMENTED_FUNC(cellGcmSys);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellGcmSys)("cellGcmSys", []()
 {
 	// Data Retrieval
@@ -1729,6 +1753,10 @@ DECLARE(ppu_module_manager::cellGcmSys)("cellGcmSys", []()
 	REG_FUNC(cellGcmSys, cellGcmGpadGetStatus);
 	REG_FUNC(cellGcmSys, cellGcmGpadNotifyCaptureSurface);
 	REG_FUNC(cellGcmSys, cellGcmGpadCaptureSnapshot);
+	REG_FNID(cellGcmSys, 0xA22F34AE, cellGcmSys_A22F34AE);
+	REG_FNID(cellGcmSys, 0xAA076302, cellGcmSys_AA076302);
+	REG_FNID(cellGcmSys, 0xB22FF041, cellGcmSys_B22FF041);
+	REG_FNID(cellGcmSys, 0xB96BFD78, cellGcmSys_B96BFD78);
 
 	// Special
 	REG_HIDDEN_FUNC(cellGcmCallback);

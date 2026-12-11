@@ -212,6 +212,48 @@ error_code cellUsbdResetDevice()
 }
 
 
+error_code cellUsbdEnableWakeOn()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
+error_code cellUsbdGetFrameNumber()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
+error_code cellUsbd_11B2155A()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
+error_code cellUsbd_1255A907()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
+error_code cellUsbd_252CE24F()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
+error_code cellUsbd_850D17ED()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
+error_code cellUsbd_CE0773CF()
+{
+	UNIMPLEMENTED_FUNC(cellUsbd);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellUsbd)("cellUsbd", []()
 {
 	REG_FUNC(cellUsbd, cellUsbdInit);
@@ -251,4 +293,11 @@ DECLARE(ppu_module_manager::cellUsbd)("cellUsbd", []()
 	REG_FUNC(cellUsbd, cellUsbdFreeMemory);
 
 	REG_FUNC(cellUsbd, cellUsbdResetDevice);
+	REG_FUNC(cellUsbd, cellUsbdEnableWakeOn);
+	REG_FUNC(cellUsbd, cellUsbdGetFrameNumber);
+	REG_FNID(cellUsbd, 0x11B2155A, cellUsbd_11B2155A);
+	REG_FNID(cellUsbd, 0x1255A907, cellUsbd_1255A907);
+	REG_FNID(cellUsbd, 0x252CE24F, cellUsbd_252CE24F);
+	REG_FNID(cellUsbd, 0x850D17ED, cellUsbd_850D17ED);
+	REG_FNID(cellUsbd, 0xCE0773CF, cellUsbd_CE0773CF);
 });

@@ -2519,8 +2519,128 @@ error_code cellAudioUnsetPersonalDevice(ppu_thread& ppu, s32 iPersonalStream)
 	return CELL_OK;
 }
 
+error_code cellAudio_6E6C9CE2()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code cellAudio_95E90F95()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code cellAudio_B8C3BB95()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_Finalize()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_Initialize()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_Send()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_SendAsync()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_SendAsyncWait()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_SendBlocking()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_SharedMemoryAllocate()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_SharedMemoryFree()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_SharedMemoryMap()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_VirtualCreate()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_VirtualDestroy()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_1E100B60()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_496A6DCD()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
+error_code mios2_Client_DB53CB2C()
+{
+	UNIMPLEMENTED_FUNC(cellAudio);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellAudio)("cellAudio", []()
 {
+	static ppu_static_module mios2_Client("mios2_Client", []()
+	{
+		REG_FUNC(mios2_Client, mios2_Client_Finalize);
+		REG_FUNC(mios2_Client, mios2_Client_Initialize);
+		REG_FUNC(mios2_Client, mios2_Client_Send);
+		REG_FUNC(mios2_Client, mios2_Client_SendAsync);
+		REG_FUNC(mios2_Client, mios2_Client_SendAsyncWait);
+		REG_FUNC(mios2_Client, mios2_Client_SendBlocking);
+		REG_FUNC(mios2_Client, mios2_Client_SharedMemoryAllocate);
+		REG_FUNC(mios2_Client, mios2_Client_SharedMemoryFree);
+		REG_FUNC(mios2_Client, mios2_Client_SharedMemoryMap);
+		REG_FUNC(mios2_Client, mios2_Client_VirtualCreate);
+		REG_FUNC(mios2_Client, mios2_Client_VirtualDestroy);
+		REG_FNID(mios2_Client, 0x1E100B60, mios2_Client_1E100B60);
+		REG_FNID(mios2_Client, 0x496A6DCD, mios2_Client_496A6DCD);
+		REG_FNID(mios2_Client, 0xDB53CB2C, mios2_Client_DB53CB2C);
+	});
+
 	REG_FUNC(cellAudio, cellAudioInit);
 	REG_FUNC(cellAudio, cellAudioPortClose);
 	REG_FUNC(cellAudio, cellAudioPortStop);
@@ -2544,4 +2664,7 @@ DECLARE(ppu_module_manager::cellAudio)("cellAudio", []()
 	REG_FUNC(cellAudio, cellAudioSendAck);
 	REG_FUNC(cellAudio, cellAudioSetPersonalDevice);
 	REG_FUNC(cellAudio, cellAudioUnsetPersonalDevice);
+	REG_FNID(cellAudio, 0x6E6C9CE2, cellAudio_6E6C9CE2);
+	REG_FNID(cellAudio, 0x95E90F95, cellAudio_95E90F95);
+	REG_FNID(cellAudio, 0xB8C3BB95, cellAudio_B8C3BB95);
 });

@@ -388,6 +388,42 @@ error_code cellJpgDecExtSetParameter()
 }
 
 
+error_code cellJpgDecSpSetOpenMode()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_2040B89D()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_CD06942A()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_D92D2667()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_DB9AFFCE()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_DDC1202A()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellJpgDec)("cellJpgDec", []()
 {
 	REG_FUNC(cellJpgDec, cellJpgDecCreate);
@@ -403,4 +439,10 @@ DECLARE(ppu_module_manager::cellJpgDec)("cellJpgDec", []()
 	REG_FUNC(cellJpgDec, cellJpgDecExtReadHeader);
 	REG_FUNC(cellJpgDec, cellJpgDecExtSetParameter);
 	REG_FUNC(cellJpgDec, cellJpgDecExtDecodeData);
+	REG_FUNC(cellJpgDec, cellJpgDecSpSetOpenMode);
+	REG_FNID(cellJpgDec, 0x2040B89D, cellJpgDec_2040B89D);
+	REG_FNID(cellJpgDec, 0xCD06942A, cellJpgDec_CD06942A);
+	REG_FNID(cellJpgDec, 0xD92D2667, cellJpgDec_D92D2667);
+	REG_FNID(cellJpgDec, 0xDB9AFFCE, cellJpgDec_DB9AFFCE);
+	REG_FNID(cellJpgDec, 0xDDC1202A, cellJpgDec_DDC1202A);
 });

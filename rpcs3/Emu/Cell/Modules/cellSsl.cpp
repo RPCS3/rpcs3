@@ -820,6 +820,96 @@ error_code TLSv1_client_method()
 	return CELL_OK;
 }
 
+error_code SSLCERT_NAME_hash()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_06B1E9BF()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_205B060C()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_2E8CC56D()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_404136C1()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_4EE83087()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_597BE64A()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_68D3409E()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_86C38810()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_9447404F()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_C132E990()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_C5F77319()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_CC6A0CB5()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_E95B6A4C()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
+error_code cellSsl_F422A5AB()
+{
+	UNIMPLEMENTED_FUNC(cellSsl);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSsl)("cellSsl", []()
 {
 	REG_FUNC(cellSsl, cellSslInit);
@@ -940,4 +1030,19 @@ DECLARE(ppu_module_manager::cellSsl)("cellSsl", []()
 	REG_FUNC(cellSsl, SSLv3_client_method);
 
 	REG_FUNC(cellSsl, TLSv1_client_method);
+	REG_FUNC(cellSsl, SSLCERT_NAME_hash);
+	REG_FNID(cellSsl, 0x06B1E9BF, cellSsl_06B1E9BF);
+	REG_FNID(cellSsl, 0x205B060C, cellSsl_205B060C);
+	REG_FNID(cellSsl, 0x2E8CC56D, cellSsl_2E8CC56D);
+	REG_FNID(cellSsl, 0x404136C1, cellSsl_404136C1);
+	REG_FNID(cellSsl, 0x4EE83087, cellSsl_4EE83087);
+	REG_FNID(cellSsl, 0x597BE64A, cellSsl_597BE64A);
+	REG_FNID(cellSsl, 0x68D3409E, cellSsl_68D3409E);
+	REG_FNID(cellSsl, 0x86C38810, cellSsl_86C38810);
+	REG_FNID(cellSsl, 0x9447404F, cellSsl_9447404F);
+	REG_FNID(cellSsl, 0xC132E990, cellSsl_C132E990);
+	REG_FNID(cellSsl, 0xC5F77319, cellSsl_C5F77319);
+	REG_FNID(cellSsl, 0xCC6A0CB5, cellSsl_CC6A0CB5);
+	REG_FNID(cellSsl, 0xE95B6A4C, cellSsl_E95B6A4C);
+	REG_FNID(cellSsl, 0xF422A5AB, cellSsl_F422A5AB);
 });

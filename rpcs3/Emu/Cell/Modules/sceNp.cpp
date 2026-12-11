@@ -7513,8 +7513,154 @@ DECLARE(ppu_module_manager::sceNpBasicLimited)
 	ppu_module_manager::register_static_function<&sceNpBasicLimited_0xEB42E2E6>("sceNpBasicLimited", ppu_select_name("sceNpBasicLimited", "sceNpBasicLimited_0xEB42E2E6"), BIND_FUNC_WITH_BLR(sceNpBasicLimited_0xEB42E2E6, "sceNpBasicLimited"), 0xEB42E2E6);
 });
 
+s32 sceNp_417A40E5()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNp_A41DDED6()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerExecDownload()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerExecVideoDownload()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetFacebookParam()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetFacebookParam2()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetGuestSignIn()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetNpEnv()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerInit()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerPreOrder()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerTellFriend()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerTerm()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_00826A2C()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_08286290()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_0D09EEE5()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_5BCAA091()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_779A92E8()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_C76449A4()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpManagerGetPassword()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpManagerSignout()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sceNp)
 ("sceNp", []() {
+	static ppu_static_module sceNpInstaller("sceNpInstaller", []()
+	{
+		REG_FUNC(sceNpInstaller, sceNpInstallerExecDownload);
+		REG_FUNC(sceNpInstaller, sceNpInstallerExecVideoDownload);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetFacebookParam);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetFacebookParam2);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetGuestSignIn);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetNpEnv);
+		REG_FUNC(sceNpInstaller, sceNpInstallerInit);
+		REG_FUNC(sceNpInstaller, sceNpInstallerPreOrder);
+		REG_FUNC(sceNpInstaller, sceNpInstallerTellFriend);
+		REG_FUNC(sceNpInstaller, sceNpInstallerTerm);
+		REG_FNID(sceNpInstaller, 0x00826A2C, sceNpInstaller_00826A2C);
+		REG_FNID(sceNpInstaller, 0x08286290, sceNpInstaller_08286290);
+		REG_FNID(sceNpInstaller, 0x0D09EEE5, sceNpInstaller_0D09EEE5);
+		REG_FNID(sceNpInstaller, 0x5BCAA091, sceNpInstaller_5BCAA091);
+		REG_FNID(sceNpInstaller, 0x779A92E8, sceNpInstaller_779A92E8);
+		REG_FNID(sceNpInstaller, 0xC76449A4, sceNpInstaller_C76449A4);
+	});
+
+	static ppu_static_module sceNpManagerInt("sceNpManagerInt", []()
+	{
+		REG_FUNC(sceNpManagerInt, sceNpManagerGetPassword);
+		REG_FUNC(sceNpManagerInt, sceNpManagerSignout);
+	});
+
 	REG_FUNC(sceNp, sceNpInit);
 	REG_FUNC(sceNp, sceNpTerm);
 	REG_FUNC(sceNp, sceNpDrmIsAvailable);
@@ -7754,4 +7900,6 @@ DECLARE(ppu_module_manager::sceNp)
 	REG_FUNC(sceNp, _Z31_sce_np_sysutil_send_packet_subiRN4cxml8DocumentE);
 	REG_FUNC(sceNp, _Z37sce_np_matching_set_matching2_runningb);
 	REG_FUNC(sceNp, _Z32_sce_np_sysutil_cxml_prepare_docPN16sysutil_cxmlutil11FixedMemoryERN4cxml8DocumentEPKcRNS2_7ElementES6_i);
+	REG_FNID(sceNp, 0x417A40E5, sceNp_417A40E5);
+	REG_FNID(sceNp, 0xA41DDED6, sceNp_A41DDED6);
 });

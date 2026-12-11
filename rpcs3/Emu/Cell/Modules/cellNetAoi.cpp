@@ -57,6 +57,12 @@ error_code cellNetAoiAddPeer()
 	return CELL_OK;
 }
 
+error_code cellNetAoi_8202AA2B()
+{
+	UNIMPLEMENTED_FUNC(cellNetAoi);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellNetAoi)("cellNetAoi", []()
 {
 	REG_FUNC(cellNetAoi, cellNetAoiDeletePeer);
@@ -68,4 +74,5 @@ DECLARE(ppu_module_manager::cellNetAoi)("cellNetAoi", []()
 	REG_FUNC(cellNetAoi, cellNetAoiStart);
 	REG_FUNC(cellNetAoi, cellNetAoiGetLocalInfo);
 	REG_FUNC(cellNetAoi, cellNetAoiAddPeer);
+	REG_FNID(cellNetAoi, 0x8202AA2B, cellNetAoi_8202AA2B);
 });

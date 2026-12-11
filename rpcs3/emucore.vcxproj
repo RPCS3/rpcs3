@@ -360,13 +360,19 @@
     <ClCompile Include="Emu\Cell\lv2\sys_crypto_engine.cpp" />
     <ClCompile Include="Emu\Cell\Modules\sys_libc_.cpp" />
     <ClCompile Include="Emu\Cell\PPUModule.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\BEISOBMFExportForUser.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\BEMP2SYSExportForUser.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAdec.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellAsfParser2AStd.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAtrac.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAtracMulti.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAtracXdec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAudio.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAudioOut.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAuthDialog.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellAvcEnc.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellAvcEncSmall.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellAvchatJpgDec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellAvconfExt.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellBgdl.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellCamera.cpp" />
@@ -374,6 +380,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellCelpEnc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellCrossController.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDaisy.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellDecPsnvideoUtility.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDmux.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDmuxPamf.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellDtcpIpUtility.cpp" />
@@ -396,6 +403,10 @@
     <ClCompile Include="Emu\Cell\Modules\cellKey2char.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellL10n.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellLibprof.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellM2AACenc.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellM2AACenc_spurs.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellM4hdEnc.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellM4vEnc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellMic.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellMouse.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellMsgDialog.cpp" />
@@ -412,6 +423,8 @@
     <ClCompile Include="Emu\Cell\Modules\cellPhotoDecode.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPhotoExport.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPhotoImport.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellPhotoNetSharingUtil.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellPhotoUtility2.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPngDec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPngEnc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellPrint.cpp" />
@@ -422,6 +435,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellRtcAlarm.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellRudp.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSail.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellSailAvi.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSailRec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSaveData.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellScreenshot.cpp" />
@@ -433,6 +447,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellSpursSpu.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSsl.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellStorage.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellStorageData.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSubDisplay.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSync.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSync2.cpp" />
@@ -446,6 +461,7 @@
     <ClCompile Include="Emu\Cell\Modules\cellSysutilAvcExt.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSysutilMisc.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellSysutilNpEula.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellSysutilSysChat.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellUsbd.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellUsbpspcm.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellUserInfo.cpp" />
@@ -456,8 +472,10 @@
     <ClCompile Include="Emu\Cell\Modules\cellVideoUpload.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellVoice.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellVpost.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\cellVpost2.cpp" />
     <ClCompile Include="Emu\Cell\Modules\cellWebBrowser.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libad_async.cpp" />
+    <ClCompile Include="Emu\Cell\Modules\libad_billboard_util.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libad_core.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libavcdec.cpp" />
     <ClCompile Include="Emu\Cell\Modules\libdivx311dec.cpp" />
