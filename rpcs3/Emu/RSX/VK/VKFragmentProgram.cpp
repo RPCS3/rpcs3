@@ -664,7 +664,7 @@ void VKFragmentProgram::Decompile(const RSXFragmentProgram& prog)
 	decompiler.Task();
 
 	constant_offsets = std::move(decompiler.properties.constant_offsets);
-	shader.create(::glsl::program_domain::glsl_fragment_program, source);
+	shader.create(::glsl::program_domain::glsl_fragment_program, source, ::glsl::get_ucode_hash_tag(prog));
 }
 
 void VKFragmentProgram::Compile()

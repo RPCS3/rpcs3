@@ -192,6 +192,63 @@ namespace spirv
 		return success;
 	}
 
+	void embed_debug_info(std::vector<u32>& spv, std::string_view text)
+	{
+		// Embed information using OpModuleProcessed which usually embeds the tooling used.
+		// Usually used to add info about the compiler, entry points, etc
+
+		constexpr usz header_words = 5;                 // Always skip the SPIRV module header
+		constexpr u32 spv_version_1_1 = 0x00010100;     // OpModuleProcessed only exists in version 1.1+
+		constexpr u32 op_module_processed = 330;        // Opcode. We really don't need to import a full header for this.
+
+		if (spv.size() <= header_words || spv[1] < spv_version_1_1)
+		{
+			return;
+		}
+
+		const auto is_preamble_or_debug = [](u32 opcode)
+		{
+			switch (opcode)
+			{
+			case 2:   // OpSourceContinued
+			case 3:   // OpSource
+			case 4:   // OpSourceExtension
+			case 5:   // OpName
+			case 6:   // OpMemberName
+			case 7:   // OpString
+			case 10:  // OpExtension
+			case 11:  // OpExtInstImport
+			case 14:  // OpMemoryModel
+			case 15:  // OpEntryPoint
+			case 16:  // OpExecutionMode
+			case 17:  // OpCapability
+			case 330: // OpModuleProcessed
+			case 331: // OpExecutionModeId
+				return true;
+			default:
+				return false;
+			}
+		};
+
+		usz offset = header_words;
+		while (offset < spv.size())
+		{
+			const u32 word_count = spv[offset] >> 16;
+			if (!word_count || !is_preamble_or_debug(spv[offset] & 0xffff))
+			{
+				break;
+			}
+
+			offset += word_count;
+		}
+
+		// Embed the text as nul-terminated C-string. Padded to sizeof(u32) to fit in with SPIRV alignment rules.
+		const u32 word_count = 1u + (::size32(text) / sizeof(u32)) + 1u;
+		const auto inst = spv.insert(spv.begin() + std::min(offset, spv.size()), word_count, 0u);
+		inst[0] = (word_count << 16) | op_module_processed;
+		std::memcpy(&inst[1], text.data(), text.size());
+	}
+
 	void initialize_compiler_context()
 	{
 		glslang::InitializeProcess();

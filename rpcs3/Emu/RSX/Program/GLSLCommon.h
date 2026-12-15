@@ -7,6 +7,7 @@
 #include "../Utils/color_utils.hpp"
 
 struct RSXFragmentProgram;
+struct RSXVertexProgram;
 
 namespace rsx
 {
@@ -97,4 +98,8 @@ namespace glsl
 		const std::vector<ParamType>& params,
 		const two_sided_lighting_config& _2sided_lighting,
 		std::function<int(std::string_view)> varying_location);
+
+	// Hash tag generation - an identifier string to tag source code uniquely
+	std::string get_ucode_hash_tag(const RSXFragmentProgram& prog);
+	std::string get_ucode_hash_tag(const RSXVertexProgram& prog);
 }
