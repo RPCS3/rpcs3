@@ -544,6 +544,19 @@ void gl::render_target::memory_barrier(gl::command_context& cmd, rsx::surface_ac
 	auto dst_img = (samples() > 1) ? get_resolve_target_safe(cmd) : this;
 	const bool dst_is_depth = !!(aspect() & gl::image_aspect::depth);
 	const auto dst_bpp = get_bpp();
+
+	// Resolve sources whose pending inheritance would advance their tag, so the sort below sees final tags.
+	for (auto& section : old_contents)
+	{
+		auto src_texture = gl::as_rtt(section.source);
+		if (!src_texture->has_newer_old_contents<gl::render_target>())
+		{
+			continue;
+		}
+
+		src_texture->memory_barrier(cmd, rsx::surface_access::transfer_read);
+	}
+
 	unsigned first = prepare_rw_barrier_for_transfer(this);
 	bool optimize_copy = true;
 	u64 newest_tag = 0;
