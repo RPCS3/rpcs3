@@ -510,6 +510,21 @@ namespace rsx
 			old_contents.clear();
 		}
 
+		// True if resolving old_contents would advance this surface's tag, changing its order as an inheritance source
+		template <typename T>
+		bool has_newer_old_contents() const
+		{
+			for (const auto& section : old_contents)
+			{
+				if (static_cast<const T*>(section.source)->last_use_tag > last_use_tag)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		template <typename T>
 		u32 prepare_rw_barrier_for_transfer(T *target)
 		{

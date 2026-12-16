@@ -442,7 +442,10 @@ error_code cellHddGameCheck(ppu_thread& ppu, u32 version, vm::cptr<char> dirName
 		const auto cat = psf::get_string(sfo, "CATEGORY", "");
 		if (!psf::is_cat_hdd(cat))
 		{
-			return { CELL_GAMEDATA_ERROR_BROKEN, "CATEGORY='%s'", cat };
+			// Same delay as the regular path, see cellGameDataCheckCreate2
+			lv2_sleep(5000, &ppu);
+
+			return { CELL_HDDGAME_ERROR_BROKEN, "CATEGORY='%s'", cat };
 		}
 	}
 
@@ -463,7 +466,7 @@ error_code cellHddGameCheck(ppu_thread& ppu, u32 version, vm::cptr<char> dirName
 	// after said overflow, the number would still be high enough to contain the game's data.
 	get->hddFreeSizeKB = 40 * 1024 * 1024 - 256;
 	get->isNewData = CELL_HDDGAME_ISNEWDATA_EXIST;
-	get->sysSizeKB = 0; // TODO
+	get->sysSizeKB = 4;
 	get->st_atime_ = 0; // TODO
 	get->st_ctime_ = 0; // TODO
 	get->st_mtime_ = 0; // TODO
@@ -477,6 +480,7 @@ error_code cellHddGameCheck(ppu_thread& ppu, u32 version, vm::cptr<char> dirName
 	if (!fs::is_dir(local_dir))
 	{
 		get->isNewData = CELL_HDDGAME_ISNEWDATA_NODIR;
+		get->sizeKB = 0;
 		get->getParam = {};
 
 		cellGame.warning("cellHddGameCheck(): New data.");
@@ -1100,8 +1104,10 @@ error_code cellGameDataCheckCreate2(ppu_thread& ppu, u32 version, vm::cptr<char>
 	const std::string usrdir = dir + "/USRDIR";
 
 	auto& cbResult = g_cb_result;
-	auto& cbGet = g_stat_get;
-	auto& cbSet = g_stat_set;
+
+	// Shares the buffers of cellHddGameCheck, whose layout is the larger one
+	const auto cbGet = vm::unsafe_ptr_cast<CellGameDataStatGet>(g_stat_get);
+	const auto cbSet = vm::unsafe_ptr_cast<CellGameDataStatSet>(g_stat_set);
 
 	std::memset(cbGet.get_ptr(), 0, sizeof(*cbGet));
 	std::memset(cbSet.get_ptr(), 0, sizeof(*cbSet));
@@ -1121,8 +1127,8 @@ error_code cellGameDataCheckCreate2(ppu_thread& ppu, u32 version, vm::cptr<char>
 	cbGet->st_mtime_ = 0;
 
 	// TODO: calculate data size, if necessary
-	cbGet->sizeKB = CELL_GAMEDATA_SIZEKB_NOTCALC;
-	cbGet->sysSizeKB = 0; // TODO
+	cbGet->sizeKB = new_data ? 0 : CELL_GAMEDATA_SIZEKB_NOTCALC;
+	cbGet->sysSizeKB = 3;
 
 	cbGet->getParam.attribute = CELL_GAMEDATA_ATTR_NORMAL;
 	cbGet->getParam.parentalLevel = psf::get_integer(sfo, "PARENTAL_LEVEL", 0);
@@ -1990,8 +1996,135 @@ void cellSysutil_GameData_init()
 	REG_FUNC(cellSysutil, cellGameUnregisterDiscChangeCallback);
 }
 
+error_code cellGame_130BF824()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_23EC78CE()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_47DB7335()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_50771F25()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_5A067101()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_78C7CBB5()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_8DBD9594()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_9C79F4F1()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_D7724C0A()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_E2256137()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorageWritePerfExt()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_23EC78CE()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_50771F25()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_5ACD77EA()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_8DBD9594()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_A9201831()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_D7724C0A()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_DD713774()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_E90726AF()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 {
+	static ppu_static_module cellGameStorage("cellGameStorage", []()
+	{
+		REG_FUNC(cellGameStorage, cellGameStorageWritePerfExt);
+		REG_FNID(cellGameStorage, 0x23EC78CE, cellGameStorage_23EC78CE);
+		REG_FNID(cellGameStorage, 0x50771F25, cellGameStorage_50771F25);
+		REG_FNID(cellGameStorage, 0x5ACD77EA, cellGameStorage_5ACD77EA);
+		REG_FNID(cellGameStorage, 0x8DBD9594, cellGameStorage_8DBD9594);
+		REG_FNID(cellGameStorage, 0xA9201831, cellGameStorage_A9201831);
+		REG_FNID(cellGameStorage, 0xD7724C0A, cellGameStorage_D7724C0A);
+		REG_FNID(cellGameStorage, 0xDD713774, cellGameStorage_DD713774);
+		REG_FNID(cellGameStorage, 0xE90726AF, cellGameStorage_E90726AF);
+	});
+
 	REG_FUNC(cellGame, cellGameBootCheck);
 	REG_FUNC(cellGame, cellGamePatchCheck);
 	REG_FUNC(cellGame, cellGameDataCheck);
@@ -2011,6 +2144,16 @@ DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 
 	REG_FUNC(cellGame, cellGameThemeInstall);
 	REG_FUNC(cellGame, cellGameThemeInstallFromBuffer);
+	REG_FNID(cellGame, 0x130BF824, cellGame_130BF824);
+	REG_FNID(cellGame, 0x23EC78CE, cellGame_23EC78CE);
+	REG_FNID(cellGame, 0x47DB7335, cellGame_47DB7335);
+	REG_FNID(cellGame, 0x50771F25, cellGame_50771F25);
+	REG_FNID(cellGame, 0x5A067101, cellGame_5A067101);
+	REG_FNID(cellGame, 0x78C7CBB5, cellGame_78C7CBB5);
+	REG_FNID(cellGame, 0x8DBD9594, cellGame_8DBD9594);
+	REG_FNID(cellGame, 0x9C79F4F1, cellGame_9C79F4F1);
+	REG_FNID(cellGame, 0xD7724C0A, cellGame_D7724C0A);
+	REG_FNID(cellGame, 0xE2256137, cellGame_E2256137);
 
 	REG_VAR(cellGame, g_stat_get).flag(MFF_HIDDEN);
 	REG_VAR(cellGame, g_stat_set).flag(MFF_HIDDEN);

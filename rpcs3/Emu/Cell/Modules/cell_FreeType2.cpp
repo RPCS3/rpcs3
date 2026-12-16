@@ -935,6 +935,570 @@ error_code FT_Vector_Unit()
 }
 
 
+error_code FTC_Image_Cache_Lookup()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FTC_Image_Cache_New()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FTC_Manager_Lookup_Face()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FTC_Manager_Lookup_Size()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FTC_SBit_Cache_Lookup()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FTC_SBit_Cache_New()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_CMap_Done()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_CMap_New()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Done_GlyphSlot()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Done_Memory()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Get_Module_Interface()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_Add()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_CheckPoints()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_CheckSubGlyphs()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_CopyPoints()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_CreateExtra()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_Done()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_New()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_Prepare()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_Reset()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphLoader_Rewind()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphSlot_Embolden()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_GlyphSlot_Oblique()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Lookup_Renderer()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Match_Size()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_New_GlyphSlot()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Outline_Done_Internal()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Outline_New_Internal()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_QAlloc()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_QRealloc()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Raccess_Get_DataOffsets()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Raccess_Get_HeaderInfo()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Raccess_Guess()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Render_Glyph_Internal()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Request_Metrics()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Select_Metrics()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Sqrt32()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_SqrtFixed()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Close()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_EnterFrame()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ExitFrame()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ExtractFrame()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Free()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_GetChar()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_GetLong()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_GetLongLE()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_GetOffset()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_GetShort()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_GetShortLE()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_New()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Open()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_OpenMemory()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Pos()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Read()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadAt()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadChar()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadFields()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadLong()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadLongLE()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadOffset()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadShort()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReadShortLE()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_ReleaseFrame()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Seek()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_Skip()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Stream_TryRead()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Trace_Get_Count()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code FT_Trace_Get_Name()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code cellFreeType2GetRevisionFlags()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_debug_init()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_glyphslot_alloc_bitmap()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_glyphslot_free_bitmap()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_glyphslot_set_bitmap()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_highpow2()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_lzwstate_done()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_lzwstate_init()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_lzwstate_io()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_lzwstate_reset()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_mem_alloc()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_mem_free()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_mem_qalloc()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_mem_qrealloc()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_mem_realloc()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_module_get_service()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_service_list_lookup()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_stub_set_char_sizes()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_stub_set_pixel_sizes()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_synthesize_vertical_metrics()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_validator_error()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_validator_init()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ft_validator_run()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ftc_node_destroy()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code ps_hints_apply()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
+error_code cell_FreeType2_904CA41F()
+{
+	UNIMPLEMENTED_FUNC(cell_FreeType2);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cell_FreeType2)("cell_FreeType2", []()
 {
 	REG_FUNC(cell_FreeType2, cellFreeType2Ex);
@@ -1093,4 +1657,98 @@ DECLARE(ppu_module_manager::cell_FreeType2)("cell_FreeType2", []()
 	REG_FUNC(cell_FreeType2, FT_Vector_Rotate);
 	REG_FUNC(cell_FreeType2, FT_Vector_Transform);
 	REG_FUNC(cell_FreeType2, FT_Vector_Unit);
+	REG_FUNC(cell_FreeType2, FTC_Image_Cache_Lookup);
+	REG_FUNC(cell_FreeType2, FTC_Image_Cache_New);
+	REG_FUNC(cell_FreeType2, FTC_Manager_Lookup_Face);
+	REG_FUNC(cell_FreeType2, FTC_Manager_Lookup_Size);
+	REG_FUNC(cell_FreeType2, FTC_SBit_Cache_Lookup);
+	REG_FUNC(cell_FreeType2, FTC_SBit_Cache_New);
+	REG_FUNC(cell_FreeType2, FT_CMap_Done);
+	REG_FUNC(cell_FreeType2, FT_CMap_New);
+	REG_FUNC(cell_FreeType2, FT_Done_GlyphSlot);
+	REG_FUNC(cell_FreeType2, FT_Done_Memory);
+	REG_FUNC(cell_FreeType2, FT_Get_Module_Interface);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_Add);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_CheckPoints);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_CheckSubGlyphs);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_CopyPoints);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_CreateExtra);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_Done);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_New);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_Prepare);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_Reset);
+	REG_FUNC(cell_FreeType2, FT_GlyphLoader_Rewind);
+	REG_FUNC(cell_FreeType2, FT_GlyphSlot_Embolden);
+	REG_FUNC(cell_FreeType2, FT_GlyphSlot_Oblique);
+	REG_FUNC(cell_FreeType2, FT_Lookup_Renderer);
+	REG_FUNC(cell_FreeType2, FT_Match_Size);
+	REG_FUNC(cell_FreeType2, FT_New_GlyphSlot);
+	REG_FUNC(cell_FreeType2, FT_Outline_Done_Internal);
+	REG_FUNC(cell_FreeType2, FT_Outline_New_Internal);
+	REG_FUNC(cell_FreeType2, FT_QAlloc);
+	REG_FUNC(cell_FreeType2, FT_QRealloc);
+	REG_FUNC(cell_FreeType2, FT_Raccess_Get_DataOffsets);
+	REG_FUNC(cell_FreeType2, FT_Raccess_Get_HeaderInfo);
+	REG_FUNC(cell_FreeType2, FT_Raccess_Guess);
+	REG_FUNC(cell_FreeType2, FT_Render_Glyph_Internal);
+	REG_FUNC(cell_FreeType2, FT_Request_Metrics);
+	REG_FUNC(cell_FreeType2, FT_Select_Metrics);
+	REG_FUNC(cell_FreeType2, FT_Sqrt32);
+	REG_FUNC(cell_FreeType2, FT_SqrtFixed);
+	REG_FUNC(cell_FreeType2, FT_Stream_Close);
+	REG_FUNC(cell_FreeType2, FT_Stream_EnterFrame);
+	REG_FUNC(cell_FreeType2, FT_Stream_ExitFrame);
+	REG_FUNC(cell_FreeType2, FT_Stream_ExtractFrame);
+	REG_FUNC(cell_FreeType2, FT_Stream_Free);
+	REG_FUNC(cell_FreeType2, FT_Stream_GetChar);
+	REG_FUNC(cell_FreeType2, FT_Stream_GetLong);
+	REG_FUNC(cell_FreeType2, FT_Stream_GetLongLE);
+	REG_FUNC(cell_FreeType2, FT_Stream_GetOffset);
+	REG_FUNC(cell_FreeType2, FT_Stream_GetShort);
+	REG_FUNC(cell_FreeType2, FT_Stream_GetShortLE);
+	REG_FUNC(cell_FreeType2, FT_Stream_New);
+	REG_FUNC(cell_FreeType2, FT_Stream_Open);
+	REG_FUNC(cell_FreeType2, FT_Stream_OpenMemory);
+	REG_FUNC(cell_FreeType2, FT_Stream_Pos);
+	REG_FUNC(cell_FreeType2, FT_Stream_Read);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadAt);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadChar);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadFields);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadLong);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadLongLE);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadOffset);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadShort);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReadShortLE);
+	REG_FUNC(cell_FreeType2, FT_Stream_ReleaseFrame);
+	REG_FUNC(cell_FreeType2, FT_Stream_Seek);
+	REG_FUNC(cell_FreeType2, FT_Stream_Skip);
+	REG_FUNC(cell_FreeType2, FT_Stream_TryRead);
+	REG_FUNC(cell_FreeType2, FT_Trace_Get_Count);
+	REG_FUNC(cell_FreeType2, FT_Trace_Get_Name);
+	REG_FUNC(cell_FreeType2, cellFreeType2GetRevisionFlags);
+	REG_FUNC(cell_FreeType2, ft_debug_init);
+	REG_FUNC(cell_FreeType2, ft_glyphslot_alloc_bitmap);
+	REG_FUNC(cell_FreeType2, ft_glyphslot_free_bitmap);
+	REG_FUNC(cell_FreeType2, ft_glyphslot_set_bitmap);
+	REG_FUNC(cell_FreeType2, ft_highpow2);
+	REG_FUNC(cell_FreeType2, ft_lzwstate_done);
+	REG_FUNC(cell_FreeType2, ft_lzwstate_init);
+	REG_FUNC(cell_FreeType2, ft_lzwstate_io);
+	REG_FUNC(cell_FreeType2, ft_lzwstate_reset);
+	REG_FUNC(cell_FreeType2, ft_mem_alloc);
+	REG_FUNC(cell_FreeType2, ft_mem_free);
+	REG_FUNC(cell_FreeType2, ft_mem_qalloc);
+	REG_FUNC(cell_FreeType2, ft_mem_qrealloc);
+	REG_FUNC(cell_FreeType2, ft_mem_realloc);
+	REG_FUNC(cell_FreeType2, ft_module_get_service);
+	REG_FUNC(cell_FreeType2, ft_service_list_lookup);
+	REG_FUNC(cell_FreeType2, ft_stub_set_char_sizes);
+	REG_FUNC(cell_FreeType2, ft_stub_set_pixel_sizes);
+	REG_FUNC(cell_FreeType2, ft_synthesize_vertical_metrics);
+	REG_FUNC(cell_FreeType2, ft_validator_error);
+	REG_FUNC(cell_FreeType2, ft_validator_init);
+	REG_FUNC(cell_FreeType2, ft_validator_run);
+	REG_FUNC(cell_FreeType2, ftc_node_destroy);
+	REG_FUNC(cell_FreeType2, ps_hints_apply);
+	REG_FNID(cell_FreeType2, 0x904CA41F, cell_FreeType2_904CA41F);
 });

@@ -1,10 +1,8 @@
 #include "stdafx.h"
-#include "Emu/emu_callbacks.h"
 #include "Emu/System.h"
 #include "Emu/system_utils.hpp"
 #include "Emu/Cell/PPUModule.h"
 #include "Emu/Cell/Modules/cellUserInfo.h"
-#include "Emu/Io/interception.h"
 #include "Utilities/StrUtil.h"
 
 #include "sysPrxForUser.h"
@@ -1432,18 +1430,10 @@ error_code sceNpBasicSendMessageGui(ppu_thread& ppu, vm::cptr<SceNpBasicMessageD
 	}
 	else
 	{
-		input::SetIntercepted(true);
-
-		Emu.BlockingCallFromMainThread([=, &result, msg_data = std::move(msg_data), npids = std::move(npids)]() mutable
-		{
-			auto send_dlg = g_emu_callbacks.get_sendmessage_dialog();
-			result = send_dlg->Exec(msg_data, npids);
-		});
-
-		input::SetIntercepted(false);
+		sceNp.error("sceNpBasicSendMessageGui: Native UI not available. Cannot show send message dialog (result=%s)", result);
 	}
 
-	s32 callback_result = result == CELL_OK ? 0 : -1;
+	const s32 callback_result = result == CELL_OK ? 0 : -1;
 	s32 event           = 0;
 
 	switch (msg->mainType)
@@ -1616,15 +1606,7 @@ error_code recv_message_gui(ppu_thread& ppu, u16 mainType, u32 recvOptions)
 	}
 	else
 	{
-		input::SetIntercepted(true);
-
-		Emu.BlockingCallFromMainThread([=, &result, &recv_result, &chosen_msg_id]()
-		{
-			auto recv_dlg = g_emu_callbacks.get_recvmessage_dialog();
-			result = recv_dlg->Exec(static_cast<SceNpBasicMessageMainType>(mainType), static_cast<SceNpBasicMessageRecvOptions>(recvOptions), recv_result, chosen_msg_id);
-		});
-
-		input::SetIntercepted(false);
+		sceNp.error("recv_message_gui: Native UI not available. Cannot show receive message dialog (result=%s)", result);
 	}
 
 	if (result != CELL_OK)
@@ -3468,7 +3450,7 @@ error_code sceNpLookupPollAsync(s32 transId, vm::ptr<s32> result)
 	return CELL_OK;
 }
 
-static error_code lookup_npid(s32 transId, vm::cptr<SceNpOnlineId> onlineId, vm::ptr<SceNpId> npId, vm::ptr<void> option)
+static error_code lookup_npid(s32 transId, vm::cptr<SceNpOnlineId> onlineId, vm::ptr<SceNpId> npId, vm::ptr<void> /*option*/)
 {
 	auto& nph = g_fxo->get<named_thread<np::np_handler>>();
 
@@ -4341,6 +4323,16 @@ error_code sceNpManagerRequestTicket(vm::cptr<SceNpId> npId, vm::cptr<char> serv
 		return SCE_NP_ERROR_INVALID_STATE;
 	}
 
+	// Commerce2: Intercept ticket request to handle entitlement consumption locally.
+	// Actual ticket request must still be sent after if successful.
+	if (entitlementId && consumedCount != 0)
+	{
+		auto ret = nph.consume_entitlement(serviceId.get_ptr(), entitlementId.get_ptr(), consumedCount);
+
+		if (ret != CELL_OK)
+			return ret;
+	}
+
 	nph.req_ticket(0x00020001, npId.get_ptr(), serviceId.get_ptr(), static_cast<const u8*>(cookie.get_ptr()), cookieSize, entitlementId.get_ptr(), consumedCount);
 
 	return CELL_OK;
@@ -4372,6 +4364,16 @@ error_code sceNpManagerRequestTicket2(vm::cptr<SceNpId> npId, vm::cptr<SceNpTick
 	if (nph.get_psn_status() != SCE_NP_MANAGER_STATUS_LOGGING_IN && nph.get_psn_status() != SCE_NP_MANAGER_STATUS_ONLINE)
 	{
 		return SCE_NP_ERROR_INVALID_STATE;
+	}
+
+	// Commerce2: Intercept ticket request to handle entitlement consumption locally.
+	// Actual ticket request must still be sent after if successful.
+	if (entitlementId && consumedCount != 0)
+	{
+		auto ret = nph.consume_entitlement(serviceId.get_ptr(), entitlementId.get_ptr(), consumedCount);
+
+		if (ret != CELL_OK)
+			return ret;
 	}
 
 	nph.req_ticket(0x00020001, npId.get_ptr(), serviceId.get_ptr(), static_cast<const u8*>(cookie.get_ptr()), cookieSize, entitlementId.get_ptr(), consumedCount);
@@ -4443,7 +4445,7 @@ error_code sceNpManagerGetTicketParam(s32 paramId, vm::ptr<SceNpTicketParam> par
 
 error_code sceNpManagerGetEntitlementIdList(vm::ptr<SceNpEntitlementId> entIdList, u32 entIdListNum)
 {
-	sceNp.todo("sceNpManagerGetEntitlementIdList(entIdList=*0x%x, entIdListNum=%d)", entIdList, entIdListNum);
+	sceNp.warning("sceNpManagerGetEntitlementIdList(entIdList=*0x%x, entIdListNum=%d)", entIdList, entIdListNum);
 
 	auto& nph = g_fxo->get<named_thread<np::np_handler>>();
 
@@ -4452,12 +4454,18 @@ error_code sceNpManagerGetEntitlementIdList(vm::ptr<SceNpEntitlementId> entIdLis
 		return SCE_NP_ERROR_NOT_INITIALIZED;
 	}
 
-	return not_an_error(0);
+	// TODO - Do we need to check expiry?
+	if (false)
+	{
+		return SCE_NP_ERROR_EXPIRED_TICKET;
+	}
+
+	return nph.get_entitlement_id_list(entIdList, entIdListNum);
 }
 
 error_code sceNpManagerGetEntitlementById(vm::cptr<char> entId, vm::ptr<SceNpEntitlement> ent)
 {
-	sceNp.todo("sceNpManagerGetEntitlementById(entId=%s, ent=*0x%x)", entId, ent);
+	sceNp.notice("sceNpManagerGetEntitlementById(entId=%s, ent=*0x%x)", entId, ent);
 
 	auto& nph = g_fxo->get<named_thread<np::np_handler>>();
 
@@ -4471,7 +4479,7 @@ error_code sceNpManagerGetEntitlementById(vm::cptr<char> entId, vm::ptr<SceNpEnt
 		return SCE_NP_ERROR_INVALID_ARGUMENT;
 	}
 
-	return SCE_NP_ERROR_ID_NOT_FOUND;
+	return nph.get_entitlement(entId.get_ptr(), ent);
 }
 
 error_code sceNpManagerGetSigninId(vm::ptr<void> signInId)
@@ -7505,8 +7513,154 @@ DECLARE(ppu_module_manager::sceNpBasicLimited)
 	ppu_module_manager::register_static_function<&sceNpBasicLimited_0xEB42E2E6>("sceNpBasicLimited", ppu_select_name("sceNpBasicLimited", "sceNpBasicLimited_0xEB42E2E6"), BIND_FUNC_WITH_BLR(sceNpBasicLimited_0xEB42E2E6, "sceNpBasicLimited"), 0xEB42E2E6);
 });
 
+s32 sceNp_417A40E5()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNp_A41DDED6()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerExecDownload()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerExecVideoDownload()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetFacebookParam()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetFacebookParam2()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetGuestSignIn()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerGetNpEnv()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerInit()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerPreOrder()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerTellFriend()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstallerTerm()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_00826A2C()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_08286290()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_0D09EEE5()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_5BCAA091()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_779A92E8()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpInstaller_C76449A4()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpManagerGetPassword()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
+s32 sceNpManagerSignout()
+{
+	UNIMPLEMENTED_FUNC(sceNp);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sceNp)
 ("sceNp", []() {
+	static ppu_static_module sceNpInstaller("sceNpInstaller", []()
+	{
+		REG_FUNC(sceNpInstaller, sceNpInstallerExecDownload);
+		REG_FUNC(sceNpInstaller, sceNpInstallerExecVideoDownload);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetFacebookParam);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetFacebookParam2);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetGuestSignIn);
+		REG_FUNC(sceNpInstaller, sceNpInstallerGetNpEnv);
+		REG_FUNC(sceNpInstaller, sceNpInstallerInit);
+		REG_FUNC(sceNpInstaller, sceNpInstallerPreOrder);
+		REG_FUNC(sceNpInstaller, sceNpInstallerTellFriend);
+		REG_FUNC(sceNpInstaller, sceNpInstallerTerm);
+		REG_FNID(sceNpInstaller, 0x00826A2C, sceNpInstaller_00826A2C);
+		REG_FNID(sceNpInstaller, 0x08286290, sceNpInstaller_08286290);
+		REG_FNID(sceNpInstaller, 0x0D09EEE5, sceNpInstaller_0D09EEE5);
+		REG_FNID(sceNpInstaller, 0x5BCAA091, sceNpInstaller_5BCAA091);
+		REG_FNID(sceNpInstaller, 0x779A92E8, sceNpInstaller_779A92E8);
+		REG_FNID(sceNpInstaller, 0xC76449A4, sceNpInstaller_C76449A4);
+	});
+
+	static ppu_static_module sceNpManagerInt("sceNpManagerInt", []()
+	{
+		REG_FUNC(sceNpManagerInt, sceNpManagerGetPassword);
+		REG_FUNC(sceNpManagerInt, sceNpManagerSignout);
+	});
+
 	REG_FUNC(sceNp, sceNpInit);
 	REG_FUNC(sceNp, sceNpTerm);
 	REG_FUNC(sceNp, sceNpDrmIsAvailable);
@@ -7746,4 +7900,6 @@ DECLARE(ppu_module_manager::sceNp)
 	REG_FUNC(sceNp, _Z31_sce_np_sysutil_send_packet_subiRN4cxml8DocumentE);
 	REG_FUNC(sceNp, _Z37sce_np_matching_set_matching2_runningb);
 	REG_FUNC(sceNp, _Z32_sce_np_sysutil_cxml_prepare_docPN16sysutil_cxmlutil11FixedMemoryERN4cxml8DocumentEPKcRNS2_7ElementES6_i);
+	REG_FNID(sceNp, 0x417A40E5, sceNp_417A40E5);
+	REG_FNID(sceNp, 0xA41DDED6, sceNp_A41DDED6);
 });

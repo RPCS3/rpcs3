@@ -91,6 +91,15 @@ public:
 	atomic_t<u8> cached = false;
 	atomic_t<u8> logged = false;
 
+	enum class llvm_build_state : u32
+	{
+		pending,
+		building,
+		built,
+	};
+
+	atomic_t<llvm_build_state> llvm_state = llvm_build_state::pending;
+
 	spu_item(spu_program&& data)
 		: data(std::move(data))
 	{

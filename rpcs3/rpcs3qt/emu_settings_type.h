@@ -55,8 +55,9 @@ enum class emu_settings_type
 	PPUReservationPriorityOverSPUs,
 	AccurateSpuReservations,
 	SPUMmioDelay,
+	PPUEventWakeUpDelay,
 
-	// Graphics
+	// Video
 	Renderer,
 	Resolution,
 	AspectRatio,
@@ -87,6 +88,7 @@ enum class emu_settings_type
 	ShaderPrecisionQuality,
 	StereoRenderEnabled,
 	StereoRenderMode,
+	OpenXRRenderMode,
 	ScreenSize,
 	AnisotropicFilterOverride,
 	TextureLodBias,
@@ -105,7 +107,6 @@ enum class emu_settings_type
 	RelaxedZCULL,
 	PreciseZCULL,
 	DriverWakeUpDelay,
-	PPUEventWakeUpDelay,
 	VulkanAsyncTextureUploads,
 	VulkanAsyncSchedulerDriver,
 	AllowHostGPULabels,
@@ -118,6 +119,8 @@ enum class emu_settings_type
 	DisableHWBlending,
 	DisableHWTexelRemapping,
 	DisableBlitEngineScaling,
+	RenderNativeInterface,
+	UseQtOsk,
 
 	// Anaglyph Matrix
 	CustomAnaglyphMatrixLeft,
@@ -158,6 +161,7 @@ enum class emu_settings_type
 	AudioDevice,
 	AudioChannelLayout,
 	MasterVolume,
+	VoiceChatMicVolume,
 	EnableBuffering,
 	AudioBufferDuration,
 	EnableTimeStretching,
@@ -198,7 +202,6 @@ enum class emu_settings_type
 	PreventDisplaySleep,
 	ShowTrophyPopups,
 	ShowRpcnPopups,
-	UseNativeInterface,
 	UseRecursiveScan,
 	ShowShaderCompilationHint,
 	ShowPPUCompilationHint,
@@ -223,6 +226,7 @@ enum class emu_settings_type
 	DeriveMacFromPsid,
 	PSNCountry,
 	EnableClans,
+	EnableVoiceChat,
 
 	// System
 	LicenseArea,

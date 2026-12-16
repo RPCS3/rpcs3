@@ -51,6 +51,8 @@ namespace gl
 
 			void create(::glsl::program_domain type_, const std::string& src);
 
+			void create(::glsl::program_domain type_, const std::string& src, std::string_view hash_tag);
+
 			shader& compile();
 
 			uint id() const { return m_id; }
