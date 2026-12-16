@@ -534,8 +534,64 @@ error_code cellGameUpdateCheckStartWithoutDialogAsyncEx(vm::ptr<CellGameUpdateCa
 	return CELL_OK;
 }
 
+error_code cellNetCtl_090597CA()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtl_29A668E6()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtl_BA18E99D()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtl_BBA7A54F()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXAddHandler()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXDelHandler()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXGetInfo()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
+error_code cellNetCtlMintXGetState()
+{
+	UNIMPLEMENTED_FUNC(cellNetCtl);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellNetCtl)("cellNetCtl", []()
 {
+	static ppu_static_module cellNetCtlMintX("cellNetCtlMintX", []()
+	{
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXAddHandler);
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXDelHandler);
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXGetInfo);
+		REG_FUNC(cellNetCtlMintX, cellNetCtlMintXGetState);
+	});
+
 	REG_FUNC(cellNetCtl, cellNetCtlInit);
 	REG_FUNC(cellNetCtl, cellNetCtlTerm);
 
@@ -570,4 +626,8 @@ DECLARE(ppu_module_manager::cellNetCtl)("cellNetCtl", []()
 	REG_FUNC(cellNetCtl, cellGameUpdateCheckStartAsyncEx);
 	REG_FUNC(cellNetCtl, cellGameUpdateCheckFinishAsyncEx);
 	REG_FUNC(cellNetCtl, cellGameUpdateCheckStartWithoutDialogAsyncEx);
+	REG_FNID(cellNetCtl, 0x090597CA, cellNetCtl_090597CA);
+	REG_FNID(cellNetCtl, 0x29A668E6, cellNetCtl_29A668E6);
+	REG_FNID(cellNetCtl, 0xBA18E99D, cellNetCtl_BA18E99D);
+	REG_FNID(cellNetCtl, 0xBBA7A54F, cellNetCtl_BBA7A54F);
 });

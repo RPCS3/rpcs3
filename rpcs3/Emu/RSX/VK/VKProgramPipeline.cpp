@@ -103,6 +103,15 @@ namespace vk
 			m_source = source;
 		}
 
+		void shader::create(::glsl::program_domain domain, const std::string& source, std::string hash_tag)
+		{
+			create(domain, source);
+
+			// Some GLSL compilers reject sources that do not open with #version, so the tag goes last
+			m_hash_tag = std::move(hash_tag);
+			fmt::append(m_source, "\n// %s\n", m_hash_tag);
+		}
+
 		VkShaderModule shader::compile()
 		{
 			ensure(m_handle == VK_NULL_HANDLE);
@@ -111,6 +120,11 @@ namespace vk
 			{
 				rsx_log.notice("%s", m_source);
 				fmt::throw_exception("Failed to compile %s shader", to_string(type));
+			}
+
+			if (!m_hash_tag.empty())
+			{
+				spirv::embed_debug_info(m_compiled, m_hash_tag);
 			}
 
 			VkShaderModuleCreateInfo vs_info;
@@ -128,6 +142,7 @@ namespace vk
 		void shader::destroy()
 		{
 			m_source.clear();
+			m_hash_tag.clear();
 			m_compiled.clear();
 
 			if (m_handle)

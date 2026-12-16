@@ -22,7 +22,9 @@ if [ "$(arch)" = "arm64" ]; then
 fi
   
 # Clang depends on LLVM_COMPILER_VER so it needs to be installed here.
-sudo port install "clang-$LLVM_COMPILER_VER"
+sudo port selfupdate || true
+sudo port upgrade outdated || true
+sudo port uninstall inactive || true
 
 export CXX=clang++
 export CC=clang
@@ -62,7 +64,7 @@ export LLVM_DIR="/opt/local/libexec/llvm-$LLVM_COMPILER_VER"
 
 # Pull all the submodules except some
 # shellcheck disable=SC2046
-git submodule -q update --init --depth=1 --jobs=8 $(awk '/path/ && !/llvm/ && !/libsdl-org/ && !/feralinteractive/ && !/curl/ && !/zlib/ { print $3 }' .gitmodules)
+git submodule -q update --init --depth=1 --jobs=8 $(awk '/path/ && !/llvm/ && !/libsdl-org/ && !/feralinteractive/ && !/curl/ && !/zlib/ && !/OpenXR/ { print $3 }' .gitmodules)
 
 mkdir build && cd build || exit 1
 cmake .. \

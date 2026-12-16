@@ -4,9 +4,11 @@
 #include <string>
 #include <unordered_map>
 #include <functional>
+#include <set>
 
 #include "util/types.hpp"
 #include "util/yaml.hpp"
+#include "Utilities/mutex.h"
 
 namespace patch_key
 {
@@ -224,6 +226,12 @@ private:
 	// Database
 	patch_map m_map{};
 
+	// Protects the sets below: apply() can run concurrently (e.g. PRX and overlay precompilation workers)
+	shared_mutex m_mutex{};
+
 	// Only one patch per patch group can be applied
 	std::set<std::string> m_applied_groups{};
+
+	// Patches (hash and description) whose result was logged: patches can be applied repeatedly (e.g. SPU images)
+	std::set<std::pair<std::string, std::string>> m_logged_patches{};
 };

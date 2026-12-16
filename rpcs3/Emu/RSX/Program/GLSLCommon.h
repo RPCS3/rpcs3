@@ -7,6 +7,7 @@
 #include "../Utils/color_utils.hpp"
 
 struct RSXFragmentProgram;
+struct RSXVertexProgram;
 
 namespace rsx
 {
@@ -81,6 +82,7 @@ namespace glsl
 	std::string getFloatTypeNameImpl(usz elementCount);
 	std::string getHalfTypeNameImpl(usz elementCount);
 	std::string compareFunctionImpl(COMPARE f, std::string_view Op0, std::string_view Op1, bool scalar = false);
+	std::string compareFunctionAlias(COMPARE f, std::string_view Op0, std::string_view Op1); // Emits _builtin_sxx(a, b), the program defines the implementation
 	void insert_vertex_input_fetch(std::stringstream& OS, glsl_rules rules, bool glsl4_compliant=true);
 	void insert_rop_init(std::ostream& OS, u32 mrt_buffers_count);
 	void insert_rop(std::ostream& OS, const shader_properties& props);
@@ -96,4 +98,8 @@ namespace glsl
 		const std::vector<ParamType>& params,
 		const two_sided_lighting_config& _2sided_lighting,
 		std::function<int(std::string_view)> varying_location);
+
+	// Hash tag generation - an identifier string to tag source code uniquely
+	std::string get_ucode_hash_tag(const RSXFragmentProgram& prog);
+	std::string get_ucode_hash_tag(const RSXVertexProgram& prog);
 }

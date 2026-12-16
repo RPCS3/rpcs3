@@ -57,7 +57,10 @@ jobs:
             const fromAI = (AI_CREDIT.test(description) || commits.some(x => AI_COMMIT.test(x))) ? ['Beep bop 🤖'] : [];
             const current = pull.labels.nodes.map(x => x.name);
             const areas = current.some(name => AREAS.includes(name)) ? [] : [...fromTitle, ...fromIssues].filter(name => AREAS.includes(name));
-            const labels = [...new Set([...areas, ...fromAI])]
+            // Shader sources are baked into the binary without ccache seeing them change
+            const files = await github.paginate(github.rest.pulls.listFiles, {...context.repo, pull_number: context.issue.number, per_page: 100});
+            const fromShaders = files.some(f => /\.glsl$/i.test(f.filename) || /\.glsl$/i.test(f.previous_filename ?? '')) ? ['CI: Disable Build Caches','Shaders'] : [];
+            const labels = [...new Set([...areas, ...fromAI, ...fromShaders])]
               .filter(name => !current.includes(name) && !removed.includes(name));
 
             if (labels.length > 0) {

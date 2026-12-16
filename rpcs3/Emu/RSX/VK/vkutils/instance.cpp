@@ -246,10 +246,18 @@ namespace vk
 
 	std::vector<physical_device>& instance::enumerate_devices()
 	{
-		u32 num_gpus;
-		// This may fail on unsupported drivers, so just assume no devices
-		if (vkEnumeratePhysicalDevices(m_instance, &num_gpus, nullptr) != VK_SUCCESS)
+		if (!gpus.empty())
+		{
+			// Don't bother re-enumerating devices if we already loaded their drivers
 			return gpus;
+		}
+
+		// This may fail on unsupported drivers, so just assume no devices
+		u32 num_gpus;
+		if (vkEnumeratePhysicalDevices(m_instance, &num_gpus, nullptr) != VK_SUCCESS)
+		{
+			return gpus;
+		}
 
 		if (gpus.size() != num_gpus)
 		{
@@ -259,7 +267,9 @@ namespace vk
 			CHECK_RESULT(vkEnumeratePhysicalDevices(m_instance, &num_gpus, pdevs.data()));
 
 			for (u32 i = 0; i < num_gpus; ++i)
+			{
 				gpus[i].create(m_instance, pdevs[i], extensions_loaded);
+			}
 		}
 
 		auto priority = [](const physical_device& dev)

@@ -1,0 +1,190 @@
+#include "stdafx.h"
+#include "Emu/Cell/PPUModule.h"
+
+LOG_CHANNEL(BEMP2SYSExportForUser);
+
+error_code BEMP2SYSExportForUser_0967B86F()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_0ADF650D()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_11B57EAD()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_1B704907()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_2062933E()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_24650DF1()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_2BBA80F8()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_3CBBB54A()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_3F276144()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_465578A2()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_4B2E0D5E()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_4EC155C2()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_5431B011()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_5B89829C()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_5F9A8A8C()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_83EA66EF()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_8C74422A()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_93A52981()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_A022B6B9()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_AFFFB134()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_C9DDC52D()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_CD07A14B()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_DE7F3C31()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_E2FCE5F2()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_E7EF0B4B()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+error_code BEMP2SYSExportForUser_EC59163A()
+{
+	UNIMPLEMENTED_FUNC(BEMP2SYSExportForUser);
+	return CELL_OK;
+}
+
+DECLARE(ppu_module_manager::BEMP2SYSExportForUser)("BEMP2SYSExportForUser", []()
+{
+	REG_FNID(BEMP2SYSExportForUser, 0x0967B86F, BEMP2SYSExportForUser_0967B86F);
+	REG_FNID(BEMP2SYSExportForUser, 0x0ADF650D, BEMP2SYSExportForUser_0ADF650D);
+	REG_FNID(BEMP2SYSExportForUser, 0x11B57EAD, BEMP2SYSExportForUser_11B57EAD);
+	REG_FNID(BEMP2SYSExportForUser, 0x1B704907, BEMP2SYSExportForUser_1B704907);
+	REG_FNID(BEMP2SYSExportForUser, 0x2062933E, BEMP2SYSExportForUser_2062933E);
+	REG_FNID(BEMP2SYSExportForUser, 0x24650DF1, BEMP2SYSExportForUser_24650DF1);
+	REG_FNID(BEMP2SYSExportForUser, 0x2BBA80F8, BEMP2SYSExportForUser_2BBA80F8);
+	REG_FNID(BEMP2SYSExportForUser, 0x3CBBB54A, BEMP2SYSExportForUser_3CBBB54A);
+	REG_FNID(BEMP2SYSExportForUser, 0x3F276144, BEMP2SYSExportForUser_3F276144);
+	REG_FNID(BEMP2SYSExportForUser, 0x465578A2, BEMP2SYSExportForUser_465578A2);
+	REG_FNID(BEMP2SYSExportForUser, 0x4B2E0D5E, BEMP2SYSExportForUser_4B2E0D5E);
+	REG_FNID(BEMP2SYSExportForUser, 0x4EC155C2, BEMP2SYSExportForUser_4EC155C2);
+	REG_FNID(BEMP2SYSExportForUser, 0x5431B011, BEMP2SYSExportForUser_5431B011);
+	REG_FNID(BEMP2SYSExportForUser, 0x5B89829C, BEMP2SYSExportForUser_5B89829C);
+	REG_FNID(BEMP2SYSExportForUser, 0x5F9A8A8C, BEMP2SYSExportForUser_5F9A8A8C);
+	REG_FNID(BEMP2SYSExportForUser, 0x83EA66EF, BEMP2SYSExportForUser_83EA66EF);
+	REG_FNID(BEMP2SYSExportForUser, 0x8C74422A, BEMP2SYSExportForUser_8C74422A);
+	REG_FNID(BEMP2SYSExportForUser, 0x93A52981, BEMP2SYSExportForUser_93A52981);
+	REG_FNID(BEMP2SYSExportForUser, 0xA022B6B9, BEMP2SYSExportForUser_A022B6B9);
+	REG_FNID(BEMP2SYSExportForUser, 0xAFFFB134, BEMP2SYSExportForUser_AFFFB134);
+	REG_FNID(BEMP2SYSExportForUser, 0xC9DDC52D, BEMP2SYSExportForUser_C9DDC52D);
+	REG_FNID(BEMP2SYSExportForUser, 0xCD07A14B, BEMP2SYSExportForUser_CD07A14B);
+	REG_FNID(BEMP2SYSExportForUser, 0xDE7F3C31, BEMP2SYSExportForUser_DE7F3C31);
+	REG_FNID(BEMP2SYSExportForUser, 0xE2FCE5F2, BEMP2SYSExportForUser_E2FCE5F2);
+	REG_FNID(BEMP2SYSExportForUser, 0xE7EF0B4B, BEMP2SYSExportForUser_E7EF0B4B);
+	REG_FNID(BEMP2SYSExportForUser, 0xEC59163A, BEMP2SYSExportForUser_EC59163A);
+});

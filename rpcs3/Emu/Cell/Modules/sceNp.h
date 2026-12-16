@@ -633,6 +633,7 @@ enum
 	SCE_NP_COMMERCE_CATEGORY_IMAGEURL_LEN = 128,
 	SCE_NP_COMMERCE_PRODUCT_ID_LEN = 48,
 	SCE_NP_COMMERCE_PRODUCT_NAME_LEN = 192,
+	SCE_NP_COMMERCE_PRODUCT_IMAGEURL_LEN = 128,
 	SCE_NP_COMMERCE_SKU_ID_LEN = 56,
 	SCE_NP_COMMERCE_SKU_NAME_LEN = 64,
 	SCE_NP_COMMERCE_SKU_DESCRIPTION_LEN = 384,
@@ -1446,7 +1447,7 @@ struct SceNpDate
 // Entitlement ID (fixed-length)
 struct SceNpEntitlementId
 {
-	u8 data[SCE_NP_ENTITLEMENT_ID_SIZE]; // Unsigned char? What is the right type...?
+	char data[SCE_NP_ENTITLEMENT_ID_SIZE];
 };
 
 // Callback for getting the connection status
@@ -1851,30 +1852,6 @@ namespace rpcn
 {
 	class rpcn_client;
 }
-
-class SendMessageDialogBase
-{
-public:
-	virtual ~SendMessageDialogBase() = default;
-
-	virtual error_code Exec(message_data& msg_data, std::set<std::string>& npids) = 0;
-	virtual void callback_handler(rpcn::NotificationType ntype, const std::string& username, bool status) = 0;
-
-protected:
-	std::shared_ptr<rpcn::rpcn_client> m_rpcn;
-};
-
-class RecvMessageDialogBase
-{
-public:
-	virtual ~RecvMessageDialogBase() = default;
-
-	virtual error_code Exec(SceNpBasicMessageMainType type, SceNpBasicMessageRecvOptions options, SceNpBasicMessageRecvAction& recv_result, u64& chosen_msg_id) = 0;
-	virtual void callback_handler(const shared_ptr<std::pair<std::string, message_data>> new_msg, u64 msg_id) = 0;
-
-protected:
-	std::shared_ptr<rpcn::rpcn_client> m_rpcn;
-};
 
 // Generic functions, also used in SceNpMatchingInt.cpp
 error_code matching_create_room(u32 ctx_id, vm::cptr<SceNpCommunicationId> communicationId, vm::cptr<SceNpMatchingAttr> attr, vm::ptr<SceNpMatchingGUIHandler> handler, vm::ptr<void> arg);
