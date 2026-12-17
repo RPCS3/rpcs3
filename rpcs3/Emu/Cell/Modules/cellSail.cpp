@@ -1073,10 +1073,116 @@ error_code cellSailPlayerUnregisterSource()
 	return CELL_OK;
 }
 
+error_code cellSail_0CCD506A()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_197EE602()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_2692816B()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_320887CC()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_3BE9899B()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_3E9B9F80()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_4B5A94A5()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_5367B57E()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_5FAC53DD()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_7224C0F1()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_86DE3AA7()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_9279F3D9()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_A56F7CC5()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_C00A450C()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_CF03D3BA()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_D5E100E7()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_D7D96074()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
+error_code cellSail_EC695E87()
+{
+	UNIMPLEMENTED_FUNC(cellSail);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSail)("cellSail", []()
 {
-	static ppu_static_module cellSailAvi("cellSailAvi");
-
 	[[maybe_unused]] vm::ptr<CellSailMp4MovieInfo<>> test;
 
 	REG_FUNC(cellSail, cellSailMemAllocatorInitialize);
@@ -1218,4 +1324,22 @@ DECLARE(ppu_module_manager::cellSail)("cellSail", []()
 	REG_FUNC(cellSail, cellSailPlayerIsEsVideoMuted);
 	REG_FUNC(cellSail, cellSailPlayerDumpImage);
 	REG_FUNC(cellSail, cellSailPlayerUnregisterSource);
+	REG_FNID(cellSail, 0x0CCD506A, cellSail_0CCD506A);
+	REG_FNID(cellSail, 0x197EE602, cellSail_197EE602);
+	REG_FNID(cellSail, 0x2692816B, cellSail_2692816B);
+	REG_FNID(cellSail, 0x320887CC, cellSail_320887CC);
+	REG_FNID(cellSail, 0x3BE9899B, cellSail_3BE9899B);
+	REG_FNID(cellSail, 0x3E9B9F80, cellSail_3E9B9F80);
+	REG_FNID(cellSail, 0x4B5A94A5, cellSail_4B5A94A5);
+	REG_FNID(cellSail, 0x5367B57E, cellSail_5367B57E);
+	REG_FNID(cellSail, 0x5FAC53DD, cellSail_5FAC53DD);
+	REG_FNID(cellSail, 0x7224C0F1, cellSail_7224C0F1);
+	REG_FNID(cellSail, 0x86DE3AA7, cellSail_86DE3AA7);
+	REG_FNID(cellSail, 0x9279F3D9, cellSail_9279F3D9);
+	REG_FNID(cellSail, 0xA56F7CC5, cellSail_A56F7CC5);
+	REG_FNID(cellSail, 0xC00A450C, cellSail_C00A450C);
+	REG_FNID(cellSail, 0xCF03D3BA, cellSail_CF03D3BA);
+	REG_FNID(cellSail, 0xD5E100E7, cellSail_D5E100E7);
+	REG_FNID(cellSail, 0xD7D96074, cellSail_D7D96074);
+	REG_FNID(cellSail, 0xEC695E87, cellSail_EC695E87);
 });

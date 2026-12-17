@@ -224,6 +224,156 @@ error_code cellPngEncReset(u32 handle)
 	return CELL_OK;
 }
 
+error_code cellPngEncCoreClose()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreCreate()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreDestroy()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreEncodeData()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreExtCreate()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreOpen()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreOpen2()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEncCoreWriteHeader()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_151A07D7()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_17D64665()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_27C15E2E()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_40F325FE()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_5440BFB6()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_61B8DCFA()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_73C3C708()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_8343A1BF()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_89BE8E6A()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_ABFF71C8()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_C301A3D6()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_D1B63B08()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_DA85FF96()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_DAF2709F()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_E4BBD3DC()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_E6154656()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
+error_code cellPngEnc_FB4A4BF0()
+{
+	UNIMPLEMENTED_FUNC(cellPngEnc);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellPngEnc)("cellPngEnc", []()
 {
 	REG_FUNC(cellPngEnc, cellPngEncQueryAttr);
@@ -235,4 +385,29 @@ DECLARE(ppu_module_manager::cellPngEnc)("cellPngEnc", []()
 	REG_FUNC(cellPngEnc, cellPngEncWaitForOutput);
 	REG_FUNC(cellPngEnc, cellPngEncGetStreamInfo);
 	REG_FUNC(cellPngEnc, cellPngEncReset);
+	REG_FUNC(cellPngEnc, cellPngEncCoreClose);
+	REG_FUNC(cellPngEnc, cellPngEncCoreCreate);
+	REG_FUNC(cellPngEnc, cellPngEncCoreDestroy);
+	REG_FUNC(cellPngEnc, cellPngEncCoreEncodeData);
+	REG_FUNC(cellPngEnc, cellPngEncCoreExtCreate);
+	REG_FUNC(cellPngEnc, cellPngEncCoreOpen);
+	REG_FUNC(cellPngEnc, cellPngEncCoreOpen2);
+	REG_FUNC(cellPngEnc, cellPngEncCoreWriteHeader);
+	REG_FNID(cellPngEnc, 0x151A07D7, cellPngEnc_151A07D7);
+	REG_FNID(cellPngEnc, 0x17D64665, cellPngEnc_17D64665);
+	REG_FNID(cellPngEnc, 0x27C15E2E, cellPngEnc_27C15E2E);
+	REG_FNID(cellPngEnc, 0x40F325FE, cellPngEnc_40F325FE);
+	REG_FNID(cellPngEnc, 0x5440BFB6, cellPngEnc_5440BFB6);
+	REG_FNID(cellPngEnc, 0x61B8DCFA, cellPngEnc_61B8DCFA);
+	REG_FNID(cellPngEnc, 0x73C3C708, cellPngEnc_73C3C708);
+	REG_FNID(cellPngEnc, 0x8343A1BF, cellPngEnc_8343A1BF);
+	REG_FNID(cellPngEnc, 0x89BE8E6A, cellPngEnc_89BE8E6A);
+	REG_FNID(cellPngEnc, 0xABFF71C8, cellPngEnc_ABFF71C8);
+	REG_FNID(cellPngEnc, 0xC301A3D6, cellPngEnc_C301A3D6);
+	REG_FNID(cellPngEnc, 0xD1B63B08, cellPngEnc_D1B63B08);
+	REG_FNID(cellPngEnc, 0xDA85FF96, cellPngEnc_DA85FF96);
+	REG_FNID(cellPngEnc, 0xDAF2709F, cellPngEnc_DAF2709F);
+	REG_FNID(cellPngEnc, 0xE4BBD3DC, cellPngEnc_E4BBD3DC);
+	REG_FNID(cellPngEnc, 0xE6154656, cellPngEnc_E6154656);
+	REG_FNID(cellPngEnc, 0xFB4A4BF0, cellPngEnc_FB4A4BF0);
 });

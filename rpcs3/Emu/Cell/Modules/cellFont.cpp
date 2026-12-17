@@ -2417,6 +2417,24 @@ error_code cellFontsetUSleep()
 	return CELL_OK;
 }
 
+error_code cellFont_47B70477()
+{
+	UNIMPLEMENTED_FUNC(cellFont);
+	return CELL_OK;
+}
+
+error_code cellFont_57E03823()
+{
+	UNIMPLEMENTED_FUNC(cellFont);
+	return CELL_OK;
+}
+
+error_code cellFont_8D5094C4()
+{
+	UNIMPLEMENTED_FUNC(cellFont);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellFont)("cellFont", []()
 {
 
@@ -2505,4 +2523,7 @@ DECLARE(ppu_module_manager::cellFont)("cellFont", []()
 	REG_FUNC(cellFont, cellFontControl);
 	REG_FUNC(cellFont, cellFontStatic);
 	REG_FUNC(cellFont, cellFontsetUSleep);
+	REG_FNID(cellFont, 0x47B70477, cellFont_47B70477);
+	REG_FNID(cellFont, 0x57E03823, cellFont_57E03823);
+	REG_FNID(cellFont, 0x8D5094C4, cellFont_8D5094C4);
 });

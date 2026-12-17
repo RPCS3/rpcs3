@@ -1996,8 +1996,135 @@ void cellSysutil_GameData_init()
 	REG_FUNC(cellSysutil, cellGameUnregisterDiscChangeCallback);
 }
 
+error_code cellGame_130BF824()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_23EC78CE()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_47DB7335()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_50771F25()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_5A067101()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_78C7CBB5()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_8DBD9594()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_9C79F4F1()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_D7724C0A()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGame_E2256137()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorageWritePerfExt()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_23EC78CE()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_50771F25()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_5ACD77EA()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_8DBD9594()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_A9201831()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_D7724C0A()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_DD713774()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
+error_code cellGameStorage_E90726AF()
+{
+	UNIMPLEMENTED_FUNC(cellGame);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 {
+	static ppu_static_module cellGameStorage("cellGameStorage", []()
+	{
+		REG_FUNC(cellGameStorage, cellGameStorageWritePerfExt);
+		REG_FNID(cellGameStorage, 0x23EC78CE, cellGameStorage_23EC78CE);
+		REG_FNID(cellGameStorage, 0x50771F25, cellGameStorage_50771F25);
+		REG_FNID(cellGameStorage, 0x5ACD77EA, cellGameStorage_5ACD77EA);
+		REG_FNID(cellGameStorage, 0x8DBD9594, cellGameStorage_8DBD9594);
+		REG_FNID(cellGameStorage, 0xA9201831, cellGameStorage_A9201831);
+		REG_FNID(cellGameStorage, 0xD7724C0A, cellGameStorage_D7724C0A);
+		REG_FNID(cellGameStorage, 0xDD713774, cellGameStorage_DD713774);
+		REG_FNID(cellGameStorage, 0xE90726AF, cellGameStorage_E90726AF);
+	});
+
 	REG_FUNC(cellGame, cellGameBootCheck);
 	REG_FUNC(cellGame, cellGamePatchCheck);
 	REG_FUNC(cellGame, cellGameDataCheck);
@@ -2017,6 +2144,16 @@ DECLARE(ppu_module_manager::cellGame)("cellGame", []()
 
 	REG_FUNC(cellGame, cellGameThemeInstall);
 	REG_FUNC(cellGame, cellGameThemeInstallFromBuffer);
+	REG_FNID(cellGame, 0x130BF824, cellGame_130BF824);
+	REG_FNID(cellGame, 0x23EC78CE, cellGame_23EC78CE);
+	REG_FNID(cellGame, 0x47DB7335, cellGame_47DB7335);
+	REG_FNID(cellGame, 0x50771F25, cellGame_50771F25);
+	REG_FNID(cellGame, 0x5A067101, cellGame_5A067101);
+	REG_FNID(cellGame, 0x78C7CBB5, cellGame_78C7CBB5);
+	REG_FNID(cellGame, 0x8DBD9594, cellGame_8DBD9594);
+	REG_FNID(cellGame, 0x9C79F4F1, cellGame_9C79F4F1);
+	REG_FNID(cellGame, 0xD7724C0A, cellGame_D7724C0A);
+	REG_FNID(cellGame, 0xE2256137, cellGame_E2256137);
 
 	REG_VAR(cellGame, g_stat_get).flag(MFF_HIDDEN);
 	REG_VAR(cellGame, g_stat_set).flag(MFF_HIDDEN);

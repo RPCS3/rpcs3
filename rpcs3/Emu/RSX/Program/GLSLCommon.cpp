@@ -1,7 +1,7 @@
 #include "stdafx.h"
 
 #include "GLSLCommon.h"
-#include "RSXFragmentProgram.h"
+#include "ProgramStateCache.h"
 
 #include "Emu/RSX/Utils/color_utils.hpp"
 #include "Emu/RSX/gcm_enums.h"
@@ -810,5 +810,15 @@ namespace glsl
 		}
 
 		OS << "\n";
+	}
+
+	std::string get_ucode_hash_tag(const RSXFragmentProgram& prog)
+	{
+		return fmt::format("RPCS3 hash: %llX.fp", program_hash_util::fragment_program_utils::get_fragment_program_ucode_hash(prog));
+	}
+
+	std::string get_ucode_hash_tag(const RSXVertexProgram& prog)
+	{
+		return fmt::format("RPCS3 hash: %llX.vp", program_hash_util::vertex_program_utils::get_vertex_program_ucode_hash(prog));
 	}
 }

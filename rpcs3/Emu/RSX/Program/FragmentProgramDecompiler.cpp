@@ -1183,6 +1183,9 @@ bool FragmentProgramDecompiler::handle_sct_scb(u32 opcode)
 	// SAT modifier flushes NaNs to 0
 	// Some games that rely on broken DIVSQ behaviour include Dark Souls II and Super Puzzle Fighter II Turbo HD Remix
 
+	// SRC probe for flag selectors
+	const auto is_f16 = [](const auto& src) { return src.fp16 && src.reg_type == RSX_FP_REGISTER_TYPE_TEMP; };
+
 	switch (opcode)
 	{
 	case RSX_FP_OPCODE_ADD: SetDst("($0 + $1)"); return true;
@@ -1228,7 +1231,12 @@ bool FragmentProgramDecompiler::handle_sct_scb(u32 opcode)
 		SetDst("_builtin_lif($0)");
 		properties.has_lit_op = true;
 		return true;
-	case RSX_FP_OPCODE_LRP: SetDst("_builtin_lerp($2, $1, $0)", OPFLAGS::skip_type_cast); return true;
+	case RSX_FP_OPCODE_LRP:
+		SetDst("_builtin_lerp($2, $1, $0)",
+			device_props.has_native_half_support && is_f16(src0) && is_f16(src1) && is_f16(src2)
+				? OPFLAGS::skip_type_cast   // Output is guaranteed to produce f16v, skip the downcast
+				: OPFLAGS::src_cast_f32);   // Mixed input, force upcast. Also implies type cast is needed since output is f32v
+		return true;
 	case RSX_FP_OPCODE_LG2: SetDst("_builtin_log2($0.x).xxxx"); return true;
 	// Pack operations. See https://www.khronos.org/registry/OpenGL/extensions/NV/NV_fragment_program.txt
 	// PK2 = PK2H (2 16-bit floats)

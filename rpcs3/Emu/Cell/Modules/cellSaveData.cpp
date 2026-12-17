@@ -2847,8 +2847,26 @@ void cellSysutil_SaveData_init()
 	REG_FUNC(cellSysutil, cellSaveDataAutoSave);
 }
 
+error_code cellSaveDataDuplicate_039511AB()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellSaveDataDuplicate_BBEE1221()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 {
+	static ppu_static_module cellSaveDataDuplicate("cellSaveDataDuplicate", []()
+	{
+		REG_FNID(cellSaveDataDuplicate, 0x039511AB, cellSaveDataDuplicate_039511AB);
+		REG_FNID(cellSaveDataDuplicate, 0xBBEE1221, cellSaveDataDuplicate_BBEE1221);
+	});
+
 	// libsysutil_savedata functions:
 	REG_FUNC(cellSaveData, cellSaveDataUserGetListItem);
 	REG_FUNC(cellSaveData, cellSaveDataGetListItem);
@@ -2864,17 +2882,90 @@ DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 	REG_FUNC(cellSaveData, cellSaveDataListImport);
 });
 
+error_code cellMinisSaveDataAutoDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataAutoLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataAutoSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataFixedLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataFixedSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListAutoLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListAutoSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataSingleDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellMinisSaveData)("cellMinisSaveData", []()
 {
-	// libsysutil_savedata_psp functions:
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataDelete); // 0x6eb168b3
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListDelete); // 0xe63eb964
-
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedLoad); // 0x66515c18
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedSave); // 0xf3f974b8
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListLoad); // 0xba161d45
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListSave); // 0xa342a73f
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoLoad); // 0x22f2a553
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoSave); // 0xa931356e
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoLoad); // 0xfc3045d9
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataSingleDelete);
 });

@@ -1037,6 +1037,18 @@ namespace vk
 		vk::blitter hw_blitter;
 		const auto dst_bpp = get_bpp();
 
+		// Resolve sources whose pending inheritance would advance their tag, so the sort below sees final tags.
+		for (auto& section : old_contents)
+		{
+			auto src_texture = static_cast<vk::render_target*>(section.source);
+			if (!src_texture->has_newer_old_contents<vk::render_target>())
+			{
+				continue;
+			}
+
+			src_texture->memory_barrier(cmd, rsx::surface_access::transfer_read);
+		}
+
 		unsigned first = prepare_rw_barrier_for_transfer(this);
 		const bool accept_all = (last_use_tag && test());
 		bool optimize_copy = true;

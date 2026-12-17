@@ -4436,6 +4436,42 @@ error_code cellGemWriteExternalPort(u32 gem_num, vm::ptr<u8[CELL_GEM_EXTERNAL_PO
 	return CELL_OK;
 }
 
+error_code cellGemGetMagData()
+{
+	UNIMPLEMENTED_FUNC(cellGem);
+	return CELL_OK;
+}
+
+error_code libgem_0D03DBDC()
+{
+	UNIMPLEMENTED_FUNC(cellGem);
+	return CELL_OK;
+}
+
+error_code libgem_0E61785C()
+{
+	UNIMPLEMENTED_FUNC(cellGem);
+	return CELL_OK;
+}
+
+error_code libgem_155CE38B()
+{
+	UNIMPLEMENTED_FUNC(cellGem);
+	return CELL_OK;
+}
+
+error_code libgem_615698B8()
+{
+	UNIMPLEMENTED_FUNC(cellGem);
+	return CELL_OK;
+}
+
+error_code libgem_D7B1837D()
+{
+	UNIMPLEMENTED_FUNC(cellGem);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellGem)("libgem", []()
 {
 	REG_FUNC(libgem, cellGemCalibrate);
@@ -4456,6 +4492,7 @@ DECLARE(ppu_module_manager::cellGem)("libgem", []()
 	REG_FUNC(libgem, cellGemGetImageState);
 	REG_FUNC(libgem, cellGemGetInertialState);
 	REG_FUNC(libgem, cellGemGetInfo);
+	REG_FUNC(libgem, cellGemGetMagData);
 	REG_FUNC(libgem, cellGemGetMemorySize);
 	REG_FUNC(libgem, cellGemGetRGB);
 	REG_FUNC(libgem, cellGemGetRumble);
@@ -4476,4 +4513,9 @@ DECLARE(ppu_module_manager::cellGem)("libgem", []()
 	REG_FUNC(libgem, cellGemUpdateFinish);
 	REG_FUNC(libgem, cellGemUpdateStart);
 	REG_FUNC(libgem, cellGemWriteExternalPort);
+	REG_FNID(libgem, 0x0D03DBDC, libgem_0D03DBDC);
+	REG_FNID(libgem, 0x0E61785C, libgem_0E61785C);
+	REG_FNID(libgem, 0x155CE38B, libgem_155CE38B);
+	REG_FNID(libgem, 0x615698B8, libgem_615698B8);
+	REG_FNID(libgem, 0xD7B1837D, libgem_D7B1837D);
 });
