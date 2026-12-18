@@ -23,7 +23,7 @@ private:
 	void save_backup();
 	void translate_input_taiko();
 	void translate_input_tekken();
-	void emulate_card_reader(std::vector<u8>& buf, u16 reg);
+	void emulate_card_reader(std::vector<u8>& buf, u16 reg, usz max_size = umax);
 	void tap_card(usz player);
 	void usio_write(u8 channel, u16 reg, std::vector<u8>& data);
 	void usio_read(u8 channel, u16 reg, u16 size);

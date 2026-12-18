@@ -46,7 +46,7 @@ void fmt_class_string<usio_btn>::format(std::string& out, u64 arg)
 struct usio_memory
 {
 	std::vector<u8> backup_memory;
-	std::array<std::array<u8, nfc_reader::mifare_1k_size>, g_cfg_usio.players.size()> card_data{};
+	std::array<std::vector<u8>, g_cfg_usio.players.size()> card_data{};
 
 	usio_memory() = default;
 	usio_memory(const usio_memory&) = delete;
@@ -163,30 +163,36 @@ void usb_device_usio::load_backup()
 	usio_memory& memory = g_fxo->get<usio_memory>();
 	memory.init();
 
-	fs::file usio_backup_file;
-
-	if (!usio_backup_file.open(usio_backup_path, fs::read))
+	if (fs::file usio_backup_file;
+		usio_backup_file.open(usio_backup_path, fs::read))
+	{
+		const u64 file_size = memory.backup_memory.size();
+		if (usio_backup_file.size() == file_size)
+		{
+			usio_backup_file.read(memory.backup_memory.data(), file_size);
+		}
+		else
+		{
+			usio_log.trace("Invalid USIO Backup file detected: %s", usio_backup_path);
+		}
+	}
+	else
 	{
 		usio_log.trace("Failed to load the USIO Backup file: %s", usio_backup_path);
-		return;
 	}
 
-	const u64 file_size = memory.backup_memory.size();
-
-	if (usio_backup_file.size() != file_size)
-	{
-		usio_log.trace("Invalid USIO Backup file detected: %s", usio_backup_path);
-		return;
-	}
-
-	usio_backup_file.read(memory.backup_memory.data(), file_size);
-
+	constexpr u64 max_card_size = mifare_4k_blocks * mifare_block_size;
 	for (usz i = 0; i < memory.card_data.size(); i++)
 	{
 		if (fs::file usio_card_file;
 			usio_card_file.open(fmt::format(usio_card_path, rpcs3::utils::get_hdd1_dir(), i + 1), fs::read))
 		{
-			usio_card_file.read(memory.card_data[i].data(), std::min(static_cast<u64>(memory.card_data[i].size()), usio_card_file.size()));
+			const u64 card_size = std::min<u64>(usio_card_file.size(), max_card_size);
+			memory.card_data[i].resize(card_size);
+			if (card_size > 0)
+			{
+				usio_card_file.read(memory.card_data[i].data(), card_size);
+			}
 		}
 	}
 }
@@ -198,26 +204,29 @@ void usb_device_usio::save_backup()
 
 	usio_memory& memory = g_fxo->get<usio_memory>();
 
-	fs::file usio_backup_file;
-
-	if (!usio_backup_file.open(usio_backup_path, fs::create + fs::write + fs::lock))
+	if (fs::file usio_backup_file;
+		usio_backup_file.open(usio_backup_path, fs::create + fs::write + fs::lock))
+	{
+		const u64 file_size = memory.backup_memory.size();
+		usio_backup_file.write(memory.backup_memory.data(), file_size);
+		usio_backup_file.trunc(file_size);
+	}
+	else
 	{
 		usio_log.error("Failed to save the USIO Backup file: %s", usio_backup_path);
-		return;
 	}
-
-	const u64 file_size = memory.backup_memory.size();
-
-	usio_backup_file.write(memory.backup_memory.data(), file_size);
-	usio_backup_file.trunc(file_size);
 
 	for (usz i = 0; i < memory.card_data.size(); i++)
 	{
+		if (memory.card_data[i].empty())
+		{
+			continue;
+		}
+
 		if (fs::file usio_card_file;
 			usio_card_file.open(fmt::format(usio_card_path, rpcs3::utils::get_hdd1_dir(), i + 1), fs::create + fs::write + fs::lock))
 		{
 			const u64 card_file_size = memory.card_data[i].size();
-
 			usio_card_file.write(memory.card_data[i].data(), card_file_size);
 			usio_card_file.trunc(card_file_size);
 		}
@@ -515,18 +524,32 @@ void usb_device_usio::translate_input_tekken()
 	response[2] = 0b00010000; // DIP switches, 8 in total
 }
 
-void usb_device_usio::emulate_card_reader(std::vector<u8>& buf, u16 reg)
+void usb_device_usio::emulate_card_reader(std::vector<u8>& buf, u16 reg, usz max_size)
 {
 	usz reader_index = 0;
+	switch (static_cast<usio_reg>(reg))
+	{
+	case usio_reg::card_reader_0_status:
+	case usio_reg::card_reader_0_read:
+	case usio_reg::card_reader_0_write:
+		reader_index = 0;
+		break;
+	case usio_reg::card_reader_1_status:
+	case usio_reg::card_reader_1_read:
+	case usio_reg::card_reader_1_write:
+		reader_index = 1;
+		break;
+	default:
+		return;
+	}
+
+	auto& status = ::at32(m_io_status, reader_index);
 
 	switch (static_cast<usio_reg>(reg))
 	{
 	case usio_reg::card_reader_0_status:
 	case usio_reg::card_reader_1_status:
 	{
-		reader_index = static_cast<usio_reg>(reg) == usio_reg::card_reader_0_status ? 0 : 1;
-		const auto& status = ::at32(m_io_status, reader_index);
-
 		buf = {0x02, 0x03, 0x00, 0x00, 0xFF, 0x0F, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x10, 0x00};
 		write_to_ptr<le_t<u16>>(buf, 2, ::narrow<u16>(status.card_reader.get_buffer_size()));
 		break;
@@ -534,24 +557,15 @@ void usb_device_usio::emulate_card_reader(std::vector<u8>& buf, u16 reg)
 	case usio_reg::card_reader_0_read:
 	case usio_reg::card_reader_1_read:
 	{
-		reader_index = static_cast<usio_reg>(reg) == usio_reg::card_reader_0_read ? 0 : 1;
-		auto& status = ::at32(m_io_status, reader_index);
-
-		status.card_reader.write_buffer(buf);
+		status.card_reader.write_buffer(buf, max_size);
 		break;
 	}
 	case usio_reg::card_reader_0_write:
 	case usio_reg::card_reader_1_write:
 	{
-		reader_index = static_cast<usio_reg>(reg) == usio_reg::card_reader_0_write ? 0 : 1;
-		auto& status = ::at32(m_io_status, reader_index);
 		const usz card_player = reader_index * 2 + status.card_index;
-		std::span<u8> card = {};
-
-		if (status.card_tapped)
-			card = g_fxo->get<usio_memory>().card_data[card_player];
-
-		status.card_reader.process_request(buf, card);
+		auto& card = ::at32(g_fxo->get<usio_memory>().card_data, card_player);
+		status.card_reader.process_request(buf, card, status.card_tapped);
 		break;
 	}
 	default:
@@ -670,7 +684,7 @@ void usb_device_usio::usio_read(u8 channel, u16 reg, u16 size)
 		case usio_reg::card_reader_0_read:
 		case usio_reg::card_reader_1_read:
 		{
-			emulate_card_reader(response, reg);
+			emulate_card_reader(response, reg, size);
 			break;
 		}
 		case usio_reg::input_tekken:
