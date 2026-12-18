@@ -175,18 +175,19 @@ static spu_function_t compile_spu_llvm_with_retry(std::unique_ptr<spu_recompiler
 static u8* move_args_ghc_to_native(u8* raw)
 {
 #ifdef _WIN32
-	// mov  rcx, rsi
+	// lea  rcx, [rsi - thread_bias]
 	// mov  rdx, rbx
 	// mov  r8,  rbp
-	std::memcpy(raw, "\x48\x89\xF1\x48\x89\xDA\x49\x89\xE8", 9);
+	std::memcpy(raw, "\x48\x8D\x4E\x00\x48\x89\xDA\x49\x89\xE8", 10);
 #else
-	// mov  rdi, rsi
+	// lea  rdi, [rsi - thread_bias]
 	// mov  rsi, rbx
 	// mov  rdx, rbp
-	std::memcpy(raw, "\x48\x89\xF7\x48\x89\xDE\x48\x89\xEA", 9);
+	std::memcpy(raw, "\x48\x8D\x7E\x00\x48\x89\xDE\x48\x89\xEA", 10);
 #endif
 
-	return raw + 9;
+	raw[3] = ::narrow<s8>(-spu_runtime::thread_bias);
+	return raw + 10;
 }
 #elif defined(ARCH_ARM64)
 static void ghc_cpp_trampoline(u64 fn_target, native_asm& c, auto& args)
@@ -294,6 +295,11 @@ DECLARE(spu_runtime::g_dispatcher) = []
 	return ptr;
 }();
 
+static s8 thread_disp(u32 offset)
+{
+	return ::narrow<s8>(static_cast<s32>(offset) - spu_runtime::thread_bias);
+}
+
 DECLARE(spu_runtime::tr_all) = []
 {
 	jit_write_guard jit_guard;
@@ -302,10 +308,10 @@ DECLARE(spu_runtime::tr_all) = []
 	u8* const trptr = jit_runtime::alloc(32, 16);
 	u8* raw = trptr;
 
-	// Load PC: mov eax, [rsi + spu_thread::pc]
+	// Load PC: mov eax, [rsi - thread_bias + spu_thread::pc]
 	*raw++ = 0x8b;
 	*raw++ = 0x46;
-	*raw++ = ::narrow<s8>(::offset32(&spu_thread::pc));
+	*raw++ = thread_disp(::offset32(&spu_thread::pc));
 
 	// Get LS address starting from PC: lea rcx, [rbx + rax]
 	*raw++ = 0x48;
@@ -330,11 +336,11 @@ DECLARE(spu_runtime::tr_all) = []
 	std::memcpy(raw, &r32, 4);
 	raw += 4;
 
-	// Update block_hash (set zero): mov [rsi + spu_thread::block_hash], 0
+	// Update block_hash (set zero): mov [rsi - thread_bias + spu_thread::block_hash], 0
 	*raw++ = 0x48;
 	*raw++ = 0xc7;
 	*raw++ = 0x46;
-	*raw++ = ::narrow<s8>(::offset32(&spu_thread::block_hash));
+	*raw++ = thread_disp(::offset32(&spu_thread::block_hash));
 	*raw++ = 0x00;
 	*raw++ = 0x00;
 	*raw++ = 0x00;
@@ -429,7 +435,7 @@ DECLARE(spu_runtime::g_gateway) = build_function_asm<spu_function_t>("spu_gatewa
 	// Save LS before overwriting RSI on SysV.
 	c.mov(x86::rbx, args[1]);
 	c.mov(x86::rbp, args[2]);
-	c.mov(x86::rsi, args[0]);
+	c.lea(x86::rsi, x86::ptr(args[0], spu_runtime::thread_bias));
 
 	if (utils::has_avx())
 	{
@@ -576,7 +582,7 @@ DECLARE(spu_runtime::g_tail_escape) = build_function_asm<void(*)(spu_thread*, sp
 	c.mov(x86::qword_ptr(x86::rsp), args[1]);
 	c.mov(x86::rbx, x86::qword_ptr(args[0], ::offset32(&spu_thread::ls)));
 	c.mov(x86::rbp, args[2]);
-	c.mov(x86::rsi, args[0]);
+	c.lea(x86::rsi, x86::ptr(args[0], spu_runtime::thread_bias));
 	c.ret();
 #elif defined(ARCH_ARM64)
 	// HV pointer
@@ -9389,7 +9395,7 @@ struct spu_fast : public spu_recompiler_base
 		}
 
 		// Allocate executable area with necessary size
-		const auto result = jit_runtime::alloc(22 + 1 + 9 + ::size32(func.data) * (16 + 16) + 39 + 47, 16);
+		const auto result = jit_runtime::alloc(22 + 1 + 9 + ::size32(func.data) * (16 + 16) + 40 + 47, 16);
 
 		if (!result)
 		{
@@ -9430,16 +9436,16 @@ struct spu_fast : public spu_recompiler_base
 		std::memcpy(raw, &m_hash_start, sizeof(m_hash_start));
 		raw += 8;
 
-		// Update block_hash: mov [rsi + spu_thread::block_hash], rax
+		// Update block_hash: mov [rsi - thread_bias + spu_thread::block_hash], rax
 		*raw++ = 0x48;
 		*raw++ = 0x89;
 		*raw++ = 0x46;
-		*raw++ = ::narrow<s8>(::offset32(&spu_thread::block_hash));
+		*raw++ = thread_disp(::offset32(&spu_thread::block_hash));
 
-		// Load PC: mov eax, [rsi + spu_thread::pc]
+		// Load PC: mov eax, [rsi - thread_bias + spu_thread::pc]
 		*raw++ = 0x8b;
 		*raw++ = 0x46;
-		*raw++ = ::narrow<s8>(::offset32(&spu_thread::pc));
+		*raw++ = thread_disp(::offset32(&spu_thread::pc));
 
 		// Get LS address starting from PC: lea rcx, [rbx + rax]
 		*raw++ = 0x48;
@@ -9482,8 +9488,9 @@ struct spu_fast : public spu_recompiler_base
 		*raw++ = 0x28;
 
 		// Interpreter handlers expect LS in R13 and the thread in RBP.
-		std::memcpy(raw, "\x49\x89\xDD\x48\x89\xF5", 6); // mov r13, rbx; mov rbp, rsi
+		std::memcpy(raw, "\x49\x89\xDD\x48\x8D\x6E", 6); // mov r13, rbx; lea rbp, [rsi - thread_bias]
 		raw += 6;
+		*raw++ = ::narrow<s8>(-spu_runtime::thread_bias);
 
 		// mov r12d, eax
 		*raw++ = 0x41;

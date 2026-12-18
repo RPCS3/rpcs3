@@ -120,6 +120,9 @@ class spu_runtime
 	std::string m_cache_path;
 
 public:
+	// x86-64: keep the thread header and the first GPRs within a signed byte of RSI.
+	static constexpr s32 thread_bias = 128;
+
 	// Trampoline to spu_recompiler_base::dispatch
 	static const spu_function_t tr_dispatch;
 

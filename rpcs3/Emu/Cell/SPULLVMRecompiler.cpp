@@ -240,10 +240,10 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 	// Function chunk list for processing
 	std::vector<u32> m_function_queue;
 
-	// GHC integer slots on x86-64: R13, RBP (PC), R12, RBX (LS), R14, RSI (thread).
+	// GHC integer slots on x86-64: R13, RBP (PC), R12, RBX (LS), R14, RSI (thread + thread_bias).
 #ifdef ARCH_X64
 	static constexpr unsigned thread_arg = 5, ls_arg = 3, pc_arg = 1, first_vector_arg = 6;
-	static constexpr auto object_suffix = "-rsi-rbx-rbp.obj";
+	static constexpr auto object_suffix = "-rsi128-rbx-rbp.obj";
 #else
 	static constexpr unsigned thread_arg = 0, ls_arg = 1, pc_arg = 2, first_vector_arg = 3;
 	static constexpr auto object_suffix = ".obj";
@@ -264,7 +264,7 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 	{
 #ifdef ARCH_X64
 		const auto undef = llvm::UndefValue::get(get_type<u64>());
-		return std::array<llvm::Value*, first_vector_arg + sizeof...(Extra)>{undef, pc, undef, m_lsptr, undef, m_thread, extra...};
+		return std::array<llvm::Value*, first_vector_arg + sizeof...(Extra)>{undef, pc, undef, m_lsptr, undef, m_function->getArg(thread_arg), extra...};
 #else
 		return std::array<llvm::Value*, first_vector_arg + sizeof...(Extra)>{m_thread, m_lsptr, pc, extra...};
 #endif
@@ -443,6 +443,13 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 		m_lsptr = func->getArg(m_interp_magn ? 1 : ls_arg);
 		m_base_pc = func->getArg(m_interp_magn ? 2 : pc_arg);
 		m_ir->SetInsertPoint(llvm::BasicBlock::Create(m_context, "", func));
+#ifdef ARCH_X64
+		// Forward the biased argument between chunks. Native helpers use the real thread.
+		if (!m_interp_magn)
+		{
+			m_thread = m_ir->CreateConstGEP1_64(get_type<u8>(), m_thread, -spu_runtime::thread_bias);
+		}
+#endif
 		m_memptr = m_ir->CreateLoad(get_type<u8*>(), spu_ptr(&spu_thread::memory_base_addr));
 	}
 
