@@ -4,30 +4,32 @@
 #include "util/endian.hpp"
 #include "mifare_types.h"
 
-#include <algorithm>
-#include <array>
+#include <initializer_list>
+#include <optional>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
-// NFC controller host protocol
+// Sony RC-S620/S (PN533 core) NFC controller host protocol
 class nfc_reader
 {
 public:
 	nfc_reader();
+	~nfc_reader();
+
+	nfc_reader(const nfc_reader&) = delete;
+	nfc_reader& operator=(const nfc_reader&) = delete;
+	nfc_reader(nfc_reader&&) = delete;
+	nfc_reader& operator=(nfc_reader&&) = delete;
 
 	// Get the buffer size required by write_buffer
 	usz get_buffer_size() const;
 
-	// Writes ACK and response to an external buffer
-	void write_buffer(std::vector<u8>& out);
+	// Writes ACK and response to an external buffer (up to max_size bytes)
+	void write_buffer(std::vector<u8>& out, usz max_size = umax);
 
-	// Processes a request received from the host (accepts arbitrary card size, e.g. 0x40 sector 0 or 0x400 full 1K)
-	void process_request(const std::vector<u8>& in, std::span<u8> card);
-
-	static constexpr usz mifare_1k_size   = 1024;
-	static constexpr usz mifare_1k_blocks = 64;
-	static constexpr usz mifare_4k_blocks = 256;
+	// Processes a request received from the host.
+	// Accepts uninitialized/partial/full card dumps and normalizes to standard card sizes.
+	void process_request(std::span<const u8> in, std::vector<u8>& card, bool card_tapped = true);
 
 private:
 	// Mifare Classic authentication key type
@@ -39,51 +41,75 @@ private:
 	};
 
 	// Variables for retaining internal status
-	bool m_remove_pre_and_postamble = false;
-	bool m_send_ack = false;
-	bool m_send_response = false;
-	std::vector<u8> m_response = {};
+	static constexpr usz mifare_1k_size   = 1024;
+	static constexpr usz mifare_1k_blocks = 64;
+	static constexpr usz no_response_offset = umax;
+	std::vector<u8> m_tx_buffer = {};
+	usz m_tx_read_pos = 0;
+	usz m_response_offset = no_response_offset;
 
-	// Mifare Classic internal authentication state
-	int m_authenticated_sector = -1;
+	// MIFARE Classic / Ultralight internal authentication state
+	s32 m_authenticated_sector = -1;
 	auth_key m_authenticated_key = auth_key::none;
+	s32 m_cached_trailer_sector = -1;
+	std::array<u8, 3> m_cached_trailer_access = {}; // Sector trailer access bytes [6..8] only (never stores keys)
 	std::array<u8, mifare_block_size> m_transfer_buffer = {};
 	bool m_transfer_buffer_valid = false;
+	u8 m_transfer_src_block = 0;
+	u8 m_transfer_op = 0;
+	s32 m_transfer_operand = 0;
+	bool m_ul_authenticated = false;
+	u8 m_ul_auth_fail_count = 0;
 
-	// Internal register storage & GPIO / Target mode state
-	void init_registers();
+	// Internal XRAM / CIU / EEPROM / SFR storage & GPIO / operating mode state
+	void init_register_defaults();
 	u8 read_register_value(u16 address) const;
 	void write_register_value(u16 address, u8 value);
 
-	std::unordered_map<u16, u8> m_registers = {};
+	static constexpr usz xram_size = 0x03C8;     // PN533 UM0801-03 §8.2.4/§8.2.5: 0x0000..0x03C7
+	static constexpr usz ciu_reg_base = 0x6100;  // XRAM-mapped CL/CIU/Andet register window
+	static constexpr usz ciu_reg_size = 0x0300;  // 0x6100..0x63FF
+	static constexpr usz eeprom_size = 256;      // PN533 UM0801-03 §6.1 / RC-S620/S §1.2: 0xA000..0xA0FF
+	static constexpr usz sfr_table_size = 26;    // PN533 UM0801-03 Table 16 accessible SFRs
+
+	std::array<u8, xram_size> m_xram{};
+	std::array<u8, ciu_reg_size> m_ciu_regs{};
+	std::array<u8, eeprom_size> m_eeprom{};
+	std::array<u8, sfr_table_size> m_sfr_values{};
+
 	u8 m_gpio_p3 = 0x3F;
 	u8 m_gpio_p7 = 0x06;
-	u8 m_gpio_i0i1 = 0x00;
-	u8 m_target_state = 0x00;
-	u8 m_parameters_flags = 0x34; // UM0701-02 Table 15 default: fAutomaticATR_RES(bit 2) | fAutomaticRATS(bit 4) | fISO14443-4_PICC(bit 5)
+	u8 m_parameters_flags = 0x1C; // Default 0x1C (PN533 §8.2.8 Table 17 / RC-S620/S §8.2.2): b4=fAutomaticRATS(1) | b3=1 fixed | b2=fAutomaticATR_RES(1)
 	u8 m_last_error = 0x00;
-	u8 m_sam_mode = 0x01;
-	u8 m_atr_res_timeout = 0x0B;
-	u8 m_retry_timeout = 0x0A;
+	u8 m_tg1_br = 0x00;
+	u8 m_tg1_type = 0x00;
+
+	// RAM RF configuration state (PN533 UM0801-03 §8.4.1 / RC-S620/S §8.2.4)
 	u8 m_max_rty_com = 0x00;
-	u8 m_mx_rty_atr = 0xFF;
-	u8 m_mx_rty_psl = 0x01;
-	u8 m_mx_rty_passive_activation = 0xFF;
-	u8 m_rf_on_wait_time = 0x00;        // RFConfiguration CfgItem 0x81 (Sony RC-S620/S extension)
-	u8 m_dep_atr_res_to = 0x0E;         // RFConfiguration CfgItem 0x82: gbyAtrResTo (Sony RC-S620/S extension)
-	u8 m_dep_rtox = 0x07;               // RFConfiguration CfgItem 0x82: gbyRtox (Sony RC-S620/S extension)
-	u8 m_dep_target_sto_to = 0x0E;      // RFConfiguration CfgItem 0x82: gbyTargetStoTo (Sony RC-S620/S extension)
+	std::array<u8, 3> m_max_retries = {0xFF, 0x00, 0xFF}; // RC-S620/S Table 8-3: MxRtyATR, MxRtyPSL(00h), MxRtyPassiveActivation
+	std::array<u8, 9> m_rf_analog_14443_4{};             // Applied by InPSL (0x4E)
+
+	// RC-S620/S operating mode state machine (RC-S620/S §5.1 / Table 6-2)
+	enum class operating_mode : u8
+	{
+		idle        = 0, // Mode 0: Initial / Standby
+		target_init = 1, // Mode 1: TgInitTarget waiting for Initiator
+		initiator   = 6, // Mode 6: Active Initiator communication
+	};
+	operating_mode m_mode = operating_mode::idle;
 
 	// Target activation state in Initiator mode
 	enum class initiator_target_state : u8
 	{
-		released = 0,
-		selected = 1,
+		released   = 0,
+		selected   = 1,
 		deselected = 2,
+		card_lost  = 3, // Logical Tg=1 preserved on RF timeout until InRelease / Reset / RF off
 	};
 	initiator_target_state m_initiator_state = initiator_target_state::released;
 
-	// Frames are wrapped in a preamble and a postamble byte, which are optional when receiving
+	// Chip-to-host frames use 1-byte 0x00 preamble and postamble; host-to-chip frames accept
+	// an undetermined number of bytes (0..n) of undetermined values per PN533 UM0801-03 §7.1.1.6
 	static constexpr u8 preamble = 0x00;
 	static constexpr u8 postamble = 0x00;
 
@@ -109,60 +135,88 @@ private:
 	// Command codes (the response code is always the command code + 1)
 	enum class command_code : u8
 	{
-		// Miscellaneous commands (UM0701-02 Section 7.2)
-		diagnose                 = 0x00,
-		get_firmware_version     = 0x02,
-		get_general_status       = 0x04,
-		read_register            = 0x06,
-		write_register           = 0x08,
-		read_gpio                = 0x0C,
-		write_gpio               = 0x0E,
-		set_serial_baud_rate     = 0x10,
-		set_parameters           = 0x12,
-		sam_configuration        = 0x14,
-		power_down               = 0x16,
+		// Miscellaneous commands (PN533 UM0801-03 §8.2 + RC-S620/S §8.2.1 - §8.2.5)
+		diagnose                       = 0x00,
+		get_firmware_version           = 0x02,
+		get_general_status             = 0x04,
+		read_register                  = 0x06,
+		write_register                 = 0x08,
+		read_gpio                      = 0x0C,
+		write_gpio                     = 0x0E,
+		set_parameters                 = 0x12,
+		power_down                     = 0x16, // RC-S620/S §8.2.3 (overrides PN533 removal)
+		reset                          = 0x18, // RC-S620/S §8.2.5 (overrides PN533 AlparCommandForTDA)
 
-		// RF configuration (UM0701-02 Section 7.3.1)
-		rf_configuration         = 0x32,
+		// RF configuration & testing (PN533 UM0801-03 §8.4.1 - §8.4.2 + RC-S620/S §8.2.4)
+		rf_configuration               = 0x32,
+		rf_regulation_test             = 0x58,
 
-		// Initiator commands (UM0701-02 Section 7.3.3 - 7.3.13)
-		in_data_exchange         = 0x40,
-		in_communicate_thru      = 0x42,
-		in_deselect              = 0x44,
-		in_jump_for_psl          = 0x46,
-		in_list_passive_target   = 0x4A,
-		in_psl                   = 0x4E,
-		in_atr                   = 0x50,
-		in_release               = 0x52,
-		in_select                = 0x54,
-		in_jump_for_dep          = 0x56,
-		rf_regulation_test       = 0x58,
-		in_auto_poll             = 0x60,
+		// Initiator commands (PN533 UM0801-03 §8.4.3 - §8.4.14 + RC-S620/S §8.2.6, §8.2.11)
+		in_quartet_byte_exchange       = 0x38,
+		in_data_exchange               = 0x40,
+		in_communicate_thru            = 0x42,
+		in_deselect                    = 0x44,
+		in_jump_for_psl                = 0x46,
+		in_activate_deactivate_paypass = 0x48,
+		in_list_passive_target         = 0x4A,
+		in_psl                         = 0x4E,
+		in_atr                         = 0x50,
+		in_release                     = 0x52,
+		in_select                      = 0x54,
+		in_jump_for_dep                = 0x56,
+		communicate_thru_ex            = 0xA0, // RC-S620/S §8.2.11
 
-		// Target commands (UM0701-02 Section 7.3.14 - 7.3.21)
-		tg_get_data              = 0x86,
-		tg_get_initiator_command = 0x88,
-		tg_get_target_status     = 0x8A,
-		tg_init_as_target        = 0x8C,
-		tg_set_data              = 0x8E,
-		tg_response_to_initiator = 0x90,
-		tg_set_general_bytes     = 0x92,
-		tg_set_meta_data         = 0x94,
-
-		// Sony RC-S620/S extension commands (RC-S620/S User's Manual Section 8.2.5 - 8.2.11)
-		reset                    = 0x18,
-		communicate_thru_ex      = 0xA0,
+		// Target commands (PN533 UM0801-03 §8.4.15 - §8.4.24 + RC-S620/S §8.2.7 - §8.2.10)
+		tg_get_data                    = 0x86,
+		tg_get_initiator_command       = 0x88,
+		tg_get_target_status           = 0x8A,
+		tg_init_as_target              = 0x8C,
+		tg_set_data                    = 0x8E,
+		tg_response_to_initiator       = 0x90,
+		tg_set_general_bytes           = 0x92,
+		tg_set_meta_data               = 0x94,
+		tg_set_data_secure             = 0x96,
+		tg_set_meta_data_secure        = 0x98,
 	};
 
-	// Status byte of InDataExchange, InDeselect, InRelease, InSelect and PowerDown responses
+	// Status byte error codes (bits 5..0; RC-S620/S §8.1 Table 8-1 & PN533 UM0801-03 §8.1 Table 15)
 	enum class status : u8
 	{
-		success           = 0x00,
-		timeout           = 0x01,
-		crc_error         = 0x02,
-		parity_error      = 0x03,
-		mifare_auth_error = 0x14,
-		context_error     = 0x27,
+		success                  = 0x00,
+		timeout                  = 0x01,
+		crc_error                = 0x02,
+		parity_error             = 0x03,
+		sdd_bit_count_error      = 0x04,
+		mifare_framing_error     = 0x05, // PN533 only
+		bit_collision_error      = 0x06, // PN533 only
+		hw_buffer_overflow       = 0x07, // RC-S620/S §8.1 (PN533: comm buffer insufficient)
+		ciu_rf_buffer_overflow   = 0x09, // PN533 only
+		active_rf_timeout        = 0x0A,
+		protocol_error           = 0x0B,
+		temperature_error        = 0x0D,
+		internal_buffer_overflow = 0x0E, // PN533 only
+		sdd_length_exceeded      = 0x10, // RC-S620/S §8.1 (PN533: invalid parameter)
+		unsupported_dep_command  = 0x12, // PN533 only
+		format_error             = 0x13,
+		mifare_auth_error        = 0x14, // PN533 only
+		nfc_secure_unsupported   = 0x18, // PN533 only
+		i2c_busy                 = 0x19, // PN533 only
+		nfc_secure_ok            = 0x20, // PN533 §8.1 / §8.4.17
+		uid_bcc_error            = 0x23, // PN533 only
+		invalid_state            = 0x25,
+		not_allowed              = 0x26, // PN533 only
+		context_error            = 0x27,
+		target_released          = 0x29,
+		type_b_id_mismatch       = 0x2A, // PN533 only
+		type_b_disappeared       = 0x2B, // PN533 only
+		nfcid3_mismatch          = 0x2C, // PN533 only
+		overcurrent_error        = 0x2D, // PN533 only
+		nad_missing              = 0x2E, // PN533 only
+		target_deselected        = 0x2F, // RC-S620/S only
+		rf_off_error             = 0x31, // RC-S620/S only (Table 8-1 / §8.2.8-§8.2.11 Target RF error)
+		fw_buffer_overflow       = 0x32, // RC-S620/S only
+		unexpected_nack          = 0x34, // RC-S620/S only
+		length_exceeded          = 0x35, // RC-S620/S only
 	};
 
 	static constexpr u8 response_code(command_code command)
@@ -170,10 +224,9 @@ private:
 		return static_cast<u8>(static_cast<u8>(command) + 1);
 	}
 
-	// Normal information frame header
+	// Normal information frame header (preamble/postamble handled separately)
 	struct frame_header
 	{
-		//u8 preamble = nfc_reader::preamble; // Removed for separate handling of preamble and postamble
 		std::array<u8, 2> start = start_code;
 		u8 len = 0; // Length of TFI + data
 		u8 lcs = 0; // Length checksum (len + lcs == 0)
@@ -183,7 +236,6 @@ private:
 	// Extended information frame header (len and lcs are 0xFF in the normal header position)
 	struct extended_frame_header
 	{
-		//u8 preamble = nfc_reader::preamble; // Removed for separate handling of preamble and postamble
 		std::array<u8, 2> start = start_code;
 		std::array<u8, 2> marker = {0xFF, 0xFF};
 		be_t<u16, 1> len = 0; // Length of TFI + data
@@ -195,45 +247,22 @@ private:
 	struct frame_footer
 	{
 		u8 dcs = 0; // Data checksum (tfi + data + dcs == 0)
-		//u8 postamble = nfc_reader::postamble; // Removed for separate handling of preamble and postamble
 	};
 
-	// InDataExchange request carrying a MIFARE command
-	struct in_data_exchange_request
-	{
-		command_code cmd = command_code::in_data_exchange;
-		u8 tg = 0;
-		mifare_cmd mifare = mifare_cmd::read_16_bytes;
-		u8 block = 0;
-	};
-
-	// InDataExchange request carrying a MIFARE authentication command (14 bytes)
-	struct mifare_auth_request
-	{
-		command_code cmd = command_code::in_data_exchange;
-		u8 tg = 0;
-		mifare_cmd mifare = mifare_cmd::auth_key_a;
-		u8 block = 0;
-		std::array<u8, 6> key{};
-		std::array<u8, mifare_uid_size> uid{};
-	};
-
-	// Card types and contactless protocols supported or referenced by NFC reader commands
+	// Card types supported by emulated Fake card storage
 	enum class card_type : u8
 	{
 		unknown           = 0,
 		mifare_classic    = 1, // MIFARE Classic 1K / 4K (ISO/IEC 14443-3 Type A)
 		mifare_ultralight = 2, // MIFARE Ultralight / Ultralight C (ISO/IEC 14443-3 Type A)
-		felica            = 3, // FeliCa (JIS X 6319-4 / ISO/IEC 18092 212/424 kbps)
-		iso14443_4        = 4, // ISO/IEC 14443-4 Type A/B (T=CL, e.g. MIFARE DESFire)
-		iso14443_3b       = 5, // ISO/IEC 14443-3 Type B
-		jewel             = 6, // Innovision Jewel / Topaz
-		nfcip_dep         = 7, // ISO/IEC 18092 NFCIP-1 Data Exchange Protocol (DEP)
 	};
 
 	static card_type get_card_type(std::span<const u8> card);
+	static bool is_ultralight_card(std::span<const u8> card);
+	static bool is_7byte_classic_uid(std::span<const u8> card);
+	static void ensure_card_initialized(std::vector<u8>& card);
 
-	static inline bool is_4k_card(std::span<const u8> card)
+	static constexpr bool is_4k_card(std::span<const u8> card) noexcept
 	{
 		return card.size() > mifare_1k_size;
 	}
@@ -248,7 +277,31 @@ private:
 		u8 cond_index = 0;
 	};
 
-	static mifare_block_info get_mifare_block_info(u8 block);
+	static constexpr mifare_block_info get_mifare_block_info(u8 block) noexcept
+	{
+		mifare_block_info info{};
+		if (block < 128)
+		{
+			// Sectors 0..31: 4 blocks per sector (Mifare Classic 1K / 4K lower sectors)
+			info.sector = block / 4;
+			info.block_rel = block % 4;
+			info.trailer_block = static_cast<u8>(info.sector * 4 + 3);
+			info.is_trailer = (info.block_rel == 3);
+			info.cond_index = info.block_rel;
+		}
+		else
+		{
+			// Sectors 32..39: 16 blocks per sector (Mifare Classic 4K upper sectors)
+			info.sector = static_cast<u8>(32 + (block - 128) / 16);
+			info.block_rel = static_cast<u8>((block - 128) % 16);
+			info.trailer_block = static_cast<u8>(128 + (info.sector - 32) * 16 + 15);
+			info.is_trailer = (info.block_rel == 15);
+
+			// NXP MF1S703x Table 5: blocks 0..4 -> C0, 5..9 -> C1, 10..14 -> C2, 15 (trailer) -> C3
+			info.cond_index = static_cast<u8>(info.block_rel / 5);
+		}
+		return info;
+	}
 
 	// Mifare Classic block access conditions
 	struct access_bits
@@ -257,20 +310,27 @@ private:
 		u8 c2 = 0;
 		u8 c3 = 0;
 		bool valid = false;
+
+		constexpr u8 code() const
+		{
+			return static_cast<u8>((c1 << 2) | (c2 << 1) | c3);
+		}
 	};
 
-	// Helpers for Mifare Classic 1K / 4K card emulation
-	std::array<u8, mifare_uid_size> get_card_uid(std::span<const u8> card) const;
-	std::vector<u8> get_card_uid_bytes(std::span<const u8> card) const;
-	std::array<u8, mifare_block_size> get_block_data(std::span<const u8> card, u8 block) const;
-	static access_bits get_access_bits(const std::array<u8, mifare_block_size>& trailer, u8 cond_index);
-	static std::array<u8, mifare_block_size> format_value_block(s32 value, u8 addr);
+	// Helpers for Mifare Classic 1K / 4K & Ultralight card emulation
+	static std::optional<std::array<u8, mifare_uid_size>> get_card_uid(std::span<const u8> card);
+	static std::span<const u8> get_card_uid_bytes(std::span<const u8> card, std::array<u8, 7>& out_uid);
+	static std::span<const u8> get_block_span(std::span<const u8> card, u8 block);
+	static access_bits get_access_bits_bytes(std::span<const u8> access_bytes, u8 cond_index);
+	static access_bits get_access_bits(std::span<const u8> trailer, u8 cond_index);
+	static bool are_sector_access_bits_valid(std::span<const u8> trailer);
 	static bool get_value_from_block(std::span<const u8> block, s32& out_value, u8& out_addr);
+	static bool is_mifare_data_access_allowed(u8 cmd, u8 c, auth_key key);
+	bool stage_mifare_transfer_buffer(u8 cmd, u8 block, std::span<const u8> block_data, std::span<const u8> data_out);
 
 	struct mifare_check_result
 	{
 		mifare_block_info info{};
-		access_bits bits{};
 		u8 c = 0;
 		usz offset = 0;
 		status error = status::success;
@@ -278,72 +338,28 @@ private:
 		bool ok() const { return error == status::success; }
 	};
 
+	void clear_target_session();
 	void reset_card_session();
+	void reset_sw_target_state();
 	void reset_target_state();
+	void activate_target_state(u8 br, u8 type);
+	void enter_standby_mode();
+	void apply_reset_state();
+	bool is_rf_field_off() const noexcept
+	{
+		return (m_ciu_regs[0x6304 - ciu_reg_base] & 0x03) == 0;
+	}
+	static std::span<const u8> extract_frame_payload(std::span<const u8> frame) noexcept;
+	void apply_rf_field_registers(u8 rf_field);
+	static bool is_valid_host_command_frame(std::span<const u8> frame) noexcept;
 	mifare_check_result check_mifare_block_access(std::span<const u8> card, u8 block, bool allow_trailer, bool allow_block_0 = false) const;
-
-	// ReadGPIO response
-	struct read_gpio_response
-	{
-		u8 cmd = response_code(command_code::read_gpio);
-		u8 p3 = 0x00;
-		u8 p7 = 0x06;
-		u8 i0i1 = 0x00;
-	};
-
-	// InDataExchange response (MIFARE READ of one 16-byte block)
-	struct in_data_exchange_response
-	{
-		u8 cmd = response_code(command_code::in_data_exchange);
-		u8 status = 0x00;
-		std::array<u8, mifare_block_size> block{};
-	};
-
-	// InListPassiveTarget response (one ISO/IEC 14443 Type A target)
-	struct in_list_passive_target_response
-	{
-		u8 cmd = response_code(command_code::in_list_passive_target);
-		u8 nb_tg = 0x01;
-		u8 tg = 0x01;
-		std::array<u8, 2> sens_res = {0x04, 0x00}; // ATQA: Mifare Classic 1K on-the-wire order (UM0701-02 §7.3.5 Page 120)
-		u8 sel_res = 0x08;              // SAK: MIFARE Classic 1K
-		u8 nfcid_length = mifare_uid_size;
-		std::array<u8, mifare_uid_size> nfcid{};
-	};
-
-	// GetFirmwareVersion response
-	struct get_firmware_version_response
-	{
-		u8 cmd = response_code(command_code::get_firmware_version);
-		u8 ic = 0x32;
-		u8 ver = 0x01;
-		u8 rev = 0x06;
-		u8 support = 0x07;
-	};
-
-	// TgGetTargetStatus response
-	struct tg_get_target_status_response
-	{
-		u8 cmd = response_code(command_code::tg_get_target_status);
-		u8 state = 0x00;
-		u8 brit = 0x00;
-	};
-
-	// Serialize a struct into bytes
-	template <typename T> requires std::is_trivially_copyable_v<T>
-	static inline std::vector<u8> to_bytes(const T& value)
-	{
-		const auto bytes = std::bit_cast<std::array<u8, sizeof(T)>>(value);
-		return {bytes.begin(), bytes.end()};
-	}
-
-	// Skip the preamble (any bytes before the start code) and return the frame starting at the start code
-	// Returns an empty span if there is no start code
-	static inline std::span<const u8> find_frame(const std::vector<u8>& in)
-	{
-		const auto it = std::search(in.begin(), in.end(), start_code.begin(), start_code.end());
-		return {it, in.end()};
-	}
+	void handle_fake_classic_exchange(u8 res, std::span<const u8> data_out, bool is_raw_thru, std::vector<u8>& card);
+	void handle_ultralight_exchange(u8 res, std::span<const u8> data_out, std::vector<u8>& card);
+	void append_type_a_target_data(u8 tg, u16 atqa, u8 sak, std::span<const u8> uid, std::span<const u8> ats = {});
+	void finish_no_target_found(u8 res);
+	void finish_standby_timeout(u8 res);
+	void build_general_status_response(std::vector<u8>& out, u8 res, u8 last_err, bool has_target, u8 br_rx, u8 br_tx, u8 type) const;
+	void finish_fake_type_a_activation(u8 res, card_type card_t, std::span<const u8> card, std::span<const u8> uid_bytes);
 
 	// Requires at least sizeof(frame_header) bytes
 	static inline bool is_extended_frame(std::span<const u8> frame)
@@ -352,32 +368,104 @@ private:
 		return header.len == 0xFF && header.lcs == 0xFF;
 	}
 
-	// Writes an ACK frame (with preamble and postamble, unless removed with m_remove_pre_and_postamble = true) to the out buffer
-	inline void write_ack(std::vector<u8>& out)
+	inline bool remove_pre_and_postamble() const
 	{
-		if (!m_remove_pre_and_postamble)
-			out.push_back(preamble);
-
-		out.insert(out.end(), ack_frame.begin(), ack_frame.end());
-
-		if (!m_remove_pre_and_postamble)
-			out.push_back(postamble);
+		return (m_parameters_flags & (1 << 6)) != 0;
 	}
 
-	// Expects a frame starting at the start code (see find_frame), the postamble is optional
-	static bool verify_request(std::span<const u8> in);
+	static inline void scrub_and_clear(std::vector<u8>& buf) noexcept
+	{
+		if (!buf.empty())
+		{
+			std::memset(buf.data(), 0, buf.size());
+			buf.clear();
+		}
+	}
 
-	// Builds a valid response frame with the given data from the in buffer; if no data is given, builds an error frame
-	void build_response(const std::vector<u8>& in = {});
+	inline void reset_tx_buffer()
+	{
+		scrub_and_clear(m_tx_buffer);
+		m_tx_read_pos = 0;
+		m_response_offset = no_response_offset;
+	}
 
-	static_assert(sizeof(frame_header) == 5);
-	static_assert(sizeof(extended_frame_header) == 8);
-	static_assert(sizeof(frame_footer) == 1);
-	static_assert(sizeof(in_data_exchange_request) == 4);
-	static_assert(sizeof(mifare_auth_request) == 14);
-	static_assert(sizeof(read_gpio_response) == 4);
-	static_assert(sizeof(in_data_exchange_response) == 18);
-	static_assert(sizeof(in_list_passive_target_response) == 11);
-	static_assert(sizeof(get_firmware_version_response) == 5);
-	static_assert(sizeof(tg_get_target_status_response) == 3);
+	// Appends an ACK frame (with preamble and postamble, unless removed via SetParameters fRemovePrePostAmble) to m_tx_buffer
+	inline void append_ack_to_tx()
+	{
+		const bool strip_ambles = remove_pre_and_postamble();
+
+		if (!strip_ambles)
+		{
+			m_tx_buffer.push_back(preamble);
+		}
+
+		m_tx_buffer.insert(m_tx_buffer.end(), ack_frame.begin(), ack_frame.end());
+
+		if (!strip_ambles)
+		{
+			m_tx_buffer.push_back(postamble);
+		}
+	}
+
+	// Detects a frameless UART wakeup sequence (>= 5 rising edges under 8N1 per RC-S620/S §1.1.1 & §8.2.3).
+	// Precondition: caller already confirmed extract_verified_frame(in).empty().
+	static bool is_wakeup_sequence(std::span<const u8> in) noexcept;
+
+	// Extracts and validates the first host frame (ignoring 0..n undetermined preamble bytes before 0x00 0xFF
+	// and 0..n undetermined postamble bytes after DCS / ACK / NACK per PN533 UM0801-03 §7.1.1.6)
+	static std::span<const u8> extract_verified_frame(std::span<const u8> in);
+
+	inline void clear_power_down_tracking() noexcept
+	{
+		m_power_down_wakeup_flags = 0;
+		m_power_down_awaiting_wakeup = false;
+	}
+
+	// Commits synchronous ACK + response buffer into m_tx_buffer and updates reset / PowerDown tracking.
+	void commit_sync_response(std::vector<u8>& response_buf, bool is_valid_reset, std::optional<u8> power_down_wakeup = std::nullopt);
+	void append_response_to_tx(std::vector<u8>& response_buf);
+	void append_deferred_power_down_response();
+
+	// Attempts to execute software/register/GPIO/Target-SW/idle commands that do not require active target exchange.
+	bool try_execute_sw_command(std::span<const u8> payload, std::vector<u8>& out, bool& out_is_valid_reset);
+
+	// Builds a valid response frame from prefix + in into explicit output buffer or m_exec_response; empty builds an error frame
+	void build_prefixed_response(std::vector<u8>& out, std::span<const u8> prefix, std::span<const u8> in) const;
+	inline void build_prefixed_response(std::span<const u8> prefix, std::span<const u8> in)
+	{
+		build_prefixed_response(m_exec_response, prefix, in);
+	}
+	inline void build_response(std::vector<u8>& out, std::span<const u8> in) const
+	{
+		build_prefixed_response(out, {}, in);
+	}
+	inline void build_response(std::vector<u8>& out, std::initializer_list<u8> in) const
+	{
+		build_prefixed_response(out, {}, std::span<const u8>(in.begin(), in.size()));
+	}
+	inline void build_response(std::span<const u8> in = {})
+	{
+		build_prefixed_response(m_exec_response, {}, in);
+	}
+	inline void build_response(std::initializer_list<u8> in)
+	{
+		build_prefixed_response(m_exec_response, {}, std::span<const u8>(in.begin(), in.size()));
+	}
+	void build_status_response(std::vector<u8>& out, u8 res, status err);
+	inline void build_status_response(u8 res, status err)
+	{
+		build_status_response(m_exec_response, res, err);
+	}
+
+	bool execute_command(std::span<const u8> frame, std::vector<u8>& card, bool card_tapped);
+
+	bool m_pending_reset = false;                // Committed Reset (0x18) awaiting host ACK
+	u8 m_power_down_wakeup_flags = 0;
+	bool m_power_down_awaiting_wakeup = false;
+	std::vector<u8> m_power_down_tx_scratch;     // Reused scratch buffer for deferred D5 17 00
+	std::vector<u8> m_exec_response;
+
+	CHECK_SIZE(frame_header, 5);
+	CHECK_SIZE(extended_frame_header, 8);
+	CHECK_SIZE(frame_footer, 1);
 };
