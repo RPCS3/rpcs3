@@ -243,7 +243,7 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 	// GHC integer slots on x86-64: R13, RBP (PC), R12, RBX (LS), R14, RSI (thread + thread_bias).
 #ifdef ARCH_X64
 	static constexpr unsigned thread_arg = 5, ls_arg = 3, pc_arg = 1, first_vector_arg = 6;
-	static constexpr auto object_suffix = "-rsi128-rbx-rbp.obj";
+	static constexpr auto object_suffix = "-rsi128-rbx-rbp-pp.obj";
 #else
 	static constexpr unsigned thread_arg = 0, ls_arg = 1, pc_arg = 2, first_vector_arg = 3;
 	static constexpr auto object_suffix = ".obj";
@@ -330,6 +330,16 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 		return &empl.first->second;
 	}
 
+	// Patchpoints supply their own address. The x86 dispatcher clears it on unlinked exits.
+	llvm::Value* unlinked_pc(llvm::IntegerType* type)
+	{
+#ifdef ARCH_X64
+		return llvm::UndefValue::get(type);
+#else
+		return llvm::ConstantInt::get(type, 0);
+#endif
+	}
+
 	// Create tail call to the function chunk (non-tail calls are just out of question)
 	void tail_chunk(llvm::FunctionCallee callee, llvm::Value* base_pc = nullptr)
 	{
@@ -358,7 +368,7 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 			}
 
 			callee = ppfunc;
-			base_pc = m_ir->getInt32(0);
+			base_pc = unlinked_pc(m_ir->getInt32Ty());
 		}
 
 		ensure(callee);
@@ -2715,7 +2725,7 @@ public:
 		// Proceed to the next code
 		if (entry_chunk->chunk->getReturnType() != get_type<void>())
 		{
-			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), entry_call, spu_call_args(m_ir->getInt64(0)));
+			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), entry_call, spu_call_args(unlinked_pc(m_ir->getInt64Ty())));
 			next_call->setCallingConv(main_func->getCallingConv());
 			next_call->setTailCall();
 		}
@@ -2756,7 +2766,7 @@ public:
 
 		if (entry_chunk->chunk->getReturnType() == get_type<void>())
 		{
-			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), dispatcher, spu_call_args(m_ir->getInt64(0)));
+			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), dispatcher, spu_call_args(unlinked_pc(m_ir->getInt64Ty())));
 			next_call->setCallingConv(main_func->getCallingConv());
 			next_call->setTailCall();
 			m_ir->CreateRetVoid();
