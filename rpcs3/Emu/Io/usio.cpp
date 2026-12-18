@@ -563,9 +563,10 @@ void usb_device_usio::emulate_card_reader(std::vector<u8>& buf, u16 reg, usz max
 	case usio_reg::card_reader_0_write:
 	case usio_reg::card_reader_1_write:
 	{
+		const std::string target_reader = (reader_index == 0) ? g_cfg.io.usio_nfc_reader_1.get() : g_cfg.io.usio_nfc_reader_2.get();
 		const usz card_player = reader_index * 2 + status.card_index;
 		auto& card = ::at32(g_fxo->get<usio_memory>().card_data, card_player);
-		status.card_reader.process_request(buf, card, status.card_tapped);
+		status.card_reader.process_request(buf, target_reader, card, status.card_tapped);
 		break;
 	}
 	default:
