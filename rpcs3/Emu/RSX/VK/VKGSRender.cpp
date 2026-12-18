@@ -1265,25 +1265,12 @@ void VKGSRender::set_viewport()
 		RSX(m_ctx)->resolution_scaling_config,
 		viewport.clip_width, viewport.clip_height);
 
-	const auto zclip_near = viewport.z_clip_min;
-	const auto zclip_far = viewport.z_clip_max;
-
 	//NOTE: The scale_offset matrix already has viewport matrix factored in
 	m_viewport.x = 0;
 	m_viewport.y = 0;
 	m_viewport.width = clip_width;
 	m_viewport.height = clip_height;
-
-	if (m_device->get_unrestricted_depth_range_support())
-	{
-		m_viewport.minDepth = zclip_near;
-		m_viewport.maxDepth = zclip_far;
-	}
-	else
-	{
-		m_viewport.minDepth = 0.f;
-		m_viewport.maxDepth = 1.f;
-	}
+	std::tie(m_viewport.minDepth, m_viewport.maxDepth) = get_viewport_depth_range();
 
 	m_current_command_buffer->flags |= vk::command_buffer::cb_reload_dynamic_state;
 }
@@ -1311,15 +1298,36 @@ void VKGSRender::set_scissor()
 
 void VKGSRender::bind_viewport()
 {
-	if (m_ctx->draw_state.dirty.test(rsx::draw_state_t::group::viewport) &&
-		m_device->get_unrestricted_depth_range_support())
+	if (m_ctx->draw_state.dirty.test(rsx::draw_state_t::group::viewport))
 	{
-		m_viewport.minDepth = m_ctx->draw_state.viewport.z_clip_min;
-		m_viewport.maxDepth = m_ctx->draw_state.viewport.z_clip_max;
+		std::tie(m_viewport.minDepth, m_viewport.maxDepth) = get_viewport_depth_range();
 	}
 
 	vkCmdSetViewport(*m_current_command_buffer, 0, 1, &m_viewport);
 	vkCmdSetScissor(*m_current_command_buffer, 0, 1, &m_scissor);
+}
+
+std::pair<f32, f32> VKGSRender::get_viewport_depth_range() const
+{
+	const f32 zclip_near = m_ctx->draw_state.viewport.z_clip_min;
+	const f32 zclip_far = m_ctx->draw_state.viewport.z_clip_max;
+
+	if (m_device->get_unrestricted_depth_range_support()) [[ likely ]]
+	{
+		return { zclip_near, zclip_far };
+	}
+
+	// The vertex shader's zclip transform relies on the viewport using the clip range, which is legal here as long as it lies within [0, 1]
+	const bool range_fits_viewport =
+		zclip_near >= 0.f && zclip_near <= 1.f &&
+		zclip_far >= 0.f && zclip_far <= 1.f;
+
+	if (range_fits_viewport && !RSX(m_ctx)->core().graph().requires_depth_range_emulation())
+	{
+		return { zclip_near, zclip_far };
+	}
+
+	return { 0.f, 1.f };
 }
 
 void VKGSRender::on_init()
