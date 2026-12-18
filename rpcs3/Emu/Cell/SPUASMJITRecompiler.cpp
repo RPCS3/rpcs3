@@ -115,8 +115,8 @@ spu_function_t spu_recompiler::compile(spu_program&& _func)
 
 	// Initialize args
 	this->cpu = &x86::r13;
-	this->ls = &x86::rbp;
-	this->rip = &x86::r12;
+	this->ls = &x86::rbx;
+	this->rip = &x86::rbp;
 
 	this->pc0 = &x86::r15;
 	this->addr = &x86::eax;
@@ -179,6 +179,9 @@ spu_function_t spu_recompiler::compile(spu_program&& _func)
 			instr_labels[i * 4 + start] = c->newLabel();
 		}
 	}
+
+	// Keep the thread in callee-saved R13. RSI is also a native argument on SysV.
+	c->mov(*cpu, x86::rsi);
 
 	// Load actual PC and check status
 	c->sub(x86::rsp, 0x28);
@@ -1044,6 +1047,7 @@ void spu_recompiler::branch_fixed(u32 target, bool absolute)
 	if (ppptr)
 	{
 		c->add(x86::rsp, 0x28);
+		c->mov(x86::rsi, *cpu);
 		c->jmp(ppptr);
 	}
 	else
@@ -1156,6 +1160,7 @@ void spu_recompiler::branch_indirect(spu_opcode_t op, bool jt, bool ret)
 	if (ppptr)
 	{
 		c->add(x86::rsp, 0x28);
+		c->mov(x86::rsi, *cpu);
 		c->jmp(ppptr);
 	}
 	else
