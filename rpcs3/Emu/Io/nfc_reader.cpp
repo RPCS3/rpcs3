@@ -1,11 +1,21 @@
 #include "stdafx.h"
 #include "nfc_reader.h"
+#include "buzzer_player.h"
 
 LOG_CHANNEL(usio_log, "USIO");
 
 nfc_reader::nfc_reader()
+	: m_buzzer(std::make_unique<buzzer_player>())
 {
 	init_registers();
+}
+
+nfc_reader::~nfc_reader()
+{
+	if (m_buzzer)
+	{
+		m_buzzer->stop();
+	}
 }
 
 namespace
@@ -979,6 +989,11 @@ nfc_reader::mifare_check_result nfc_reader::check_mifare_block_access(std::span<
 
 void nfc_reader::process_request(const std::vector<u8>& in, std::span<u8> card)
 {
+	if (m_buzzer)
+	{
+		m_buzzer->check_device();
+	}
+
 	const std::span<const u8> frame = find_frame(in);
 
 	if (!verify_request(frame))
@@ -1413,14 +1428,46 @@ void nfc_reader::process_request(const std::vector<u8>& in, std::span<u8> card)
 		const u8 p3_in = payload[1];
 		const u8 p7_in = payload[2];
 
-		if (p3_in & 0x80) // Bit 7: Val validates P30..P35
+		if (p3_in == 0x08)
 		{
-			write_register_value(0xFFB0, p3_in & 0x3F);
+			// Vendor buzzer control multiplexed on P3=0x08
+			if (m_buzzer)
+			{
+				const u8 type = p7_in & 0x1F;
+				switch (type)
+				{
+				case 0x01: m_buzzer->play_beep_1(); break;
+				case 0x02: m_buzzer->play_beep_3(); break;
+				case 0x03: m_buzzer->play_periodic_burst(); break;
+				case 0x04: m_buzzer->play_short_long_alert(); break;
+				case 0x05: m_buzzer->play_descending_alert(); break;
+				case 0x06: m_buzzer->play_chromatic_siren(); break;
+				case 0x07: m_buzzer->play_arpeggio(); break;
+				case 0x09:
+				case 0x13: m_buzzer->play_scale(); break;
+				case 0x0A: m_buzzer->play_click(); break;
+				case 0x0B:
+				case 0x0C:
+				case 0x0D:
+				case 0x0E:
+				case 0x0F: m_buzzer->play_count(type - 0x0B); break;
+				case 0x14: m_buzzer->play_high_scale(); break;
+				case 0x1F: m_buzzer->play_count(0); break;
+				default:   m_buzzer->stop(); break;
+				}
+			}
 		}
-
-		if (p7_in & 0x80) // Bit 7: Val validates P71, P72
+		else
 		{
-			write_register_value(0xFFF7, p7_in & 0x06);
+			if (p3_in & 0x80) // Bit 7: Val validates P30..P35
+			{
+				write_register_value(0xFFB0, p3_in & 0x3F);
+			}
+
+			if (p7_in & 0x80) // Bit 7: Val validates P71, P72
+			{
+				write_register_value(0xFFF7, p7_in & 0x06);
+			}
 		}
 
 		build_response({res});
