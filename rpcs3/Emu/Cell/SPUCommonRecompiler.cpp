@@ -170,8 +170,10 @@ static spu_function_t compile_spu_llvm_with_retry(std::unique_ptr<spu_recompiler
 }
 #endif
 
-// Move 4 args for calling native function from a GHC calling convention function
+// Convert SPU arguments from GHC to the native calling convention.
 #if defined(ARCH_X64)
+static constexpr u8 clear_patch_addr[] = {0x31, 0xed}; // xor ebp, ebp
+
 static u8* move_args_ghc_to_native(u8* raw)
 {
 #ifdef _WIN32
@@ -308,6 +310,10 @@ DECLARE(spu_runtime::tr_all) = []
 	u8* const trptr = jit_runtime::alloc(32, 16);
 	u8* raw = trptr;
 
+	// Unlinked jumps and invalidated patchpoints have no patch address.
+	std::memcpy(raw, clear_patch_addr, sizeof(clear_patch_addr));
+	raw += sizeof(clear_patch_addr);
+
 	// Load PC: mov eax, [rsi - thread_bias + spu_thread::pc]
 	*raw++ = 0x8b;
 	*raw++ = 0x46;
@@ -442,7 +448,8 @@ DECLARE(spu_runtime::g_gateway) = build_function_asm<spu_function_t>("spu_gatewa
 		c.vzeroupper();
 	}
 
-	c.call(spu_runtime::tr_all);
+	// The native caller can supply a valid patch address in RBP.
+	c.call(Imm(reinterpret_cast<u64>(spu_runtime::tr_all) + sizeof(clear_patch_addr)));
 
 	if (utils::has_avx())
 	{

@@ -180,7 +180,7 @@ spu_function_t spu_recompiler::compile(spu_program&& _func)
 		}
 	}
 
-	// Keep the thread in callee-saved R13. RSI is also a native argument on SysV.
+	// Keep the thread in callee-saved R13. Only Win64 preserves RSI across native calls.
 	c->lea(*cpu, x86::ptr(x86::rsi, -spu_runtime::thread_bias));
 
 	// Load actual PC and check status
@@ -1040,14 +1040,15 @@ void spu_recompiler::branch_fixed(u32 target, bool absolute)
 		c->mov(SPU_OFF_32(pc), *addr);
 	}
 
-	c->xor_(rip->r32(), rip->r32());
 	c->cmp(SPU_OFF_32(state), 0);
 	c->jnz(label_stop);
 
 	if (ppptr)
 	{
 		c->add(x86::rsp, 0x28);
+#ifndef _WIN32
 		c->lea(x86::rsi, x86::ptr(*cpu, spu_runtime::thread_bias));
+#endif
 		c->jmp(ppptr);
 	}
 	else
@@ -1059,9 +1060,6 @@ void spu_recompiler::branch_fixed(u32 target, bool absolute)
 void spu_recompiler::branch_indirect(spu_opcode_t op, bool jt, bool ret)
 {
 	using namespace asmjit;
-
-	// Initialize third arg to zero
-	c->xor_(rip->r32(), rip->r32());
 
 	if (op.d)
 	{
@@ -1105,6 +1103,7 @@ void spu_recompiler::branch_indirect(spu_opcode_t op, bool jt, bool ret)
 		c->and_(*addr, 0xfffffffd);
 		c->xor_(*addr, 0x30);
 		c->bswap(*addr);
+		c->xor_(rip->r32(), rip->r32());
 		c->test(*addr, 0xff80007f);
 		c->cmovnz(*addr, rip->r32());
 		c->shr(*addr, 5);
@@ -1160,7 +1159,9 @@ void spu_recompiler::branch_indirect(spu_opcode_t op, bool jt, bool ret)
 	if (ppptr)
 	{
 		c->add(x86::rsp, 0x28);
+#ifndef _WIN32
 		c->lea(x86::rsi, x86::ptr(*cpu, spu_runtime::thread_bias));
+#endif
 		c->jmp(ppptr);
 	}
 	else
