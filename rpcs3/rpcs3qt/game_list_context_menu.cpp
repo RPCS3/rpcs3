@@ -547,7 +547,7 @@ void game_list_context_menu::show_single_selection_context_menu(const game_info&
 		});
 	}
 
-	if (gameinfo->has_custom_pad_config)
+	if (fs::is_file(rpcs3::utils::get_custom_input_config_path(serial)))
 	{
 		QAction* open_config_folder = open_folder_menu->addAction(tr("&Open Custom Gamepad Config Folder"));
 		connect(open_config_folder, &QAction::triggered, this, [serial]()

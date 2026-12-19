@@ -112,8 +112,23 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	}
 	else
 	{
-		ui->chooseConfig->addItem(QString::fromStdString(m_title_id));
-		ui->gb_config_files->setEnabled(false);
+		const QString custom_config_file = QString::fromStdString(m_title_id);
+
+		QStringList config_files = get_config_files().first;
+		config_files.removeAll(custom_config_file); // This name is reserved for the custom configuration
+
+		// The custom configuration is always listed first, the global configurations follow
+		ui->chooseConfig->addItem(custom_config_file);
+		ui->chooseConfig->addItems(config_files);
+
+		if (const std::string assigned_config = g_cfg_input_configs.get_assigned_global_config(m_title_id); !assigned_config.empty())
+		{
+			ui->chooseConfig->setCurrentText(QString::fromStdString(assigned_config));
+		}
+
+		// The global configurations can only be managed in the global dialog
+		ui->b_addConfig->setVisible(false);
+		ui->b_remConfig->setVisible(false);
 	}
 
 	// Create tab widget for 7 players
@@ -300,7 +315,7 @@ void pad_settings_dialog::showEvent(QShowEvent* event)
 
 std::pair<QStringList, QString> pad_settings_dialog::get_config_files()
 {
-	const QString input_config_dir = QString::fromStdString(rpcs3::utils::get_input_config_dir(m_title_id));
+	const QString input_config_dir = QString::fromStdString(rpcs3::utils::get_input_config_dir());
 	const QString default_config_file = QString::fromStdString(g_cfg_input_configs.default_config);
 	QStringList config_files = gui::utils::get_dir_entries(QDir(input_config_dir), QStringList() << "*.yml");
 	QString active_config_file = QString::fromStdString(g_cfg_input_configs.active_configs.get_value(g_cfg_input_configs.global_key));
@@ -1504,6 +1519,10 @@ void pad_settings_dialog::SwitchButtons(bool is_enabled)
 	m_enable_buttons = is_enabled;
 
 	ui->chb_show_emulated_values->setEnabled(is_enabled);
+
+	// Keep all the settings disabled if the configuration can't be changed
+	is_enabled = is_enabled && !m_read_only;
+
 	ui->stick_multi_left->setEnabled(is_enabled);
 	ui->stick_multi_right->setEnabled(is_enabled);
 	ui->squircle_left->setEnabled(is_enabled);
@@ -1876,12 +1895,14 @@ void pad_settings_dialog::ChangeHandler()
 	// Enable configuration if possible
 	SwitchButtons(config_enabled && m_handler->m_type == pad_handler::keyboard);
 
-	ui->buttonBox->button(QDialogButtonBox::RestoreDefaults)->setEnabled(!is_ldd_pad);
-	ui->chooseDevice->setEnabled(config_enabled && ui->chooseDevice->count() > 0);
-	ui->chooseHandler->setEnabled(!is_ldd_pad && ui->chooseHandler->count() > 0);
+	const bool has_device = config_enabled && ui->chooseDevice->count() > 0;
+
+	ui->buttonBox->button(QDialogButtonBox::RestoreDefaults)->setEnabled(!is_ldd_pad && !m_read_only);
+	ui->chooseDevice->setEnabled(has_device && !m_read_only);
+	ui->chooseHandler->setEnabled(!is_ldd_pad && !m_read_only && ui->chooseHandler->count() > 0);
 
 	// Re-enable input timer
-	if (ui->chooseDevice->isEnabled() && ui->chooseDevice->currentIndex() >= 0)
+	if (has_device && ui->chooseDevice->currentIndex() >= 0)
 	{
 		start_input_thread();
 		m_timer_input.start(10);
@@ -1895,11 +1916,17 @@ void pad_settings_dialog::ChangeConfig(const QString& config_file)
 		return;
 
 	m_config_file = config_file.toStdString();
+	m_duplicate_combos.clear();
+
+	// The global configurations can be assigned to a game, but they can only be changed in the global dialog
+	m_read_only = !m_title_id.empty() && m_config_file != m_title_id;
+
+	const std::string config_title_id = m_read_only ? std::string{} : m_title_id;
 
 	ui->b_remConfig->setEnabled(m_title_id.empty() && m_config_file != g_cfg_input_configs.default_config);
 
 	// Load in order to get the pad handlers
-	if (!g_cfg_input.load(m_title_id, m_config_file, true))
+	if (!g_cfg_input.load(config_title_id, m_config_file, true))
 	{
 		cfg_log.notice("Loaded empty pad config");
 	}
@@ -1912,7 +1939,7 @@ void pad_settings_dialog::ChangeConfig(const QString& config_file)
 	}
 
 	// Reload with proper defaults
-	if (!g_cfg_input.load(m_title_id, m_config_file, true))
+	if (!g_cfg_input.load(config_title_id, m_config_file, true))
 	{
 		cfg_log.notice("Reloaded empty pad config");
 	}
@@ -2200,6 +2227,20 @@ void pad_settings_dialog::RemoveConfigFile()
 		return;
 	}
 
+	// Remove the assignments of this configuration, so the games don't pick up a new configuration with the same name
+	const auto active_configs = g_cfg_input_configs.active_configs.get_map();
+
+	for (const auto& [key, name] : active_configs)
+	{
+		// An entry with its own title id as name represents a custom configuration
+		if (name == config_to_remove && key != name && key != g_cfg_input_configs.global_key)
+		{
+			g_cfg_input_configs.active_configs.erase(key);
+		}
+	}
+
+	g_cfg_input_configs.save();
+
 	const auto [config_files, active_config_file] = get_config_files();
 
 	ui->chooseConfig->setCurrentText(active_config_file);
@@ -2367,7 +2408,7 @@ bool pad_settings_dialog::save(bool check_duplicates)
 {
 	ApplyCurrentPlayerConfig(m_last_player_id);
 
-	if (check_duplicates)
+	if (check_duplicates && !m_read_only)
 	{
 		for (const auto& [player_id, combo] : m_duplicate_combos)
 		{
@@ -2397,7 +2438,11 @@ bool pad_settings_dialog::save(bool check_duplicates)
 	g_cfg_input_configs.active_configs.set_value(config_file_key, m_config_file);
 	g_cfg_input_configs.save();
 
-	g_cfg_input.save(m_title_id, m_config_file);
+	// A read-only configuration is only assigned to the game
+	if (!m_read_only)
+	{
+		g_cfg_input.save(m_title_id, m_config_file);
+	}
 
 	return true;
 }
@@ -2561,6 +2606,11 @@ void pad_settings_dialog::SubscribeTooltips()
 {
 	// Localized tooltips
 	const Tooltips tooltips;
+
+	if (!m_title_id.empty())
+	{
+		SubscribeTooltip(ui->gb_config_files, tooltips.gamepad_settings.config_files);
+	}
 
 	SubscribeTooltip(ui->gb_orientation_reset, tooltips.gamepad_settings.orientation_reset);
 	SubscribeTooltip(ui->gb_analog_limiter, tooltips.gamepad_settings.analog_limiter);
