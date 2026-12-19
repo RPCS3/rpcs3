@@ -331,12 +331,13 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 	}
 
 	// Patchpoints supply their own address. The x86 dispatcher clears it on unlinked exits.
-	llvm::Value* unlinked_pc(llvm::IntegerType* type)
+	template <typename T>
+	llvm::Value* unlinked_pc()
 	{
 #ifdef ARCH_X64
-		return llvm::UndefValue::get(type);
+		return llvm::UndefValue::get(get_type<T>());
 #else
-		return llvm::ConstantInt::get(type, 0);
+		return llvm::ConstantInt::get(get_type<T>(), 0);
 #endif
 	}
 
@@ -368,7 +369,7 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 			}
 
 			callee = ppfunc;
-			base_pc = unlinked_pc(m_ir->getInt32Ty());
+			base_pc = unlinked_pc<u32>();
 		}
 
 		ensure(callee);
@@ -2725,7 +2726,7 @@ public:
 		// Proceed to the next code
 		if (entry_chunk->chunk->getReturnType() != get_type<void>())
 		{
-			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), entry_call, spu_call_args(unlinked_pc(m_ir->getInt64Ty())));
+			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), entry_call, spu_call_args(unlinked_pc<u64>()));
 			next_call->setCallingConv(main_func->getCallingConv());
 			next_call->setTailCall();
 		}
@@ -2766,7 +2767,7 @@ public:
 
 		if (entry_chunk->chunk->getReturnType() == get_type<void>())
 		{
-			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), dispatcher, spu_call_args(unlinked_pc(m_ir->getInt64Ty())));
+			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), dispatcher, spu_call_args(unlinked_pc<u64>()));
 			next_call->setCallingConv(main_func->getCallingConv());
 			next_call->setTailCall();
 			m_ir->CreateRetVoid();
