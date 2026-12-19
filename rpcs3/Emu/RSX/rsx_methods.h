@@ -491,6 +491,17 @@ namespace rsx
 			return (base | registers[NV4097_SET_BLEND_ENABLE_MRT]) & 0xf;
 		}
 
+		u32 color_write_enabled_mask() const
+		{
+			// Bitmask accumulation, forces the lowest 4 bits to correspond to the logical OR of each MRT's color channels.
+			u32 mrt = registers[NV4097_SET_COLOR_MASK_MRT];
+			mrt |= mrt >> 1;
+			mrt = (mrt | (mrt >> 2)) & 0x1111;
+			mrt = (mrt | (mrt >> 3)) & 0x0303;
+			mrt = (mrt | (mrt >> 6)) & 0xe;
+			return mrt | (registers[NV4097_SET_COLOR_MASK] ? 1u : 0u);
+		}
+
 		bool line_smooth_enabled() const
 		{
 			return decode<NV4097_SET_LINE_SMOOTH_ENABLE>().line_smooth_enabled();
