@@ -17,6 +17,7 @@ struct cfg_rpcn : cfg::node
 	void save() const;
 
 	std::string get_host() const;
+	std::string get_host_description(); // not const because of get_hosts
 	std::string get_npid(); // not const because it can save if npid is requested and it has never been set
 	std::string get_password() const;
 	std::string get_token() const;

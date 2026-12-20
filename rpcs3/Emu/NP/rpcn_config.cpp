@@ -78,6 +78,21 @@ std::string cfg_rpcn::get_host() const
 	return host.to_string();
 }
 
+std::string cfg_rpcn::get_host_description()
+{
+	const std::string cur_host = get_host();
+
+	for (const auto& [desc, host] : get_hosts())
+	{
+		if (host == cur_host)
+		{
+			return desc;
+		}
+	}
+
+	return "Unknown";
+}
+
 std::vector<std::pair<std::string, std::string>> cfg_rpcn::get_hosts()
 {
 	std::vector<std::pair<std::string, std::string>> vec_hosts;
