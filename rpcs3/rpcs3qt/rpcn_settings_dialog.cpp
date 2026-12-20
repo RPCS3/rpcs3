@@ -98,7 +98,7 @@ rpcn_settings_dialog::rpcn_settings_dialog(QWidget* parent)
 
 	const auto set_title = [this]()
 	{
-		if (const std::string npid = g_cfg_rpcn.get_npid(); !npid.empty())
+		if (const std::string npid = g_cfg_rpcn.get_npid(); g_cfg_rpcn.has_account(npid))
 		{
 			setWindowTitle(tr("RPCN - %0").arg(QString::fromStdString(npid)));
 			return;
@@ -157,23 +157,17 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 	QGroupBox* grp_server    = new QGroupBox(tr("Server:"));
 	QVBoxLayout* vbox_server = new QVBoxLayout();
 
-	QHBoxLayout* hbox_lbl_combo = new QHBoxLayout();
-	QLabel* lbl_server          = new QLabel(tr("Server:"));
-	cbx_servers                 = new QComboBox();
-
-	refresh_combobox();
-
-	hbox_lbl_combo->addWidget(lbl_server);
-	hbox_lbl_combo->addWidget(cbx_servers);
+	cbx_servers = new QComboBox();
 
 	QHBoxLayout* hbox_buttons   = new QHBoxLayout();
 	QPushButton* btn_add_server = new QPushButton(tr("Add"));
-	QPushButton* btn_del_server = new QPushButton(tr("Del"));
-	hbox_buttons->addStretch();
-	hbox_buttons->addWidget(btn_add_server);
-	hbox_buttons->addWidget(btn_del_server);
+	btn_remove_server           = new QPushButton(tr("Remove"));
+	btn_add_server->setToolTip(tr("Add a server to this list"));
+	btn_remove_server->setToolTip(tr("Remove the selected server and its saved accounts from RPCS3. The official server can't be removed."));
+	hbox_buttons->addWidget(btn_add_server, 1);
+	hbox_buttons->addWidget(btn_remove_server, 1);
 
-	vbox_server->addLayout(hbox_lbl_combo);
+	vbox_server->addWidget(cbx_servers);
 	vbox_server->addLayout(hbox_buttons);
 
 	grp_server->setLayout(vbox_server);
@@ -181,38 +175,72 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 
 	QGroupBox* grp_buttons    = new QGroupBox(tr("Account:"));
 	QVBoxLayout* vbox_buttons = new QVBoxLayout();
-	QPushButton* btn_create   = new QPushButton(tr("Create Account"));
-	QPushButton* btn_edit     = new QPushButton(tr("Edit Account"));
-	QPushButton* btn_test     = new QPushButton(tr("Test Account"));
-	QLabel* label_npid        = new QLabel();
+	QPushButton* btn_create   = new QPushButton(tr("Create"));
+	btn_edit                  = new QPushButton(tr("Edit"));
+	btn_test                  = new QPushButton(tr("Test"));
+	btn_create->setToolTip(tr("Create a new account on the selected server"));
+	btn_edit->setToolTip(tr("Edit the selected account: username, password and token. The account can also be deleted from the server."));
+	btn_test->setToolTip(tr("Check that the selected account can log in to the selected server"));
+
+	cbx_accounts = new QComboBox();
+	cbx_accounts->setPlaceholderText(tr("No account"));
+
+	QHBoxLayout* hbox_account_buttons = new QHBoxLayout();
+	QPushButton* btn_add_account      = new QPushButton(tr("Add"));
+	btn_remove_account                = new QPushButton(tr("Remove"));
+	btn_add_account->setToolTip(tr("Add an existing account of the selected server"));
+	btn_remove_account->setToolTip(tr("Remove the selected account from this list. The account is not deleted from the server."));
+	hbox_account_buttons->addWidget(btn_add_account, 1);
+	hbox_account_buttons->addWidget(btn_remove_account, 1);
 
 	// QCheckBox* checkbox_disable_ipv6 = new QCheckBox(tr("Enable IPv6(Experimental)"));
 	// checkbox_disable_ipv6->setCheckState(g_cfg_rpcn.get_ipv6_support() ? Qt::Checked : Qt::Unchecked);
 
-	const auto update_npid_label = [label_npid]()
-	{
-		const std::string npid = g_cfg_rpcn.get_npid();
-		label_npid->setText(tr("Current ID: %0").arg(npid.empty() ? "-" : QString::fromStdString(npid)));
-	};
-	update_npid_label();
+	QVBoxLayout* vbox_accounts = new QVBoxLayout();
+	vbox_accounts->addWidget(cbx_accounts);
+	vbox_accounts->addLayout(hbox_account_buttons);
 
-	vbox_buttons->addWidget(label_npid);
-	vbox_buttons->addSpacing(10);
-	vbox_buttons->addWidget(btn_create);
-	vbox_buttons->addSpacing(10);
-	vbox_buttons->addWidget(btn_edit);
-	vbox_buttons->addSpacing(10);
-	vbox_buttons->addWidget(btn_test);
-	vbox_buttons->addSpacing(10);
+	vbox_buttons->addLayout(vbox_accounts);
+
+	QVBoxLayout* vbox_actions = new QVBoxLayout();
+	vbox_actions->addWidget(btn_create);
+	vbox_actions->addWidget(btn_edit);
+	vbox_actions->addWidget(btn_test);
+
+	vbox_buttons->addLayout(vbox_actions);
 	grp_buttons->setLayout(vbox_buttons);
 
 	vbox_global->addWidget(grp_buttons);
 	// vbox_global->addWidget(checkbox_disable_ipv6);
+	vbox_global->addStretch(); // Keeps the distances when the dialog is enlarged
 
 	setLayout(vbox_global);
 
+	// Same distance between the groups as from the window border
+	vbox_global->setSpacing(vbox_global->contentsMargins().top());
+
+	// Same distance from the group border on all sides
+	const int margin = vbox_server->contentsMargins().left();
+	vbox_server->setContentsMargins(margin, margin, margin, margin);
+	vbox_buttons->setContentsMargins(margin, margin, margin, margin);
+
+	// The account widgets keep the spacing of the server widgets. Some styles only define the spacing per control type
+	int spacing = vbox_server->spacing();
+	if (spacing < 0)
+		spacing = style()->layoutSpacing(QSizePolicy::ComboBox, QSizePolicy::PushButton, Qt::Vertical);
+	vbox_accounts->setSpacing(spacing);
+	vbox_actions->setSpacing(spacing);
+
+	// The Create button is as far from the buttons above it as from the group border, including its frame and padding
+	grp_buttons->ensurePolished();
+	vbox_buttons->setSpacing(grp_buttons->contentsMargins().left() + margin);
+
+	refresh_combobox();
+
 	connect(cbx_servers, &QComboBox::currentIndexChanged, this, [this](int index)
 		{
+			update_remove_server_button();
+
 			if (index < 0)
 				return;
 
@@ -221,11 +249,16 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 			if (!host.isValid() || !host.canConvert<QString>())
 				return;
 
-			g_cfg_rpcn.set_host(host.toString().toStdString());
-			g_cfg_rpcn.save();
+			change_server(host.toString().toStdString());
+		});
 
-			// Resets the ipv6 support as it depends on availability of the feature on the server
-			np::is_ipv6_supported(np::IPV6_SUPPORT::IPV6_UNKNOWN);
+	connect(cbx_accounts, &QComboBox::currentIndexChanged, this, [this](int index)
+		{
+			if (index < 0)
+				return;
+
+			if (g_cfg_rpcn.select_account(cbx_accounts->itemText(index).toStdString()))
+				g_cfg_rpcn.save();
 		});
 
 	connect(btn_add_server, &QAbstractButton::clicked, this, [this]()
@@ -246,7 +279,7 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 			}
 		});
 
-	connect(btn_del_server, &QAbstractButton::clicked, this, [this]()
+	connect(btn_remove_server, &QAbstractButton::clicked, this, [this]()
 		{
 			const int index = cbx_servers->currentIndex();
 
@@ -256,18 +289,72 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 			const std::string desc = cbx_servers->itemText(index).toStdString();
 			const std::string host = cbx_servers->itemData(index).toString().toStdString();
 
-			ensure(g_cfg_rpcn.del_host(desc, host));
+			// The accounts are kept as long as another entry has the same host
+			const auto hosts = g_cfg_rpcn.get_hosts();
+			const bool is_last_entry = std::count_if(hosts.begin(), hosts.end(), [&host](const auto& entry) { return entry.second == host; }) == 1;
+
+			if (is_last_entry && !g_cfg_rpcn.get_accounts().empty() && QMessageBox::question(this, tr("Remove Server"), tr("Remove the server \"%0\" and its saved accounts from RPCS3?\n\nThe accounts are not deleted from the server.").arg(cbx_servers->itemText(index))) != QMessageBox::Yes)
+				return;
+
+			ensure(g_cfg_rpcn.remove_host(desc, host));
 			g_cfg_rpcn.save();
 			refresh_combobox();
 		});
 
-	connect(btn_create, &QAbstractButton::clicked, this, [this, update_npid_label]()
+	connect(btn_add_account, &QAbstractButton::clicked, this, [this]()
 		{
+			rpcn_ask_username_dialog dlg_username(this, tr("Please enter the username of your existing account:"), {});
+			dlg_username.exec();
+			const auto& username = dlg_username.get_username();
+
+			if (!username)
+				return;
+
+			if (g_cfg_rpcn.has_account(*username))
+			{
+				QMessageBox::critical(this, tr("Existing Account"), tr("You already have an account with this username in the list."), QMessageBox::Ok);
+				return;
+			}
+
+			rpcn_ask_password_dialog dlg_password(this, tr("Please enter your password:"));
+			dlg_password.exec();
+			const auto& password = dlg_password.get_password();
+
+			if (!password)
+				return;
+
+			rpcn_ask_token_dialog dlg_token(this, tr("Please enter the token that was sent to your email.\n"
+			                                         "You can skip this step by leaving it empty and entering it later with the Edit button too.\n"));
+			dlg_token.exec();
+
+			g_cfg_rpcn.add_account(*username, *password, dlg_token.get_token().value_or(""));
+			g_cfg_rpcn.save();
+			refresh_accounts();
+		});
+
+	connect(btn_remove_account, &QAbstractButton::clicked, this, [this]()
+		{
+			const QString username = cbx_accounts->currentText();
+
+			if (QMessageBox::question(this, tr("Remove Account"), tr("Remove the account \"%0\" and its saved password and token from RPCS3?\n\nThe account is not deleted from the server.").arg(username)) != QMessageBox::Yes)
+				return;
+
+			g_cfg_rpcn.remove_account(username.toStdString());
+			g_cfg_rpcn.save();
+			refresh_accounts();
+		});
+
+	connect(btn_create, &QAbstractButton::clicked, this, [this]()
+		{
+			// Suggest the generated username only, the one of an existing account can't be used again
+			const std::string npid = g_cfg_rpcn.get_npid();
+			const QString suggested_username = g_cfg_rpcn.has_account(npid) ? QString() : QString::fromStdString(npid);
+
 			rpcn_ask_username_dialog dlg_username(this, tr("Please enter your username.\n\n"
 			                                               "Note that these restrictions apply:\n"
 			                                               "- Username must be between 3 and 16 characters\n"
 			                                               "- Username can only contain a-z A-Z 0-9 '-' '_'\n"
-			                                               "- Username is case sensitive\n"));
+			                                               "- Username is case sensitive\n"), suggested_username);
 			dlg_username.exec();
 			const auto& username = dlg_username.get_username();
 
@@ -316,14 +403,14 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 				}
 			}
 
-			g_cfg_rpcn.set_npid(*username);
-			g_cfg_rpcn.set_password(*password);
+			g_cfg_rpcn.add_account(*username, *password, "");
 			g_cfg_rpcn.save();
+			refresh_accounts();
 
 			rpcn_ask_token_dialog token_dlg(this, tr("Your account has been created successfully!\n"
 			                                         "Your account authentification was saved.\n"
 			                                         "Now all you need is to enter the token that was sent to your email.\n"
-			                                         "You can skip this step by leaving it empty and entering it later in the Edit Account section too.\n"));
+			                                         "You can skip this step by leaving it empty and entering it later with the Edit button too.\n"));
 			token_dlg.exec();
 			const auto& token = token_dlg.get_token();
 
@@ -332,15 +419,13 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 
 			g_cfg_rpcn.set_token(*token);
 			g_cfg_rpcn.save();
-
-			update_npid_label();
 		});
 
-	connect(btn_edit, &QAbstractButton::clicked, this, [this, update_npid_label]()
+	connect(btn_edit, &QAbstractButton::clicked, this, [this]()
 		{
 			rpcn_account_edit_dialog dlg_edit(this);
 			dlg_edit.exec();
-			update_npid_label();
+			refresh_accounts();
 		});
 
 	connect(btn_test, &QAbstractButton::clicked, this, [this]()
@@ -374,6 +459,9 @@ void rpcn_account_dialog::refresh_combobox()
 	const auto cur_host  = g_cfg_rpcn.get_host();
 	int i = 0, index = 0;
 
+	// The entries added below must not change the current server
+	const QSignalBlocker blocker(cbx_servers);
+
 	cbx_servers->clear();
 
 	for (const auto& [desc, host] : vec_hosts)
@@ -386,6 +474,48 @@ void rpcn_account_dialog::refresh_combobox()
 	}
 
 	cbx_servers->setCurrentIndex(index);
+	update_remove_server_button();
+
+	if (const std::string new_host = cbx_servers->itemData(index).toString().toStdString(); new_host != cur_host)
+		change_server(new_host);
+	else
+		refresh_accounts();
+}
+
+void rpcn_account_dialog::refresh_accounts()
+{
+	const QSignalBlocker blocker(cbx_accounts);
+
+	cbx_accounts->clear();
+
+	for (const std::string& npid : g_cfg_rpcn.get_accounts())
+	{
+		cbx_accounts->addItem(QString::fromStdString(npid));
+	}
+
+	cbx_accounts->setCurrentIndex(cbx_accounts->findText(QString::fromStdString(g_cfg_rpcn.get_npid())));
+
+	const bool has_selection = cbx_accounts->currentIndex() >= 0;
+	btn_remove_account->setEnabled(has_selection);
+	btn_edit->setEnabled(has_selection);
+	btn_test->setEnabled(has_selection);
+}
+
+void rpcn_account_dialog::update_remove_server_button()
+{
+	const int index = cbx_servers->currentIndex();
+	btn_remove_server->setEnabled(index >= 0 && !cfg_rpcn::is_official_host(cbx_servers->itemText(index).toStdString(), cbx_servers->itemData(index).toString().toStdString()));
+}
+
+void rpcn_account_dialog::change_server(const std::string& host)
+{
+	g_cfg_rpcn.set_host(host);
+	g_cfg_rpcn.save();
+
+	// Resets the ipv6 support as it depends on availability of the feature on the server
+	np::is_ipv6_supported(np::IPV6_SUPPORT::IPV6_UNKNOWN);
+
+	refresh_accounts();
 }
 
 rpcn_add_server_dialog::rpcn_add_server_dialog(QWidget* parent)
@@ -438,7 +568,7 @@ const std::optional<std::pair<std::string, std::string>>& rpcn_add_server_dialog
 	return m_new_server;
 }
 
-rpcn_ask_username_dialog::rpcn_ask_username_dialog(QWidget* parent, const QString& description)
+rpcn_ask_username_dialog::rpcn_ask_username_dialog(QWidget* parent, const QString& description, const QString& username)
 	: QDialog(parent)
 {
 	setWindowTitle(tr("RPCN: Username"));
@@ -450,7 +580,7 @@ rpcn_ask_username_dialog::rpcn_ask_username_dialog(QWidget* parent, const QStrin
 
 	QGroupBox* grp_username        = new QGroupBox(tr("Username:"));
 	QHBoxLayout* hbox_grp_username = new QHBoxLayout();
-	QLineEdit* edt_username        = new QLineEdit(QString::fromStdString(g_cfg_rpcn.get_npid()));
+	QLineEdit* edt_username        = new QLineEdit(username);
 	edt_username->setMaxLength(16);
 	edt_username->setValidator(new QRegularExpressionValidator(QRegularExpression("^[a-zA-Z0-9_\\-]*$"), this));
 	hbox_grp_username->addWidget(edt_username);
@@ -476,6 +606,7 @@ rpcn_ask_username_dialog::rpcn_ask_username_dialog(QWidget* parent, const QStrin
 			if (!validate_rpcn_username(username))
 			{
 				QMessageBox::critical(this, tr("Invalid Username!"), tr("Please enter a valid username!"), QMessageBox::Ok);
+				return;
 			}
 
 			m_username = username;
@@ -830,6 +961,12 @@ bool rpcn_account_edit_dialog::save_config()
 		return false;
 	}
 
+	if (username != g_cfg_rpcn.get_npid() && g_cfg_rpcn.has_account(username))
+	{
+		QMessageBox::critical(this, tr("Existing Account"), tr("You already have an account with this username in the list."), QMessageBox::Ok);
+		return false;
+	}
+
 	g_cfg_rpcn.set_npid(username);
 	g_cfg_rpcn.set_token(token);
 
@@ -872,7 +1009,7 @@ void rpcn_account_edit_dialog::resend_token()
 
 void rpcn_account_edit_dialog::change_password()
 {
-	rpcn_ask_username_dialog dlg_username(this, tr("Please confirm your username:"));
+	rpcn_ask_username_dialog dlg_username(this, tr("Please confirm your username:"), QString::fromStdString(g_cfg_rpcn.get_npid()));
 	dlg_username.exec();
 	const auto& username = dlg_username.get_username();
 
@@ -955,7 +1092,7 @@ void rpcn_account_edit_dialog::change_password()
 				return;
 			}
 
-			g_cfg_rpcn.set_password(*password);
+			g_cfg_rpcn.set_password(*username, *password);
 			g_cfg_rpcn.save();
 			QMessageBox::information(this, tr("Password Successfully Changed!"), tr("Your password has been successfully changed!"), QMessageBox::Ok);
 		}
@@ -974,7 +1111,12 @@ void rpcn_account_edit_dialog::delete_account()
 		return;
 	}
 	rpcn_confirm_delete_dialog dlg_delete(this);
-	dlg_delete.exec();
+	if (dlg_delete.exec() != QDialog::Accepted)
+		return;
+
+	g_cfg_rpcn.remove_account(g_cfg_rpcn.get_npid());
+	g_cfg_rpcn.save();
+	close();
 }
 
 void friend_callback(void* param, rpcn::NotificationType ntype, const std::string& username, bool status)
