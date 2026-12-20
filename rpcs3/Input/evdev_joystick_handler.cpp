@@ -4,6 +4,7 @@
 #ifdef HAVE_LIBEVDEV
 
 #include "Input/product_info.h"
+#include "Input/bluetooth_disconnect.h"
 #include "Emu/Io/pad_config.h"
 #include "evdev_joystick_handler.h"
 #include "util/logs.hpp"
@@ -181,6 +182,15 @@ std::string evdev_joystick_handler::get_device_name(const libevdev* dev)
 	return name;
 }
 
+// Remember the controller, so that it can be disconnected on exit
+static void register_bluetooth_device(const libevdev* dev)
+{
+	if (const char* address = libevdev_get_uniq(dev); address && libevdev_get_id_bustype(dev) == BUS_BLUETOOTH)
+	{
+		bluetooth::register_controller(address);
+	}
+}
+
 bool evdev_joystick_handler::update_device(const std::shared_ptr<PadDevice>& device)
 {
 	EvdevDevice* evdev_device = static_cast<EvdevDevice*>(device.get());
@@ -223,6 +233,8 @@ bool evdev_joystick_handler::update_device(const std::shared_ptr<PadDevice>& dev
 		evdev_log.error("Failed to initialize libevdev for joystick: %s [errno %d]", strerror(-ret), -ret);
 		return false;
 	}
+
+	register_bluetooth_device(dev);
 
 	evdev_log.notice("Opened joystick: '%s' at %s (fd %d)", get_device_name(dev), path, fd);
 	return true;
@@ -840,6 +852,8 @@ std::shared_ptr<evdev_joystick_handler::EvdevDevice> evdev_joystick_handler::add
 				m_dev->path       = path;
 				m_dev->has_rumble = libevdev_has_event_type(dev, EV_FF);
 				m_dev->has_motion = libevdev_has_property(dev, INPUT_PROP_ACCELEROMETER);
+
+				register_bluetooth_device(dev);
 
 				evdev_log.notice("Capability info for %s: rumble=%d, motion=%d", name, m_dev->has_rumble, m_dev->has_motion);
 

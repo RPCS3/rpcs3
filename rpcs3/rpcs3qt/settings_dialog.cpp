@@ -35,6 +35,8 @@
 #include "Emu/title.h"
 #include "Emu/Audio/audio_device_enumerator.h"
 
+#include "Input/bluetooth_disconnect.h"
+
 #include "Loader/PSF.h"
 
 #include <set>
@@ -2080,6 +2082,15 @@ settings_dialog::settings_dialog(std::shared_ptr<gui_settings> gui_settings, std
 		connect(ui->cb_global_pad_navigation, &QCheckBox::toggled, [this](bool checked)
 		{
 			m_gui_settings->SetValue(gui::nav_global, checked);
+		});
+
+		// Disconnect Bluetooth controllers on exit
+		SubscribeTooltip(ui->cb_bluetooth_disconnect, tooltips.settings.bluetooth_disconnect);
+		ui->cb_bluetooth_disconnect->setVisible(bluetooth::is_disconnect_supported());
+		ui->cb_bluetooth_disconnect->setChecked(m_gui_settings->GetValue(gui::pads_bt_disconnect).toBool());
+		connect(ui->cb_bluetooth_disconnect, &QCheckBox::toggled, [this](bool checked)
+		{
+			m_gui_settings->SetValue(gui::pads_bt_disconnect, checked);
 		});
 
 		// Audio

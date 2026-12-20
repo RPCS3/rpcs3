@@ -4312,6 +4312,13 @@
                     </property>
                    </widget>
                   </item>
+                  <item>
+                   <widget class="QCheckBox" name="cb_bluetooth_disconnect">
+                    <property name="text">
+                     <string>Disconnect Bluetooth Controllers On Exit</string>
+                    </property>
+                   </widget>
+                  </item>
                  </layout>
                 </widget>
                </item>
