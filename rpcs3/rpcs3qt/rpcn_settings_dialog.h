@@ -1,11 +1,13 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include <QDialog>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QStringList>
 
 #include "Emu/NP/rpcn_client.h"
 
@@ -121,7 +123,14 @@ public:
 private:
 	void add_update_list(QListWidget* list, const QString& name, const QIcon& icon, const QVariant& data);
 	void remove_list(QListWidget* list, const QString& name);
-	bool add_friend_with_error_dialog(std::string_view friend_username);
+	void set_history_hidden(const QString& name, bool hidden);
+	// Sends a friend request. Returns an error message on failure and an empty string on success.
+	QString add_friend(const QString& name);
+	// Calls func (same return value as add_friend) for each user and shows all the failures in a single dialog. Returns the number of successes.
+	int process_users(const QStringList& names, const QString& error_title, const std::function<QString(const QString&)>& func);
+	// Both return the number of successes
+	int send_friend_requests(const QStringList& names);
+	int remove_friends(const QStringList& names, const QString& error_title, const QString& error_message);
 
 private Q_SLOTS:
 	void add_update_friend(const QString& name, bool status);

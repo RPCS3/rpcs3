@@ -1533,9 +1533,22 @@ namespace rpcn
 		const auto error = static_cast<ErrorType>(reply.get<u8>());
 
 		if (error == ErrorType::NoError)
+		{
 			rpcn_log.success("add_friend(\"%s\") succeeded", friend_username);
+
+			// The server only sends a notification (FriendNew) if this accepted a request received from the other user
+			std::lock_guard lock(mutex_friends);
+			std::string username(friend_username);
+
+			if (!friend_infos.friends.contains(username) && !friend_infos.requests_received.contains(username))
+			{
+				friend_infos.requests_sent.insert(std::move(username));
+			}
+		}
 		else
+		{
 			rpcn_log.error("add_friend(\"%s\") failed with error: %s", friend_username, error);
+		}
 
 		return error;
 	}

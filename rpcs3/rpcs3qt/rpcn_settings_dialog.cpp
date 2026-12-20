@@ -994,6 +994,19 @@ namespace np
 	};
 
 	std::map<std::string, player_history> load_players_history();
+	bool remove_players_from_history(const std::vector<std::string>& usernames);
+}
+
+static QStringList get_selected_names(const QListWidget* list)
+{
+	QStringList names;
+	for (const QListWidgetItem* item : list->selectedItems())
+	{
+		// Hidden items can still be part of the selection
+		if (!item->isHidden())
+			names.append(item->text());
+	}
+	return names;
 }
 
 rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
@@ -1095,6 +1108,7 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 	QVBoxLayout* vbox_lst_friends = new QVBoxLayout();
 	m_lst_friends                 = new QListWidget(this);
 	m_lst_friends->setContextMenuPolicy(Qt::CustomContextMenu);
+	m_lst_friends->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	vbox_lst_friends->addWidget(m_lst_friends);
 	QPushButton* btn_addfriend = new QPushButton(tr("Add Friend"));
 	vbox_lst_friends->addWidget(btn_addfriend);
@@ -1105,6 +1119,7 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 	QVBoxLayout* vbox_lst_requests = new QVBoxLayout();
 	m_lst_requests                 = new QListWidget(this);
 	m_lst_requests->setContextMenuPolicy(Qt::CustomContextMenu);
+	m_lst_requests->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	vbox_lst_requests->addWidget(m_lst_requests);
 	QHBoxLayout* hbox_request_btns = new QHBoxLayout();
 	vbox_lst_requests->addLayout(hbox_request_btns);
@@ -1122,6 +1137,7 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 	QVBoxLayout* vbox_lst_history = new QVBoxLayout();
 	m_lst_history                 = new QListWidget(this);
 	m_lst_history->setContextMenuPolicy(Qt::CustomContextMenu);
+	m_lst_history->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	vbox_lst_history->addWidget(m_lst_history);
 	grp_list_history->setLayout(vbox_lst_history);
 	hbox_groupboxes->addWidget(grp_list_history);
@@ -1170,12 +1186,11 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 	}
 
 	auto history = np::load_players_history();
-	std::map<u64, std::pair<std::string, std::string>, std::greater<u64>> sorted_history;
+	std::multimap<u64, std::pair<std::string, std::string>, std::greater<u64>> sorted_history; // Players can share the same timestamp
 
 	for (auto& [username, user_info] : history)
 	{
-		if (!data.friends.contains(username) && !data.requests_sent.contains(username) && !data.requests_received.contains(username))
-			sorted_history.insert(std::make_pair(user_info.timestamp, std::make_pair(username, std::move(user_info.description))));
+		sorted_history.insert(std::make_pair(user_info.timestamp, std::make_pair(username, std::move(user_info.description))));
 	}
 
 	for (const auto& [_, username_and_description] : sorted_history)
@@ -1187,6 +1202,9 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 			item->setToolTip(QString::fromStdString(description));
 
 		m_lst_history->addItem(item);
+
+		// Friends and users with a pending request are only shown in their own list
+		item->setHidden(data.friends.contains(username) || data.requests_sent.contains(username) || data.requests_received.contains(username));
 	}
 
 	connect(this, &rpcn_friends_dialog::signal_add_update_friend, this, &rpcn_friends_dialog::add_update_friend);
@@ -1195,26 +1213,30 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 
 	connect(m_lst_friends, &QListWidget::customContextMenuRequested, this, [this](const QPoint& pos)
 		{
-			if (!m_lst_friends->itemAt(pos) || m_lst_friends->selectedItems().count() != 1)
+			const QStringList names = get_selected_names(m_lst_friends);
+
+			if (!m_lst_friends->itemAt(pos) || names.isEmpty())
 			{
 				return;
 			}
 
-			QListWidgetItem* selected_item = m_lst_friends->selectedItems().first();
-			std::string str_sel_friend     = selected_item->text().toStdString();
+			const int count = static_cast<int>(names.size());
 
 			QMenu* context_menu           = new QMenu();
-			QAction* remove_friend_action = context_menu->addAction(tr("&Remove Friend"));
+			QAction* remove_friend_action = context_menu->addAction(count == 1 ? tr("&Remove Friend") : tr("&Remove %n Friends", "", count));
 
-			connect(remove_friend_action, &QAction::triggered, this, [this, str_sel_friend]()
+			connect(remove_friend_action, &QAction::triggered, this, [this, names, count]()
 				{
-					if (!m_rpcn->remove_friend(str_sel_friend))
+					if (count > 1 && QMessageBox::question(this, tr("Remove Friends?"), tr("Are you sure you want to remove these %n friends?", "", count), QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
 					{
-						QMessageBox::critical(this, tr("Error removing a friend!"), tr("An error occurred while trying to remove a friend!"), QMessageBox::Ok);
+						return;
 					}
-					else
+
+					const int removed = remove_friends(names, tr("Error removing a friend!"), tr("An error occurred while trying to remove a friend!"));
+
+					if (removed > 0)
 					{
-						QMessageBox::information(this, tr("Friend removed!"), tr("You've successfully removed a friend!"), QMessageBox::Ok);
+						QMessageBox::information(this, tr("Friend removed!"), removed == 1 ? tr("You've successfully removed a friend!") : tr("You've successfully removed %n friends!", "", removed), QMessageBox::Ok);
 					}
 				});
 
@@ -1224,63 +1246,71 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 
 	connect(m_lst_requests, &QListWidget::customContextMenuRequested, this, [this](const QPoint& pos)
 		{
-			if (!m_lst_requests->itemAt(pos) || m_lst_requests->selectedItems().count() != 1)
+			if (!m_lst_requests->itemAt(pos))
 			{
 				return;
 			}
 
-			QListWidgetItem* selected_item = m_lst_requests->selectedItems().first();
-			std::string str_sel_friend = selected_item->text().toStdString();
+			// The available actions depend on who sent the request
+			QStringList sent;
+			QStringList received;
+
+			for (const QListWidgetItem* item : m_lst_requests->selectedItems())
+			{
+				(item->data(Qt::UserRole).toBool() ? received : sent).append(item->text());
+			}
+
+			if (sent.isEmpty() && received.isEmpty())
+			{
+				return;
+			}
 
 			QMenu* context_menu = new QMenu();
 
-			// Presents different context based on role
-			if (selected_item->data(Qt::UserRole) == false)
+			if (!received.isEmpty())
 			{
-				QAction* cancel_friend_request = context_menu->addAction(tr("&Cancel Request"));
+				const int count = static_cast<int>(received.size());
 
-				connect(cancel_friend_request, &QAction::triggered, this, [this, str_sel_friend]()
+				QAction* accept_request_action = context_menu->addAction(count == 1 ? tr("&Accept Request") : tr("&Accept %n Requests", "", count));
+				QAction* reject_friend_request = context_menu->addAction(count == 1 ? tr("&Reject Request") : tr("&Reject %n Requests", "", count));
+
+				connect(accept_request_action, &QAction::triggered, this, [this, received]()
 					{
-						if (!m_rpcn->remove_friend(str_sel_friend))
+						const int added = process_users(received, tr("Friend Request Failed"), [this](const QString& name) { return add_friend(name); });
+
+						if (added > 0)
 						{
-							QMessageBox::critical(this, tr("Error cancelling friend request!"), tr("An error occurred while trying to cancel friend request!"), QMessageBox::Ok);
-						}
-						else
-						{
-							QMessageBox::information(this, tr("Friend request cancelled!"), tr("You've successfully cancelled the friend request!"), QMessageBox::Ok);
+							QMessageBox::information(this, tr("Friend added!"), added == 1 ? tr("You've successfully added a friend!") : tr("You've successfully added %n friends!", "", added), QMessageBox::Ok);
 						}
 					});
 
-				context_menu->exec(m_lst_requests->viewport()->mapToGlobal(pos));
-				context_menu->deleteLater();
+				connect(reject_friend_request, &QAction::triggered, this, [this, received]()
+					{
+						const int rejected = remove_friends(received, tr("Error rejecting friend request!"), tr("An error occurred while trying to reject the friend request!"));
 
-				return;
+						if (rejected > 0)
+						{
+							QMessageBox::information(this, tr("Friend request cancelled!"), rejected == 1 ? tr("You've successfully rejected the friend request!") : tr("You've successfully rejected %n friend requests!", "", rejected), QMessageBox::Ok);
+						}
+					});
 			}
 
-
-			QAction* accept_request_action = context_menu->addAction(tr("&Accept Request"));
-			QAction* reject_friend_request = context_menu->addAction(tr("&Reject Request"));
-
-			connect(accept_request_action, &QAction::triggered, this, [this, str_sel_friend]()
-				{
-					if (add_friend_with_error_dialog(str_sel_friend))
-					{
-						QMessageBox::information(this, tr("Friend added!"), tr("You've successfully added a friend!"), QMessageBox::Ok);
-						return;
-					}
-				});
-
-			connect(reject_friend_request, &QAction::triggered, this, [this, str_sel_friend]()
+			if (!sent.isEmpty())
 			{
-				if (!m_rpcn->remove_friend(str_sel_friend))
-				{
-					QMessageBox::critical(this, tr("Error rejecting friend request!"), tr("An error occurred while trying to reject the friend request!"), QMessageBox::Ok);
-				}
-				else
-				{
-					QMessageBox::information(this, tr("Friend request cancelled!"), tr("You've successfully rejected the friend request!"), QMessageBox::Ok);
-				}
-			});
+				const int count = static_cast<int>(sent.size());
+
+				QAction* cancel_friend_request = context_menu->addAction(count == 1 ? tr("&Cancel Request") : tr("&Cancel %n Requests", "", count));
+
+				connect(cancel_friend_request, &QAction::triggered, this, [this, sent]()
+					{
+						const int cancelled = remove_friends(sent, tr("Error cancelling friend request!"), tr("An error occurred while trying to cancel friend request!"));
+
+						if (cancelled > 0)
+						{
+							QMessageBox::information(this, tr("Friend request cancelled!"), cancelled == 1 ? tr("You've successfully cancelled the friend request!") : tr("You've successfully cancelled %n friend requests!", "", cancelled), QMessageBox::Ok);
+						}
+					});
+			}
 
 			context_menu->exec(m_lst_requests->viewport()->mapToGlobal(pos));
 			context_menu->deleteLater();
@@ -1288,26 +1318,42 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 
 	connect(m_lst_history, &QListWidget::customContextMenuRequested, this, [this](const QPoint& pos)
 		{
-			if (!m_lst_history->itemAt(pos) || m_lst_history->selectedItems().count() != 1)
+			const QStringList names = get_selected_names(m_lst_history);
+
+			if (!m_lst_history->itemAt(pos) || names.isEmpty())
 			{
 				return;
 			}
 
-			QListWidgetItem* selected_item = m_lst_history->selectedItems().first();
-
-			std::string str_sel_friend = selected_item->text().toStdString();
+			const int count = static_cast<int>(names.size());
 
 			QMenu* context_menu = new QMenu();
-			QAction* send_friend_request_action = context_menu->addAction(tr("&Send Friend Request"));
+			QAction* send_friend_request_action = context_menu->addAction(count == 1 ? tr("&Send Friend Request") : tr("&Send %n Friend Requests", "", count));
+			QAction* remove_player_action = context_menu->addAction(count == 1 ? tr("&Remove Player From List") : tr("&Remove %n Players From List", "", count));
 
-			connect(send_friend_request_action, &QAction::triggered, this, [this, str_sel_friend]()
+			connect(send_friend_request_action, &QAction::triggered, this, [this, names]()
 				{
-					if (!add_friend_with_error_dialog(str_sel_friend))
-						return;
+					send_friend_requests(names);
+				});
 
-					QString qstr_friend = QString::fromStdString(str_sel_friend);
-					add_update_list(m_lst_requests, qstr_friend, m_icon_request_sent, QVariant(false));
-					remove_list(m_lst_history, qstr_friend);
+			connect(remove_player_action, &QAction::triggered, this, [this, names]()
+				{
+					std::vector<std::string> usernames;
+					for (const QString& name : names)
+					{
+						usernames.push_back(name.toStdString());
+					}
+
+					if (!np::remove_players_from_history(usernames))
+					{
+						QMessageBox::critical(this, tr("Error removing players!"), tr("Failed to save the list of recent players!"), QMessageBox::Ok);
+						return;
+					}
+
+					for (const QString& name : names)
+					{
+						remove_list(m_lst_history, name);
+					}
 				});
 
 			context_menu->exec(m_lst_history->viewport()->mapToGlobal(pos));
@@ -1336,9 +1382,8 @@ rpcn_friends_dialog::rpcn_friends_dialog(QWidget* parent)
 				QMessageBox::critical(this, tr("Error validating username!"), tr("The username you entered is invalid!"), QMessageBox::Ok);
 			}
 
-			if (add_friend_with_error_dialog(str_friend_username))
+			if (send_friend_requests({QString::fromStdString(str_friend_username)}) > 0)
 			{
-				add_update_list(m_lst_requests, QString::fromStdString(str_friend_username), m_icon_request_sent, QVariant(false));
 				QMessageBox::information(this, tr("Friend added!"), tr("Friend was successfully added!"), QMessageBox::Ok);
 			}
 		});
@@ -1354,10 +1399,10 @@ rpcn_friends_dialog::~rpcn_friends_dialog()
 	}
 }
 
-bool rpcn_friends_dialog::add_friend_with_error_dialog(std::string_view friend_username)
+QString rpcn_friends_dialog::add_friend(const QString& name)
 {
 	QString err_msg;
-	const auto opt_error = m_rpcn->add_friend(friend_username);
+	const auto opt_error = m_rpcn->add_friend(name.toStdString());
 
 	if (opt_error.has_value())
 	{
@@ -1381,13 +1426,59 @@ bool rpcn_friends_dialog::add_friend_with_error_dialog(std::string_view friend_u
 		err_msg = tr("Failed to send the friend request.");
 	}
 
-	if (!err_msg.isEmpty())
+	return err_msg;
+}
+
+int rpcn_friends_dialog::process_users(const QStringList& names, const QString& error_title, const std::function<QString(const QString&)>& func)
+{
+	QStringList errors;
+
+	for (const QString& name : names)
 	{
-		QMessageBox::critical(this, tr("Friend Request Failed"), err_msg, QMessageBox::Ok);
-		return false;
+		if (const QString error = func(name); !error.isEmpty())
+		{
+			errors.append(names.size() == 1 ? error : name + ": " + error);
+		}
 	}
 
-	return true;
+	const int num_errors = static_cast<int>(errors.size());
+
+	if (names.size() == 1 && num_errors == 1)
+	{
+		QMessageBox::critical(this, error_title, errors.first(), QMessageBox::Ok);
+	}
+	else if (num_errors > 0)
+	{
+		QMessageBox box(QMessageBox::Critical, error_title, tr("The operation failed for %0 of the %1 selected users.").arg(num_errors).arg(names.size()), QMessageBox::Ok, this);
+		box.setDetailedText(errors.join('\n'));
+		box.exec();
+	}
+
+	return static_cast<int>(names.size()) - num_errors;
+}
+
+int rpcn_friends_dialog::send_friend_requests(const QStringList& names)
+{
+	return process_users(names, tr("Friend Request Failed"), [this](const QString& name)
+		{
+			const QString error = add_friend(name);
+
+			if (error.isEmpty())
+			{
+				add_update_list(m_lst_requests, name, m_icon_request_sent, QVariant(false));
+				set_history_hidden(name, true);
+			}
+
+			return error;
+		});
+}
+
+int rpcn_friends_dialog::remove_friends(const QStringList& names, const QString& error_title, const QString& error_message)
+{
+	return process_users(names, error_title, [&](const QString& name)
+		{
+			return m_rpcn->remove_friend(name.toStdString()) ? QString() : error_message;
+		});
 }
 
 bool rpcn_friends_dialog::is_ok() const
@@ -1421,6 +1512,14 @@ void rpcn_friends_dialog::remove_list(QListWidget* list, const QString& name)
 	}
 }
 
+void rpcn_friends_dialog::set_history_hidden(const QString& name, bool hidden)
+{
+	for (QListWidgetItem* item : m_lst_history->findItems(name, Qt::MatchExactly))
+	{
+		item->setHidden(hidden);
+	}
+}
+
 void rpcn_friends_dialog::add_update_friend(const QString& name, bool status)
 {
 	add_update_list(m_lst_friends, name, status ? m_icon_online : m_icon_offline, status);
@@ -1431,12 +1530,13 @@ void rpcn_friends_dialog::remove_friend(const QString& name)
 {
 	remove_list(m_lst_friends, name);
 	remove_list(m_lst_requests, name);
+	set_history_hidden(name, false);
 }
 
 void rpcn_friends_dialog::add_query(const QString& name)
 {
 	add_update_list(m_lst_requests, name, m_icon_request_received, QVariant(true));
-	remove_list(m_lst_history, name);
+	set_history_hidden(name, true);
 }
 
 void rpcn_friends_dialog::callback_handler(rpcn::NotificationType ntype, const std::string& username, bool status)

@@ -116,6 +116,68 @@ namespace np
 		return history;
 	}
 
+	static bool save_players_history(const std::map<std::string, player_history>& players_history)
+	{
+#ifdef _WIN32
+		const std::string path_to_cfg = fs::get_config_dir(true);
+		if (!fs::create_path(path_to_cfg))
+		{
+			nph_log.error("Could not create path: %s", path_to_cfg);
+		}
+#endif
+		fs::file history_file(get_players_history_path(), fs::rewrite);
+		if (!history_file)
+		{
+			nph_log.error("Could not open %s: %s", get_players_history_path(), fs::g_tls_error);
+			return false;
+		}
+
+		YAML::Emitter out;
+
+		out << YAML::BeginMap;
+		for (const auto& [player_npid, player_info] : players_history)
+		{
+			out << player_npid;
+			out << YAML::BeginSeq;
+			out << player_info.timestamp;
+			out << player_info.description;
+			out << YAML::BeginSeq;
+			for (const auto& com_id : player_info.communication_ids)
+			{
+				out << com_id;
+			}
+			out << YAML::EndSeq;
+			out << YAML::EndSeq;
+		}
+		out << YAML::EndMap;
+
+		return history_file.write(out.c_str(), out.size()) == out.size();
+	}
+
+	static bool erase_players_and_save(std::map<std::string, player_history>& players_history, const std::vector<std::string>& usernames)
+	{
+		usz num_erased = 0;
+
+		for (const std::string& username : usernames)
+		{
+			num_erased += players_history.erase(username);
+		}
+
+		return num_erased == 0 || save_players_history(players_history);
+	}
+
+	bool remove_players_from_history(const std::vector<std::string>& usernames)
+	{
+		// The handler keeps its own copy of the history and writes it back to the file whenever a player is added
+		if (auto* nph = g_fxo->try_get<named_thread<np_handler>>())
+		{
+			return nph->remove_players_from_history(usernames);
+		}
+
+		auto history = load_players_history();
+		return erase_players_and_save(history, usernames);
+	}
+
 	ticket::ticket(std::vector<u8>&& raw_data)
 		: raw_data(std::move(raw_data))
 	{
@@ -1597,7 +1659,7 @@ namespace np
 			players_history.erase(it);
 		}
 
-		save_players_history();
+		save_players_history(players_history);
 	}
 
 	u32 np_handler::add_players_to_history(const SceNpId* npids, const char* description, u32 count)
@@ -1622,7 +1684,7 @@ namespace np
 			players_history.erase(it);
 		}
 
-		save_players_history();
+		save_players_history(players_history);
 
 		const u32 req_id = get_req_id(REQUEST_ID_HIGH::MISC);
 		send_basic_event(SCE_NP_BASIC_EVENT_ADD_PLAYERS_HISTORY_RESULT, 0, req_id);
@@ -1686,39 +1748,17 @@ namespace np
 		return false;
 	}
 
-	void np_handler::save_players_history()
+	bool np_handler::remove_players_from_history(const std::vector<std::string>& usernames)
 	{
-#ifdef _WIN32
-		const std::string path_to_cfg = fs::get_config_dir(true);
-		if (!fs::create_path(path_to_cfg))
-		{
-			nph_log.error("Could not create path: %s", path_to_cfg);
-		}
-#endif
-		fs::file history_file(get_players_history_path(), fs::rewrite);
-		if (!history_file)
-			return;
+		std::lock_guard lock(mutex_history);
+		auto history = players_history;
 
-		YAML::Emitter out;
+		// Keep the players in memory if the file couldn't be updated
+		if (!erase_players_and_save(history, usernames))
+			return false;
 
-		out << YAML::BeginMap;
-		for (const auto& [player_npid, player_info] : players_history)
-		{
-			out << player_npid;
-			out << YAML::BeginSeq;
-			out << player_info.timestamp;
-			out << player_info.description;
-			out << YAML::BeginSeq;
-			for (const auto& com_id : player_info.communication_ids)
-			{
-				out << com_id;
-			}
-			out << YAML::EndSeq;
-			out << YAML::EndSeq;
-		}
-		out << YAML::EndMap;
-
-		history_file.write(out.c_str(), out.size());
+		players_history = std::move(history);
+		return true;
 	}
 
 	u32 np_handler::get_num_friends()
