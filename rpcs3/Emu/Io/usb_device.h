@@ -232,6 +232,9 @@ public:
 		return true;
 	}
 
+	// Requests non-blocking cancellation of any background I/O during teardown
+	virtual void cancel_io() {}
+
 	void get_location(u8* location) const;
 	virtual void read_descriptors();
 
