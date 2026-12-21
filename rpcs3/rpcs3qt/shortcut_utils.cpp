@@ -433,6 +433,7 @@ namespace gui::utils
 		fmt::append(file_content, "Exec=\"%s\" %s\n", exe_path, target_cli_args);
 		fmt::append(file_content, "Name=%s\n", name);
 		fmt::append(file_content, "Categories=Application;Game\n");
+		fmt::append(file_content, "StartupWMClass=rpcs3\n"); // Match the window to this launcher (same as rpcs3.desktop)
 
 		if (!description.empty())
 		{
