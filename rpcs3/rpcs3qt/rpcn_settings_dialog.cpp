@@ -216,9 +216,6 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 
 	setLayout(vbox_global);
 
-	// Same distance between the groups as from the window border
-	vbox_global->setSpacing(vbox_global->contentsMargins().top());
-
 	// Same distance from the group border on all sides
 	const int margin = vbox_server->contentsMargins().left();
 	vbox_server->setContentsMargins(margin, margin, margin, margin);
