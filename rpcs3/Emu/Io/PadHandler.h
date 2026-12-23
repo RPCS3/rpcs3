@@ -119,7 +119,7 @@ struct pad_capabilities
 };
 
 using pad_preview_values = std::array<int, 6>;
-using pad_callback = std::function<void(std::map<std::string, u16>&& /*pressed_buttons*/, std::array<std::pair<std::string, u16>, 2>&& /*pressed_sticks*/, std::string /*pad_name*/, u32 /*battery_level*/, pad_preview_values&&, pad_capabilities&&)>;
+using pad_callback = std::function<void(std::map<std::string, u16>&& /*pressed_buttons*/, std::array<std::pair<std::string, u16>, 2>&& /*pressed_sticks*/, std::string /*pad_name*/, u32 /*battery_level*/, pad_preview_values&&, std::vector<bool>&& /*pressed_mappings*/, pad_capabilities&&)>;
 using pad_fail_callback = std::function<void(std::string /*pad_name*/)>;
 
 using motion_preview_values = std::array<u16, 4>;
@@ -227,9 +227,6 @@ protected:
 	// Search an unordered map for a combo and return the found key codes
 	static std::set<u32> find_key_codes(const std::unordered_map<u32, std::string>& map, const pad::combo& combo);
 
-	// Get normalized trigger value based on the range defined by a threshold
-	u16 NormalizeTriggerInput(u16 value, u32 threshold) const;
-
 	// normalizes a directed input, meaning it will correspond to a single "button" and not an axis with two directions
 	// the input values must lie in 0+
 	u16 NormalizeDirectedInput(s32 raw_value, s32 threshold, s32 maximum) const;
@@ -303,6 +300,9 @@ public:
 
 	virtual pad_capabilities get_capabilities(const std::string& /*pad_id*/);
 
+	// Get normalized trigger value based on the range defined by a threshold
+	u16 NormalizeTriggerInput(u16 value, u32 threshold) const;
+
 	u16 NormalizeStickInput(u16 raw_value, s32 threshold, s32 multiplier, bool ignore_threshold = false) const;
 	void convert_stick_values(u16& x_out, u16& y_out, s32 x_in, s32 y_in, u32 deadzone, u32 anti_deadzone, u32 padsquircling, f32& angle, f32& distance_to_center) const;
 	void set_trigger_recognition_mode(trigger_recognition_mode mode) { m_trigger_recognition_mode = mode; }
@@ -346,6 +346,13 @@ private:
 	virtual void apply_pad_data(const pad_ensemble& /*binding*/) {}
 	virtual std::unordered_map<u32, u16> get_button_values(const std::shared_ptr<PadDevice>& /*device*/) { return {}; }
 	virtual pad_preview_values get_preview_values(const std::unordered_map<u32, u16>& /*data*/, const std::vector<std::string>& /*buttons*/){ return {}; }
+
+	// Check for each configured button string if any of its button combinations is currently pressed
+	std::vector<bool> get_pressed_mappings(const std::shared_ptr<PadDevice>& device, const std::unordered_map<u32, u16>& data, const std::vector<std::string>& buttons);
+
+	// The key codes of the button strings that were last checked by get_pressed_mappings, so they are only searched again when the strings change
+	std::vector<std::string> m_pressed_mappings_buttons;
+	std::vector<std::vector<std::set<u32>>> m_pressed_mappings_combos;
 
 	void get_orientation(const pad_ensemble& binding) const;
 

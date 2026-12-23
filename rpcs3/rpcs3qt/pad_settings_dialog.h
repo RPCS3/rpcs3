@@ -3,10 +3,15 @@
 #include <QButtonGroup>
 #include <QDialog>
 #include <QLabel>
+#include <QPainterPath>
+#include <QPointer>
 #include <QTimer>
 #include <QComboBox>
 
+#include <array>
+#include <map>
 #include <mutex>
+#include <set>
 
 #include "Emu/Io/PadHandler.h"
 #include "Emu/Io/pad_config.h"
@@ -86,6 +91,37 @@ class pad_settings_dialog : public QDialog
 		id_remove_config_file
 	};
 
+	// The buttons of the input preview. The first ten are expected in this order by the pad handlers.
+	static constexpr std::array s_preview_buttons =
+	{
+		id_pad_l2,
+		id_pad_r2,
+		id_pad_lstick_left,
+		id_pad_lstick_right,
+		id_pad_lstick_down,
+		id_pad_lstick_up,
+		id_pad_rstick_left,
+		id_pad_rstick_right,
+		id_pad_rstick_down,
+		id_pad_rstick_up,
+
+		id_pad_left,
+		id_pad_down,
+		id_pad_right,
+		id_pad_up,
+		id_pad_l1,
+		id_pad_l3,
+		id_pad_r1,
+		id_pad_r3,
+		id_pad_start,
+		id_pad_select,
+		id_pad_ps,
+		id_pad_square,
+		id_pad_cross,
+		id_pad_circle,
+		id_pad_triangle
+	};
+
 	enum class binding_mode
 	{
 		single,
@@ -145,6 +181,10 @@ private:
 	// Tooltips
 	QString m_description;
 	QHash<QObject*, QString> m_descriptions;
+	QPointer<QWidget> m_description_widget; // The widget that was passed to UpdateDescription the last time
+	QTimer m_description_timer;
+	int m_description_pause_ticks = 0;
+	bool m_description_at_end = false;
 
 	// Capabilities
 	bool m_enable_buttons{ false };
@@ -167,11 +207,23 @@ private:
 	std::map<int /*id*/, pad_button /*info*/> m_cfg_entries;
 	std::map<int /*id*/, std::string> m_duplicate_combos;
 
+	// Controller image. The buttons are highlighted while their mapped inputs are pressed
+	QPixmap m_controller_pixmap;
+	std::set<u32> m_highlighted_buttons;
+
+	// Pressed keys and mouse buttons (keyboard handler only)
+	std::map<std::pair<u32, int> /*native scan code, key*/, std::string /*name*/> m_pressed_keys;
+	Qt::MouseButtons m_pressed_mouse_buttons = Qt::NoButton;
+
 	// Real time stick values
 	int m_lx = 0;
 	int m_ly = 0;
 	int m_rx = 0;
 	int m_ry = 0;
+
+	// Real time trigger values
+	int m_trigger_left = 0;
+	int m_trigger_right = 0;
 
 	// Rumble
 	static constexpr u8 m_min_force = 0;
@@ -208,6 +260,7 @@ private:
 		std::string pad_name;
 		u32 battery_level = 0;
 		std::array<int, 6> preview_values{};
+		std::vector<bool> pressed_mappings; // Same order as s_preview_buttons
 		pad_capabilities capabilities{};
 
 		struct input_values
@@ -256,6 +309,23 @@ private:
 	/** Repaints a stick deadzone preview label */
 	void RepaintPreviewLabel(QLabel* label, int deadzone, int anti_deadzone, int desired_width, int x, int y, int squircle, double multiplier) const;
 
+	/** Repaints the preview bars and values of both triggers */
+	void RepaintTriggerPreviews();
+	void RepaintTriggerPreview(QLabel* bar, QLabel* label, int value, int threshold) const;
+
+	/** Returns the area of a button in the coordinates of the controller image */
+	static QPainterPath GetControllerButtonPath(u32 button_id);
+
+	/** Renders the outlines of the controller image */
+	void UpdateControllerPixmap();
+
+	/** Repaints the controller image if the highlighted buttons changed */
+	void HighlightButtons(std::set<u32> button_ids);
+	void RepaintController();
+
+	/** Tracks the pressed keys and mouse buttons of the keyboard handler in order to highlight the mapped buttons */
+	void HandleKeyboardPreview(const QEvent* event);
+
 	QString GetLocalizedPadHandler(const QString& original, pad_handler handler);
 	QString GetLocalizedPadName(pad_handler handler, const QString& original, usz index);
 
@@ -276,6 +346,13 @@ private:
 
 	/** Resizes the dialog. We need to do this because the main scroll area can't determine the size on its own. */
 	void ResizeDialog();
+
+	/** Shows the description of the given widget or of its closest subscribed parent, or the default description */
+	void UpdateDescription(QWidget* widget);
+	void SetDescription(const QString& description);
+
+	/** Scrolls long descriptions automatically */
+	void ScrollDescription();
 
 	/** Register a widget for tooltips */
 	void SubscribeTooltip(QObject* object, const QString& tooltip);

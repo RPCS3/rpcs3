@@ -4,6 +4,9 @@
 #include <QPainterPath>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QScreen>
+#include <QStyle>
+#include <QScrollBar>
 #include <QSvgRenderer>
 
 #include "qt_utils.h"
@@ -113,7 +116,7 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	else
 	{
 		ui->chooseConfig->addItem(QString::fromStdString(m_title_id));
-		ui->gb_config_files->setEnabled(false);
+		ui->widget_config_files->setEnabled(false);
 	}
 
 	// Create tab widget for 7 players
@@ -130,6 +133,10 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 			ui->tabWidget->addTab(new QWidget, tab_title);
 		}
 	}
+
+	// The configuration files are shared by all players, so they are shown next to the player tabs
+	ui->verticalLayout_right->removeWidget(ui->widget_config_files);
+	ui->tabWidget->setCornerWidget(ui->widget_config_files, Qt::TopRightCorner);
 
 	// On tab change: move the layout to the new tab and refresh
 	connect(ui->tabWidget, &QTabWidget::currentChanged, this, &pad_settings_dialog::OnTabChanged);
@@ -149,7 +156,18 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	// Pushbutton: Remove config file
 	connect(ui->b_remConfig, &QAbstractButton::clicked, this, &pad_settings_dialog::RemoveConfigFile);
 
-	ui->buttonBox->button(QDialogButtonBox::Reset)->setText(tr("Filter Noise"));
+	connect(ui->b_filter_noise, &QAbstractButton::clicked, this, [this]()
+	{
+		OnPadButtonClicked(button_ids::id_blacklist);
+	});
+
+	// Use the translation of the standard button that Qt provides
+	ui->b_restore_defaults->setText(QCoreApplication::translate("QPlatformTheme", "Restore Defaults"));
+
+	connect(ui->b_restore_defaults, &QAbstractButton::clicked, this, [this]()
+	{
+		OnPadButtonClicked(button_ids::id_reset_parameters);
+	});
 
 	connect(ui->buttonBox, &QDialogButtonBox::clicked, this, [this](QAbstractButton* button)
 	{
@@ -160,14 +178,6 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 		else if (button == ui->buttonBox->button(QDialogButtonBox::Cancel))
 		{
 			CancelExit();
-		}
-		else if (button == ui->buttonBox->button(QDialogButtonBox::Reset))
-		{
-			OnPadButtonClicked(button_ids::id_blacklist);
-		}
-		else if (button == ui->buttonBox->button(QDialogButtonBox::RestoreDefaults))
-		{
-			OnPadButtonClicked(button_ids::id_reset_parameters);
 		}
 	});
 
@@ -209,6 +219,7 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	connect(ui->chb_show_emulated_values, &QCheckBox::clicked, [this](bool checked)
 	{
 		m_gui_settings->SetValue(gui::pads_show_emulated, checked);
+		RepaintTriggerPreviews();
 		const cfg_pad& cfg = GetPlayerConfig();
 		RepaintPreviewLabel(ui->preview_stick_left, ui->slider_stick_left->value(), ui->anti_deadzone_slider_stick_left->value(), ui->slider_stick_left->size().width(), m_lx, m_ly, cfg.lpadsquircling, cfg.lstickmultiplier / 100.0);
 		RepaintPreviewLabel(ui->preview_stick_right, ui->slider_stick_right->value(), ui->anti_deadzone_slider_stick_right->value(), ui->slider_stick_right->size().width(), m_rx, m_ry, cfg.rpadsquircling, cfg.rstickmultiplier / 100.0);
@@ -224,14 +235,46 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	SubscribeTooltips();
 
 	// Repaint controller image
-	QSvgRenderer renderer(QStringLiteral(":/Icons/DualShock_3.svg"));
-	QPixmap controller_pixmap(renderer.defaultSize() * 10);
-	controller_pixmap.fill(Qt::transparent);
-	QPainter painter(&controller_pixmap);
-	painter.setRenderHints(QPainter::TextAntialiasing | QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-	renderer.render(&painter, controller_pixmap.rect());
-	const QColor color = gui::utils::get_foreground_color();
-	ui->l_controller->setPixmap(gui::utils::get_colorized_pixmap(controller_pixmap, QColor(), gui::utils::get_label_color("l_controller", color, color), false, true));
+	UpdateControllerPixmap();
+
+	// The battery level is shown inside the bar, because not every style draws the text of a progress bar inside it
+	ui->pb_battery->setTextVisible(false);
+	QLabel* battery_label = new QLabel(ui->pb_battery);
+	battery_label->setObjectName("l_battery");
+	battery_label->setAlignment(Qt::AlignCenter);
+	QHBoxLayout* battery_layout = new QHBoxLayout(ui->pb_battery);
+	battery_layout->setContentsMargins(0, 0, 0, 0);
+	battery_layout->addWidget(battery_label);
+	connect(ui->pb_battery, &QProgressBar::valueChanged, battery_label, [battery_label](int value)
+	{
+		battery_label->setText(QStringLiteral("%0%").arg(value));
+	});
+	battery_label->setText(QStringLiteral("%0%").arg(ui->pb_battery->value()));
+
+	// The bar is as high as the text inside it
+	ui->pb_battery->setFixedHeight(battery_label->sizeHint().height());
+
+	// The description shows four lines and scrolls longer texts automatically, like in the settings dialog
+	QLabel description_lines(QStringLiteral("-<br>-<br>-<br>-"));
+	description_lines.setFont(ui->l_description->font());
+	description_lines.setTextFormat(ui->l_description->textFormat());
+	ui->description_scroll_area->setFixedHeight(description_lines.sizeHint().height());
+	connect(&m_description_timer, &QTimer::timeout, this, &pad_settings_dialog::ScrollDescription);
+
+	// The timer only runs while the description doesn't fit
+	connect(ui->description_scroll_area->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int /*min*/, int max)
+	{
+		if (max <= 0)
+		{
+			m_description_timer.stop();
+		}
+		else if (!m_description_timer.isActive())
+		{
+			m_description_pause_ticks = 0;
+			m_description_at_end = false;
+			m_description_timer.start(30);
+		}
+	});
 
 	// Show default widgets first in order to calculate the required size for the scroll area (see pad_settings_dialog::ResizeDialog)
 	ui->left_stack->setCurrentIndex(0);
@@ -246,8 +289,6 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	ui->pressure_intensity_deadzone_label->setFixedWidth(slider_label_width);
 	ui->slider_trigger_left_label->setFixedWidth(slider_label_width);
 	ui->slider_trigger_right_label->setFixedWidth(slider_label_width);
-	ui->preview_trigger_left_label->setFixedWidth(slider_label_width);
-	ui->preview_trigger_right_label->setFixedWidth(slider_label_width);
 
 	// Set up first tab
 	OnTabChanged(0);
@@ -293,6 +334,19 @@ void pad_settings_dialog::showEvent(QShowEvent* event)
 	if (!restoreGeometry(m_gui_settings->GetValue(gui::pads_geometry).toByteArray()))
 	{
 		ResizeDialog();
+	}
+
+	// All the input events of this window pass through its handle first, no matter which widget has the focus
+	if (QWindow* window = windowHandle())
+	{
+		window->installEventFilter(this);
+	}
+
+	// The previews are painted at the resolution of the screen, which may differ from the one used before the dialog was shown
+	if (m_controller_pixmap.devicePixelRatio() != devicePixelRatioF())
+	{
+		UpdateControllerPixmap();
+		RepaintTriggerPreviews();
 	}
 
 	QDialog::showEvent(event);
@@ -474,21 +528,13 @@ void pad_settings_dialog::InitButtons()
 	connect(ui->slider_trigger_left, &QSlider::valueChanged, this, [this](int value)
 	{
 		ui->slider_trigger_left_label->setText(QString::number(std::round((value * 100.0f) / ui->slider_trigger_left->maximum())));
+		RepaintTriggerPreviews();
 	});
 
 	connect(ui->slider_trigger_right, &QSlider::valueChanged, this, [this](int value)
 	{
 		ui->slider_trigger_right_label->setText(QString::number(std::round((value * 100.0f) / ui->slider_trigger_right->maximum())));
-	});
-
-	connect(ui->preview_trigger_left, &QSlider::valueChanged, this, [this](int value)
-	{
-		ui->preview_trigger_left_label->setText(QString::number(std::round((value * 100.0f) / ui->preview_trigger_left->maximum())));
-	});
-
-	connect(ui->preview_trigger_right, &QSlider::valueChanged, this, [this](int value)
-	{
-		ui->preview_trigger_right_label->setText(QString::number(std::round((value * 100.0f) / ui->preview_trigger_right->maximum())));
+		RepaintTriggerPreviews();
 	});
 
 	// Open LED settings
@@ -585,8 +631,12 @@ void pad_settings_dialog::InitButtons()
 
 			if (m_handler->has_deadzones())
 			{
-				ui->preview_trigger_left->setValue(trigger_left);
-				ui->preview_trigger_right->setValue(trigger_right);
+				if (m_trigger_left != trigger_left || m_trigger_right != trigger_right)
+				{
+					m_trigger_left = trigger_left;
+					m_trigger_right = trigger_right;
+					RepaintTriggerPreviews();
+				}
 
 				if (m_lx != lx || m_ly != ly)
 				{
@@ -605,6 +655,8 @@ void pad_settings_dialog::InitButtons()
 
 		if (data.status == PadHandlerBase::connection::disconnected)
 		{
+			HighlightButtons({});
+
 			// Disable Button Remapping
 			update_preview(data.pad_name, false, 0, 0, 0, 0, 0, 0, 0, data.capabilities);
 			return;
@@ -612,6 +664,17 @@ void pad_settings_dialog::InitButtons()
 
 		// Enable Button Remapping
 		update_preview(data.pad_name, true, data.battery_level, data.preview_values[0], data.preview_values[1], data.preview_values[2], data.preview_values[3], data.preview_values[4], data.preview_values[5], data.capabilities);
+
+		// Highlight the pressed buttons
+		std::set<u32> pressed_ids;
+		for (usz i = 0; i < std::min(data.pressed_mappings.size(), s_preview_buttons.size()); i++)
+		{
+			if (data.pressed_mappings[i])
+			{
+				pressed_ids.insert(s_preview_buttons[i]);
+			}
+		}
+		HighlightButtons(std::move(pressed_ids));
 
 		static Timer s_first_input_timer = {};
 		static std::map<std::string, u16> s_pressed_buttons;
@@ -733,19 +796,13 @@ void pad_settings_dialog::InitButtons()
 
 			std::lock_guard lock(m_handler_mutex);
 
-			const std::vector<std::string> buttons =
+			std::vector<std::string> buttons;
+			buttons.reserve(s_preview_buttons.size());
+
+			for (const u32 id : s_preview_buttons)
 			{
-				m_cfg_entries[button_ids::id_pad_l2].button_string(),
-				m_cfg_entries[button_ids::id_pad_r2].button_string(),
-				m_cfg_entries[button_ids::id_pad_lstick_left].button_string(),
-				m_cfg_entries[button_ids::id_pad_lstick_right].button_string(),
-				m_cfg_entries[button_ids::id_pad_lstick_down].button_string(),
-				m_cfg_entries[button_ids::id_pad_lstick_up].button_string(),
-				m_cfg_entries[button_ids::id_pad_rstick_left].button_string(),
-				m_cfg_entries[button_ids::id_pad_rstick_right].button_string(),
-				m_cfg_entries[button_ids::id_pad_rstick_down].button_string(),
-				m_cfg_entries[button_ids::id_pad_rstick_up].button_string()
-			};
+				buttons.push_back(m_cfg_entries[id].button_string());
+			}
 
 			// Check if this is the first call during a remap
 			const u32 new_button_id = m_button_id;
@@ -754,7 +811,7 @@ void pad_settings_dialog::InitButtons()
 			const PadHandlerBase::gui_call_type call_type = first_call ? PadHandlerBase::gui_call_type::reset_input : PadHandlerBase::gui_call_type::normal;
 
 			const PadHandlerBase::connection status = m_handler->get_next_button_press(m_device_name,
-				[this, button_id](std::map<std::string, u16>&& pressed_buttons, std::array<std::pair<std::string, u16>, 2>&& pressed_sticks, std::string pad_name, u32 battery_level, pad_preview_values&& preview_values, pad_capabilities&& capabilities)
+				[this, button_id](std::map<std::string, u16>&& pressed_buttons, std::array<std::pair<std::string, u16>, 2>&& pressed_sticks, std::string pad_name, u32 battery_level, pad_preview_values&& preview_values, std::vector<bool>&& pressed_mappings, pad_capabilities&& capabilities)
 				{
 					std::lock_guard lock(m_input_mutex);
 					if (m_input_callback_data.pad_name != pad_name)
@@ -764,6 +821,7 @@ void pad_settings_dialog::InitButtons()
 					}
 					m_input_callback_data.battery_level = battery_level;
 					m_input_callback_data.preview_values = std::move(preview_values);
+					m_input_callback_data.pressed_mappings = std::move(pressed_mappings);
 					m_input_callback_data.capabilities = std::move(capabilities);
 					m_input_callback_data.has_new_data = true;
 					m_input_callback_data.status = PadHandlerBase::connection::connected;
@@ -983,6 +1041,9 @@ void pad_settings_dialog::ReactivateButtons()
 		but->setFocusPolicy(Qt::StrongFocus);
 	}
 
+	ui->b_filter_noise->setFocusPolicy(Qt::StrongFocus);
+	ui->b_restore_defaults->setFocusPolicy(Qt::StrongFocus);
+
 	ui->tabWidget->setFocusPolicy(Qt::TabFocus);
 	ui->scrollArea->setFocusPolicy(Qt::StrongFocus);
 
@@ -1083,6 +1144,326 @@ void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int a
 	painter.end();
 
 	label->setPixmap(pixmap);
+}
+
+void pad_settings_dialog::RepaintTriggerPreviews()
+{
+	RepaintTriggerPreview(ui->preview_trigger_left, ui->preview_trigger_left_label, m_trigger_left, ui->slider_trigger_left->value());
+	RepaintTriggerPreview(ui->preview_trigger_right, ui->preview_trigger_right_label, m_trigger_right, ui->slider_trigger_right->value());
+}
+
+void pad_settings_dialog::RepaintTriggerPreview(QLabel* bar, QLabel* label, int value, int threshold) const
+{
+	const qreal raw = m_handler ? std::clamp(value / static_cast<qreal>(m_handler->trigger_max), 0.0, 1.0) : 0.0;
+	const qreal emulated = m_handler ? m_handler->NormalizeTriggerInput(static_cast<u16>(value), threshold) / 255.0 : 0.0;
+	const bool show_emulated_values = ui->chb_show_emulated_values->isChecked();
+
+	const auto get_percentage = [](qreal val) { return QString::number(std::round(val * 100.0)); };
+
+	label->setText(show_emulated_values ? QStringLiteral("%0 / %1").arg(get_percentage(raw)).arg(get_percentage(emulated)) : get_percentage(raw));
+
+	const qreal device_pixel_ratio = devicePixelRatioF();
+	const QSize size = bar->minimumSize();
+
+	QPixmap pixmap(size * device_pixel_ratio);
+	pixmap.setDevicePixelRatio(device_pixel_ratio);
+	pixmap.fill(Qt::transparent);
+
+	QPainter painter(&pixmap);
+	painter.fillRect(QRectF(QPointF(), size), Qt::white);
+
+	// Draw a blue bar that represents the current trigger value
+	const qreal raw_height = show_emulated_values ? size.height() / 2.0 : size.height();
+	painter.fillRect(QRectF(0.0, 0.0, size.width() * raw, raw_height), Qt::blue);
+
+	if (show_emulated_values)
+	{
+		// Draw a red bar that represents the current ingame trigger value
+		painter.fillRect(QRectF(0.0, raw_height, size.width() * emulated, size.height() - raw_height), Qt::red);
+	}
+
+	painter.setPen(QPen(Qt::black, 1.0));
+	painter.drawRect(QRectF(0.5, 0.5, size.width() - 1.0, size.height() - 1.0));
+	painter.end();
+
+	bar->setPixmap(pixmap);
+}
+
+QPainterPath pad_settings_dialog::GetControllerButtonPath(u32 button_id)
+{
+	// All the coordinates match the elements in DualShock_3.svg
+	constexpr qreal right_shoulder_offset = 235.0;
+	constexpr qreal face_button_radius = 13.0;
+	constexpr qreal stick_radius = 27.0;
+	constexpr qreal stick_outer_radius = 39.0;
+	const QPointF left_stick(143.4, 154.0);
+	const QPointF right_stick(258.0, 154.0);
+
+	// Covers the lower end of the shoulder button
+	QPainterPath dpad_circle;
+	dpad_circle.addEllipse(QPointF(83.5, 94.0), 61.8, 61.8);
+
+	QPainterPath path;
+
+	const auto add_polygon = [&path](const QPolygonF& polygon)
+	{
+		path.addPolygon(polygon);
+		path.closeSubpath();
+	};
+
+	// Adds a quarter of the ring around a stick
+	const auto add_stick_direction = [&path](const QPointF& center, qreal start_angle)
+	{
+		const auto get_rect = [&center](qreal radius)
+		{
+			return QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2);
+		};
+
+		path.arcMoveTo(get_rect(stick_outer_radius), start_angle);
+		path.arcTo(get_rect(stick_outer_radius), start_angle, 90.0);
+		path.arcTo(get_rect(stick_radius), start_angle + 90.0, -90.0);
+		path.closeSubpath();
+	};
+
+	switch (button_id)
+	{
+	case button_ids::id_pad_l1:
+	case button_ids::id_pad_r1:
+		path.moveTo(107.0, 10.6);
+		path.lineTo(108.9, 12.0);
+		path.cubicTo(112.5, 14.3, 112.7, 14.7, 115.0, 29.9);
+		path.cubicTo(116.0, 35.6, 116.9, 40.5, 116.5, 41.6);
+		path.lineTo(50.0, 42.4);
+		path.cubicTo(51.6, 34.0, 54.2, 18.1, 54.6, 16.8);
+		path.cubicTo(55.0, 15.1, 56.8, 13.0, 58.7, 11.9);
+		path.lineTo(60.5, 10.6);
+		path.cubicTo(74.8, 6.5, 94.4, 6.7, 107.0, 10.6);
+		path.closeSubpath();
+		path -= dpad_circle;
+		break;
+	case button_ids::id_pad_l2:
+	case button_ids::id_pad_r2:
+		path.moveTo(107.0, 10.6);
+		path.lineTo(105.4, 9.3);
+		path.cubicTo(100.4, 4.6, 89.0, 2.3, 77.4, 3.5);
+		path.cubicTo(70.7, 4.2, 65.6, 6.1, 62.2, 9.2);
+		path.lineTo(60.5, 10.6);
+		path.cubicTo(74.8, 6.5, 94.4, 6.7, 107.0, 10.6);
+		path.closeSubpath();
+		break;
+	case button_ids::id_pad_left:
+		add_polygon({{52, 85}, {69, 85}, {75, 93.5}, {69, 102}, {52, 102}});
+		add_polygon({{48, 88}, {48, 99}, {43, 93.5}});
+		break;
+	case button_ids::id_pad_right:
+		add_polygon({{115, 85}, {98, 85}, {92, 93.5}, {98, 102}, {115, 102}});
+		add_polygon({{119, 88}, {119, 99}, {124, 93.5}});
+		break;
+	case button_ids::id_pad_up:
+		add_polygon({{75, 62}, {75, 79}, {83.5, 85}, {92, 79}, {92, 62}});
+		add_polygon({{78, 58}, {89, 58}, {83.5, 53}});
+		break;
+	case button_ids::id_pad_down:
+		add_polygon({{75, 125}, {75, 108}, {83.5, 102}, {92, 108}, {92, 125}});
+		add_polygon({{78, 129}, {89, 129}, {83.5, 134}});
+		break;
+	case button_ids::id_pad_select:
+		path.addRect(155, 95, 20, 10);
+		break;
+	case button_ids::id_pad_start:
+		add_polygon({{226, 95}, {226, 105}, {244, 100}});
+		break;
+	case button_ids::id_pad_ps:
+		path.addEllipse(QPointF(201, 129), face_button_radius, face_button_radius);
+		break;
+	case button_ids::id_pad_square:
+		path.addEllipse(QPointF(289.5, 93.5), face_button_radius, face_button_radius);
+		break;
+	case button_ids::id_pad_circle:
+		path.addEllipse(QPointF(347.5, 93.5), face_button_radius, face_button_radius);
+		break;
+	case button_ids::id_pad_triangle:
+		path.addEllipse(QPointF(318.5, 64.5), face_button_radius, face_button_radius);
+		break;
+	case button_ids::id_pad_cross:
+		path.addEllipse(QPointF(318.5, 122.5), face_button_radius, face_button_radius);
+		break;
+	case button_ids::id_pad_l3:
+		path.addEllipse(left_stick, stick_radius, stick_radius);
+		break;
+	case button_ids::id_pad_r3:
+		path.addEllipse(right_stick, stick_radius, stick_radius);
+		break;
+	case button_ids::id_pad_lstick_right: add_stick_direction(left_stick, -45.0); break;
+	case button_ids::id_pad_lstick_up:    add_stick_direction(left_stick, 45.0); break;
+	case button_ids::id_pad_lstick_left:  add_stick_direction(left_stick, 135.0); break;
+	case button_ids::id_pad_lstick_down:  add_stick_direction(left_stick, 225.0); break;
+	case button_ids::id_pad_rstick_right: add_stick_direction(right_stick, -45.0); break;
+	case button_ids::id_pad_rstick_up:    add_stick_direction(right_stick, 45.0); break;
+	case button_ids::id_pad_rstick_left:  add_stick_direction(right_stick, 135.0); break;
+	case button_ids::id_pad_rstick_down:  add_stick_direction(right_stick, 225.0); break;
+	default:
+		break;
+	}
+
+	if (button_id == button_ids::id_pad_r1 || button_id == button_ids::id_pad_r2)
+	{
+		path.translate(right_shoulder_offset, 0.0);
+	}
+
+	return path;
+}
+
+void pad_settings_dialog::UpdateControllerPixmap()
+{
+	// Render the outlines of the controller at the resolution of the screen and give them the color of the label
+	const qreal device_pixel_ratio = devicePixelRatioF();
+	const QSizeF size = ui->l_controller->minimumSize();
+
+	QPixmap pixmap((size * device_pixel_ratio).toSize());
+	pixmap.setDevicePixelRatio(device_pixel_ratio);
+	pixmap.fill(Qt::transparent);
+
+	QPainter painter(&pixmap);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	QSvgRenderer(QStringLiteral(":/Icons/DualShock_3.svg")).render(&painter, QRectF(QPointF(), size));
+
+	const QColor color = gui::utils::get_foreground_color();
+	painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+	painter.fillRect(QRectF(QPointF(), size), gui::utils::get_label_color("l_controller", color, color));
+	painter.end();
+
+	m_controller_pixmap = std::move(pixmap);
+	RepaintController();
+}
+
+void pad_settings_dialog::HighlightButtons(std::set<u32> button_ids)
+{
+	if (m_highlighted_buttons == button_ids)
+	{
+		return;
+	}
+
+	m_highlighted_buttons = std::move(button_ids);
+	RepaintController();
+}
+
+void pad_settings_dialog::RepaintController()
+{
+	QPixmap pixmap(m_controller_pixmap.size());
+	pixmap.setDevicePixelRatio(m_controller_pixmap.devicePixelRatio());
+	pixmap.fill(Qt::transparent);
+
+	QPainter painter(&pixmap);
+	painter.setRenderHint(QPainter::Antialiasing, true);
+
+	// Draw the highlighted buttons below the outlines of the controller
+	constexpr qreal svg_width = 400.0;
+	const qreal scale = pixmap.deviceIndependentSize().width() / svg_width;
+	painter.save();
+	painter.scale(scale, scale);
+
+	for (const u32 button_id : m_highlighted_buttons)
+	{
+		painter.fillPath(GetControllerButtonPath(button_id), palette().color(QPalette::Active, QPalette::Highlight));
+	}
+
+	painter.restore();
+	painter.drawPixmap(0, 0, m_controller_pixmap);
+	painter.end();
+
+	ui->l_controller->setPixmap(pixmap);
+}
+
+void pad_settings_dialog::HandleKeyboardPreview(const QEvent* event)
+{
+	if (!m_handler || m_handler->m_type != pad_handler::keyboard)
+	{
+		return;
+	}
+
+	switch (event->type())
+	{
+	case QEvent::KeyPress:
+	case QEvent::KeyRelease:
+	{
+		const QKeyEvent* key_event = static_cast<const QKeyEvent*>(event);
+
+		if (key_event->isAutoRepeat())
+		{
+			return;
+		}
+
+		// Prefer the scan code, since the key may change between press and release if a modifier is used
+		const u32 scan_code = key_event->nativeScanCode();
+		const std::pair<u32, int> id(scan_code, scan_code ? 0 : key_event->key());
+
+		if (event->type() == QEvent::KeyPress)
+		{
+			m_pressed_keys[id] = keyboard_pad_handler::GetKeyName(key_event, false);
+		}
+		else
+		{
+			m_pressed_keys.erase(id);
+		}
+		break;
+	}
+	case QEvent::MouseButtonPress:
+	case QEvent::MouseButtonRelease:
+	case QEvent::MouseMove:
+	{
+		const Qt::MouseButtons mouse_buttons = static_cast<const QMouseEvent*>(event)->buttons();
+
+		if (m_pressed_mouse_buttons == mouse_buttons)
+		{
+			return;
+		}
+
+		m_pressed_mouse_buttons = mouse_buttons;
+		break;
+	}
+	case QEvent::FocusOut:
+	{
+		m_pressed_keys.clear();
+		m_pressed_mouse_buttons = Qt::NoButton;
+		break;
+	}
+	default:
+		return;
+	}
+
+	std::set<std::string> pressed_names;
+
+	for (const auto& [id, name] : m_pressed_keys)
+	{
+		pressed_names.insert(name);
+	}
+
+	for (u32 button = Qt::LeftButton; button <= Qt::MaxMouseButton; button <<= 1)
+	{
+		if (m_pressed_mouse_buttons.testFlag(static_cast<Qt::MouseButton>(button)))
+		{
+			pressed_names.insert(keyboard_pad_handler::GetMouseName(static_cast<u32>(mouse::button) + button));
+		}
+	}
+
+	std::set<u32> pressed_ids;
+
+	for (const u32 id : s_preview_buttons)
+	{
+		const std::vector<pad::combo> combos = cfg_pad::get_combos(m_cfg_entries[id].button_string());
+
+		if (std::any_of(combos.cbegin(), combos.cend(), [&pressed_names](const pad::combo& combo)
+			{
+				const auto& names = combo.buttons();
+				return !names.empty() && std::all_of(names.cbegin(), names.cend(), [&pressed_names](const std::string& name) { return pressed_names.contains(name); });
+			}))
+		{
+			pressed_ids.insert(id);
+		}
+	}
+
+	HighlightButtons(std::move(pressed_ids));
 }
 
 void pad_settings_dialog::keyPressEvent(QKeyEvent* keyEvent)
@@ -1259,6 +1640,19 @@ void pad_settings_dialog::mouseMoveEvent(QMouseEvent* event)
 
 bool pad_settings_dialog::eventFilter(QObject* object, QEvent* event)
 {
+	if (object == windowHandle())
+	{
+		if (event->type() == QEvent::DevicePixelRatioChange)
+		{
+			// The previews are painted at the resolution of the screen
+			UpdateControllerPixmap();
+			RepaintTriggerPreviews();
+		}
+
+		HandleKeyboardPreview(event);
+		return false;
+	}
+
 	// Input events of the skateboard window don't propagate to this dialog, so we have to forward them while remapping a button
 	if (object == m_skateboard_dialog && m_button_id != button_ids::id_pad_begin)
 	{
@@ -1318,22 +1712,16 @@ bool pad_settings_dialog::eventFilter(QObject* object, QEvent* event)
 		break;
 	}
 	case QEvent::Enter:
-	{
-		if (ui->l_description && m_descriptions.contains(object))
-		{
-			// Check for visibility when entering a widget (needed in case of overlapping widgets in a QStackedWidget for example)
-			if (const auto widget = qobject_cast<QWidget*>(object); widget && widget->isVisible())
-			{
-				ui->l_description->setText(m_descriptions[object]);
-			}
-		}
-		break;
-	}
 	case QEvent::Leave:
 	{
-		if (ui->l_description && m_descriptions.contains(object))
+		// Qt sends the leave events from the innermost widget outwards and then the enter events from the outermost widget inwards,
+		// so the last event always comes from the innermost subscribed widget under the mouse cursor or from the parent of a widget that was left.
+		if (m_descriptions.contains(object))
 		{
-			ui->l_description->setText(m_description);
+			if (QWidget* widget = qobject_cast<QWidget*>(object))
+			{
+				UpdateDescription(event->type() == QEvent::Enter ? widget : widget->parentWidget());
+			}
 		}
 		break;
 	}
@@ -1382,11 +1770,9 @@ void pad_settings_dialog::UpdateLabels(bool is_reset)
 		ui->chb_vibration_switch->setChecked(cfg.switch_vibration_motors.get());
 
 		// Update Trigger Thresholds
-		ui->preview_trigger_left->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_left->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_left->setValue(cfg.ltriggerthreshold);
 
-		ui->preview_trigger_right->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_right->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_right->setValue(cfg.rtriggerthreshold);
 
@@ -1458,6 +1844,8 @@ void pad_settings_dialog::UpdateLabels(bool is_reset)
 		RepaintPreviewLabel(ui->preview_stick_left, ui->slider_stick_left->value(), ui->anti_deadzone_slider_stick_left->value(), ui->slider_stick_left->size().width(), m_lx, m_ly, cfg.lpadsquircling, cfg.lstickmultiplier / 100.0);
 		RepaintPreviewLabel(ui->preview_stick_right, ui->slider_stick_right->value(), ui->anti_deadzone_slider_stick_right->value(), ui->slider_stick_right->size().width(), m_rx, m_ry, cfg.rpadsquircling, cfg.rstickmultiplier / 100.0);
 
+		RepaintTriggerPreviews();
+
 		// Update orientation toggle
 		ui->cb_orientation_toggle->setChecked(cfg.orientation_enabled.get());
 
@@ -1480,8 +1868,8 @@ void pad_settings_dialog::UpdateLabels(bool is_reset)
 		// Apply stored/default LED settings to the device
 		SetPadData(0, 0);
 
-		// Enable battery and LED group box
-		ui->gb_battery->setVisible(m_enable_battery || m_enable_led);
+		// Enable battery and LED widgets
+		ui->widget_battery->setVisible(m_enable_battery || m_enable_led);
 	}
 
 	for (auto& [id, button] : m_cfg_entries)
@@ -1517,7 +1905,7 @@ void pad_settings_dialog::SwitchButtons(bool is_enabled)
 	ui->gb_stick_deadzones->setEnabled(is_enabled && m_enable_deadzones);
 	ui->gb_stick_anti_deadzones->setEnabled(is_enabled && m_enable_deadzones);
 	ui->gb_triggers->setEnabled(is_enabled && m_enable_deadzones);
-	ui->gb_battery->setEnabled(is_enabled && (m_enable_battery || m_enable_led));
+	ui->widget_battery->setEnabled(is_enabled && (m_enable_battery || m_enable_led));
 	ui->pb_battery->setEnabled(is_enabled && m_enable_battery);
 	ui->b_led_settings->setEnabled(is_enabled && m_enable_led);
 	ui->gb_mouse_movement->setEnabled(is_enabled && m_handler->m_type == pad_handler::keyboard);
@@ -1526,7 +1914,7 @@ void pad_settings_dialog::SwitchButtons(bool is_enabled)
 	ui->gb_stick_lerp->setEnabled(is_enabled && m_handler->m_type == pad_handler::keyboard);
 	ui->chooseClass->setEnabled(is_enabled && ui->chooseClass->count() > 0);
 	ui->chooseProduct->setEnabled(is_enabled && ui->chooseProduct->count() > 0);
-	ui->buttonBox->button(QDialogButtonBox::Reset)->setEnabled(is_enabled && m_handler->m_type != pad_handler::keyboard);
+	ui->b_filter_noise->setEnabled(is_enabled && m_handler->m_type != pad_handler::keyboard);
 
 	for (int i = button_ids::id_pad_begin + 1; i < button_ids::id_pad_end; i++)
 	{
@@ -1585,6 +1973,9 @@ void pad_settings_dialog::OnPadButtonClicked(int id)
 	{
 		but->setFocusPolicy(Qt::ClickFocus);
 	}
+
+	ui->b_filter_noise->setFocusPolicy(Qt::ClickFocus);
+	ui->b_restore_defaults->setFocusPolicy(Qt::ClickFocus);
 
 	ui->tabWidget->setFocusPolicy(Qt::ClickFocus);
 	ui->scrollArea->setFocusPolicy(Qt::ClickFocus);
@@ -1735,13 +2126,18 @@ void pad_settings_dialog::ChangeHandler()
 	case pad_handler::evdev: m_description = tooltips.gamepad_settings.evdev; break;
 #endif
 	}
-	ui->l_description->setText(m_description);
+	UpdateDescription(m_description_widget);
 
 	// Reset parameters
 	m_lx = 0;
 	m_ly = 0;
 	m_rx = 0;
 	m_ry = 0;
+	m_trigger_left = 0;
+	m_trigger_right = 0;
+	m_pressed_keys.clear();
+	m_pressed_mouse_buttons = Qt::NoButton;
+	HighlightButtons({});
 
 	// Enable Capabilities
 	m_enable_led = m_handler->has_led();
@@ -1757,6 +2153,9 @@ void pad_settings_dialog::ChangeHandler()
 	// Change our contextual widgets
 	ui->left_stack->setCurrentIndex((m_handler->m_type == pad_handler::keyboard) ? 1 : 0);
 	ui->right_stack->setCurrentIndex((m_handler->m_type == pad_handler::keyboard) ? 1 : 0);
+	ui->widget_preview_triggers->setVisible(m_handler->m_type != pad_handler::keyboard);
+	ui->widget_preview_sticks->setVisible(m_handler->m_type != pad_handler::keyboard);
+	ui->chb_show_emulated_values->setVisible(m_handler->m_type != pad_handler::keyboard);
 	ui->gb_pressure_intensity->setVisible(m_handler->has_pressure_intensity_button());
 	ui->gb_analog_limiter->setVisible(m_handler->has_analog_limiter_button());
 	ui->gb_orientation_reset->setVisible(m_handler->has_orientation());
@@ -1876,7 +2275,7 @@ void pad_settings_dialog::ChangeHandler()
 	// Enable configuration if possible
 	SwitchButtons(config_enabled && m_handler->m_type == pad_handler::keyboard);
 
-	ui->buttonBox->button(QDialogButtonBox::RestoreDefaults)->setEnabled(!is_ldd_pad);
+	ui->b_restore_defaults->setEnabled(!is_ldd_pad);
 	ui->chooseDevice->setEnabled(config_enabled && ui->chooseDevice->count() > 0);
 	ui->chooseHandler->setEnabled(!is_ldd_pad && ui->chooseHandler->count() > 0);
 
@@ -2539,15 +2938,96 @@ void pad_settings_dialog::ResizeDialog()
 	const QSize buttons_size(0, ui->buttonBox->sizeHint().height());
 	const QSize tabwidget_size = ui->tabWidget->sizeHint();
 
+	const QSize description_size(0, ui->gb_description->sizeHint().height());
+
 	// Spacing
-	const int nr_of_spacings = 1; // Number of widgets - 1
+	const int nr_of_spacings = 2; // Number of widgets - 1
 	const QSize spacing_size(0, layout()->spacing() * nr_of_spacings);
 
 	// Margins
 	const auto margins = layout()->contentsMargins();
 	const QSize margin_size(margins.left() + margins.right(), margins.top() + margins.bottom());
 
-	resize(tabwidget_size + buttons_size + margin_size + spacing_size);
+	// Don't exceed the screen. The scroll area takes care of the rest.
+	const QSize title_bar_size(0, style()->pixelMetric(QStyle::PM_TitleBarHeight));
+	const QSize max_size = screen()->availableSize() - title_bar_size;
+
+	resize((tabwidget_size + description_size + buttons_size + margin_size + spacing_size).boundedTo(max_size));
+}
+
+void pad_settings_dialog::UpdateDescription(QWidget* widget)
+{
+	// Subscribed widgets can contain other subscribed widgets, so the innermost one is used.
+	// A button inside a subscribed group box also shows the description of the group box.
+	m_description_widget = widget;
+
+	QString description;
+
+	for (; widget; widget = widget->parentWidget())
+	{
+		const auto it = m_descriptions.constFind(widget);
+
+		if (it == m_descriptions.cend() || !widget->isVisible())
+		{
+			continue;
+		}
+
+		if (!description.isEmpty())
+		{
+			description = it.value() + QStringLiteral("<br><br>") + description;
+			break;
+		}
+
+		description = it.value();
+
+		if (const auto button = qobject_cast<QAbstractButton*>(widget); !button || m_pad_buttons->id(button) < 0)
+		{
+			break;
+		}
+	}
+
+	SetDescription(description.isEmpty() ? m_description : description);
+}
+
+void pad_settings_dialog::SetDescription(const QString& description)
+{
+	if (ui->l_description->text() == description)
+	{
+		return;
+	}
+
+	ui->l_description->setText(description);
+	ui->description_scroll_area->verticalScrollBar()->setValue(0);
+	m_description_pause_ticks = 0;
+	m_description_at_end = false;
+}
+
+void pad_settings_dialog::ScrollDescription()
+{
+	// Same timing as auto_scroll_label
+	constexpr int pause_tick_count = 50;
+
+	QScrollBar* scroll_bar = ui->description_scroll_area->verticalScrollBar();
+
+	if (m_description_pause_ticks < pause_tick_count)
+	{
+		m_description_pause_ticks++;
+		return;
+	}
+
+	scroll_bar->setValue(scroll_bar->value() + 1);
+
+	if (scroll_bar->value() >= scroll_bar->maximum())
+	{
+		m_description_pause_ticks = 0;
+
+		if (m_description_at_end)
+		{
+			scroll_bar->setValue(0);
+		}
+
+		m_description_at_end = !m_description_at_end;
+	}
 }
 
 void pad_settings_dialog::SubscribeTooltip(QObject* object, const QString& tooltip)
@@ -2562,6 +3042,12 @@ void pad_settings_dialog::SubscribeTooltips()
 	// Localized tooltips
 	const Tooltips tooltips;
 
+	if (m_title_id.empty())
+	{
+		SubscribeTooltip(ui->widget_config_files, tooltips.gamepad_settings.config_files_global);
+	}
+	SubscribeTooltip(ui->gb_filters, tooltips.gamepad_settings.filters);
+
 	SubscribeTooltip(ui->gb_orientation_reset, tooltips.gamepad_settings.orientation_reset);
 	SubscribeTooltip(ui->gb_analog_limiter, tooltips.gamepad_settings.analog_limiter);
 	SubscribeTooltip(ui->gb_skateboard, tooltips.gamepad_settings.skateboard_buttons);
@@ -2573,7 +3059,9 @@ void pad_settings_dialog::SubscribeTooltips()
 	SubscribeTooltip(ui->gb_motion_controls, tooltips.gamepad_settings.motion_controls);
 	SubscribeTooltip(ui->gb_stick_deadzones, tooltips.gamepad_settings.stick_deadzones);
 	SubscribeTooltip(ui->gb_stick_anti_deadzones, tooltips.gamepad_settings.stick_deadzones);
-	SubscribeTooltip(ui->gb_stick_preview, tooltips.gamepad_settings.emulated_preview);
+	SubscribeTooltip(ui->gb_preview, tooltips.gamepad_settings.emulated_preview);
+	SubscribeTooltip(ui->l_controller, tooltips.gamepad_settings.button_preview);
+	SubscribeTooltip(ui->widget_battery, tooltips.gamepad_settings.battery_and_led);
 	SubscribeTooltip(ui->gb_triggers, tooltips.gamepad_settings.trigger_deadzones);
 	SubscribeTooltip(ui->gb_stick_lerp, tooltips.gamepad_settings.stick_lerp);
 	SubscribeTooltip(ui->gb_mouse_accel, tooltips.gamepad_settings.mouse_acceleration);

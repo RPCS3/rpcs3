@@ -408,7 +408,7 @@ PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const s
 
 	pad_preview_values preview_values{};
 
-	if (buttons.size() == 10)
+	if (buttons.size() >= 10)
 	{
 		preview_values[0] = find_value(buttons[0]);                          // Left Trigger
 		preview_values[1] = find_value(buttons[1]);                          // Right Trigger
@@ -418,11 +418,58 @@ PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const s
 		preview_values[5] = find_value(buttons[9]) - find_value(buttons[8]); // Right Stick Y
 	}
 
+	std::vector<bool> pressed_mappings;
+
+	if (callback)
+	{
+		if (m_preview_mapping_strings != buttons)
+		{
+			m_preview_mapping_strings = buttons;
+			m_preview_mapping_combos.clear();
+			m_preview_mapping_combos.reserve(buttons.size());
+
+			for (const std::string& button : buttons)
+			{
+				std::vector<preview_combo>& combos = m_preview_mapping_combos.emplace_back();
+
+				for (const pad::combo& combo : cfg_pad::get_combos(button))
+				{
+					preview_combo codes{ find_key_codes(rev_axis_list, combo), find_key_codes(axis_list, combo), find_key_codes(button_list, combo) };
+
+					// A combo without any known key can't be pressed
+					if (!codes.rev_axes.empty() || !codes.axes.empty() || !codes.buttons.empty())
+					{
+						combos.push_back(std::move(codes));
+					}
+				}
+			}
+		}
+
+		const auto all_pressed = [&data](const std::set<u32>& codes, bool dir)
+		{
+			return std::all_of(codes.cbegin(), codes.cend(), [&](u32 code)
+			{
+				const auto it = data.find(code);
+				return it != data.cend() && it->second.second == dir && it->second.first > button_press_threshold;
+			});
+		};
+
+		pressed_mappings.reserve(m_preview_mapping_combos.size());
+
+		for (const std::vector<preview_combo>& combos : m_preview_mapping_combos)
+		{
+			pressed_mappings.push_back(std::any_of(combos.cbegin(), combos.cend(), [&](const preview_combo& codes)
+			{
+				return all_pressed(codes.rev_axes, true) && all_pressed(codes.axes, false) && all_pressed(codes.buttons, false);
+			}));
+		}
+	}
+
 	// return if nothing new has happened. ignore this to get the current state for blacklist or reset_input
 	if (call_type != gui_call_type::blacklist && call_type != gui_call_type::reset_input && !has_new_event)
 	{
 		if (callback)
-			callback({}, {}, padId, 0, std::move(preview_values), get_capabilities(padId));
+			callback({}, {}, padId, 0, std::move(preview_values), std::move(pressed_mappings), get_capabilities(padId));
 		return connection::no_data;
 	}
 
@@ -557,7 +604,7 @@ PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const s
 	{
 		pad_capabilities capabilities = get_capabilities(padId);
 
-		callback(std::move(pressed_buttons), std::move(pressed_sticks), padId, 0, std::move(preview_values), std::move(capabilities));
+		callback(std::move(pressed_buttons), std::move(pressed_sticks), padId, 0, std::move(preview_values), std::move(pressed_mappings), std::move(capabilities));
 	}
 
 	return connection::connected;

@@ -388,13 +388,59 @@ PadHandlerBase::connection PadHandlerBase::get_next_button_press(const std::stri
 	if (callback)
 	{
 		pad_preview_values preview_values = get_preview_values(data, buttons);
+		std::vector<bool> pressed_mappings = get_pressed_mappings(device, data, buttons);
 		pad_capabilities capabilities = get_capabilities(pad_id);
 		const u32 battery_level = get_battery_level(pad_id);
 
-		callback(std::move(pressed_buttons), std::move(pressed_sticks), pad_id, battery_level, std::move(preview_values), std::move(capabilities));
+		callback(std::move(pressed_buttons), std::move(pressed_sticks), pad_id, battery_level, std::move(preview_values), std::move(pressed_mappings), std::move(capabilities));
 	}
 
 	return status;
+}
+
+std::vector<bool> PadHandlerBase::get_pressed_mappings(const std::shared_ptr<PadDevice>& device, const std::unordered_map<u32, u16>& data, const std::vector<std::string>& buttons)
+{
+	const auto is_pressed = [&](u32 code)
+	{
+		const auto it = data.find(code);
+		if (it == data.cend())
+			return false;
+
+		// Scale the button threshold to the range of the input
+		u32 range = 255;
+
+		if (get_is_left_trigger(device, code) || get_is_right_trigger(device, code))
+			range = trigger_max;
+		else if (get_is_left_stick(device, code) || get_is_right_stick(device, code))
+			range = thumb_max;
+
+		return it->second > range * button_press_threshold / 255;
+	};
+
+	if (m_pressed_mappings_buttons != buttons)
+	{
+		m_pressed_mappings_buttons = buttons;
+		m_pressed_mappings_combos.clear();
+		m_pressed_mappings_combos.reserve(buttons.size());
+
+		for (const std::string& button : buttons)
+		{
+			m_pressed_mappings_combos.push_back(find_key_combos(button_list, button));
+		}
+	}
+
+	std::vector<bool> pressed_mappings;
+	pressed_mappings.reserve(m_pressed_mappings_combos.size());
+
+	for (const std::vector<std::set<u32>>& combos : m_pressed_mappings_combos)
+	{
+		pressed_mappings.push_back(std::any_of(combos.cbegin(), combos.cend(), [&](const std::set<u32>& combo)
+		{
+			return std::all_of(combo.cbegin(), combo.cend(), is_pressed);
+		}));
+	}
+
+	return pressed_mappings;
 }
 
 void PadHandlerBase::get_motion_sensors(const std::string& pad_id, const motion_callback& callback, const motion_fail_callback& fail_callback, motion_preview_values preview_values, const std::array<AnalogSensor, 4>& /*sensors*/)
