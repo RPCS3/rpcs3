@@ -184,6 +184,7 @@
     <ClCompile Include="Input\camera_video_sink.cpp" />
     <ClCompile Include="Input\dualsense_pad_handler.cpp" />
     <ClCompile Include="Input\gui_pad_thread.cpp" />
+    <ClCompile Include="Input\bluetooth_disconnect.cpp" />
     <ClCompile Include="Input\hid_instance.cpp" />
     <ClCompile Include="Input\hid_pad_handler.cpp" />
     <ClCompile Include="Input\mouse_gyro_handler.cpp" />
@@ -982,6 +983,7 @@
     <ClInclude Include="Input\dualsense_pad_handler.h" />
     <ClInclude Include="Input\evdev_joystick_handler.h" />
     <ClInclude Include="Input\gui_pad_thread.h" />
+    <ClInclude Include="Input\bluetooth_disconnect.h" />
     <ClInclude Include="Input\hid_instance.h" />
     <ClInclude Include="Input\hid_pad_handler.h" />
     <ClInclude Include="Input\keyboard_pad_handler.h" />

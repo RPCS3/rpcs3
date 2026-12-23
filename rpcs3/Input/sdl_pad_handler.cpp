@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include "sdl_pad_handler.h"
 #include "sdl_instance.h"
+#include "bluetooth_disconnect.h"
 #include "Emu/system_utils.hpp"
 #include "Emu/system_config.h"
 
@@ -235,6 +236,12 @@ SDLDevice::sdl_info sdl_pad_handler::get_sdl_info(SDL_JoystickID id)
 	if (const char* serial = SDL_GetGamepadSerial(info.gamepad))
 	{
 		info.serial = serial;
+	}
+
+	if (SDL_GetGamepadConnectionState(info.gamepad) != SDL_JOYSTICK_CONNECTION_WIRED)
+	{
+		// Remember the controller, so that it can be disconnected on exit
+		bluetooth::register_controller(info.serial, info.path);
 	}
 
 	const SDL_PropertiesID property_id = SDL_GetGamepadProperties(info.gamepad);
