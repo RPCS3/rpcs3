@@ -59,146 +59,46 @@
          <number>5</number>
         </property>
         <item>
-         <layout class="QHBoxLayout" name="topLayout" stretch="1,1,0,1">
-          <item>
-           <widget class="QGroupBox" name="gb_handlers">
-            <property name="title">
-             <string>Handlers</string>
-            </property>
-            <layout class="QHBoxLayout" name="gb_handlers_layout">
-             <property name="leftMargin">
-              <number>5</number>
-             </property>
-             <property name="topMargin">
-              <number>5</number>
-             </property>
-             <property name="rightMargin">
-              <number>5</number>
-             </property>
-             <property name="bottomMargin">
-              <number>5</number>
-             </property>
-             <item>
-              <widget class="QComboBox" name="chooseHandler"/>
-             </item>
-             <item>
-              <widget class="QPushButton" name="b_refresh">
-               <property name="text">
-                <string>Refresh</string>
-               </property>
-               <property name="autoDefault">
-                <bool>false</bool>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </widget>
-          </item>
-          <item>
-           <widget class="QGroupBox" name="gb_devices">
-            <property name="title">
-             <string>Devices</string>
-            </property>
-            <layout class="QHBoxLayout" name="gb_devices_layout">
-             <property name="leftMargin">
-              <number>5</number>
-             </property>
-             <property name="topMargin">
-              <number>5</number>
-             </property>
-             <property name="rightMargin">
-              <number>5</number>
-             </property>
-             <property name="bottomMargin">
-              <number>5</number>
-             </property>
-             <item>
-              <widget class="QComboBox" name="chooseDevice"/>
-             </item>
-            </layout>
-           </widget>
-          </item>
-          <item>
-           <widget class="QGroupBox" name="gb_motion_controls">
-            <property name="title">
-             <string>Motion Controls</string>
-            </property>
-            <layout class="QHBoxLayout" name="gb_buddy_device_layout">
-             <property name="leftMargin">
-              <number>5</number>
-             </property>
-             <property name="topMargin">
-              <number>5</number>
-             </property>
-             <property name="rightMargin">
-              <number>5</number>
-             </property>
-             <property name="bottomMargin">
-              <number>5</number>
-             </property>
-             <item>
-              <widget class="QPushButton" name="b_motion_controls">
-               <property name="text">
-                <string>Configure</string>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </widget>
-          </item>
-          <item>
-           <widget class="QGroupBox" name="gb_config_files">
-            <property name="title">
-             <string>Configuration Files</string>
-            </property>
-            <layout class="QHBoxLayout" name="gb_config_files_layout">
-             <property name="leftMargin">
-              <number>5</number>
-             </property>
-             <property name="topMargin">
-              <number>5</number>
-             </property>
-             <property name="rightMargin">
-              <number>5</number>
-             </property>
-             <property name="bottomMargin">
-              <number>5</number>
-             </property>
-             <item>
-              <widget class="QComboBox" name="chooseConfig"/>
-             </item>
-             <item>
-              <widget class="QPushButton" name="b_addConfig">
-               <property name="text">
-                <string>Add New</string>
-               </property>
-               <property name="autoDefault">
-                <bool>false</bool>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="b_remConfig">
-               <property name="text">
-                <string>Remove</string>
-               </property>
-               <property name="autoDefault">
-                <bool>false</bool>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </widget>
-          </item>
-         </layout>
-        </item>
-        <item>
          <layout class="QHBoxLayout" name="bottomLayout">
           <item>
            <layout class="QVBoxLayout" name="verticalLayout_left">
             <property name="spacing">
              <number>5</number>
             </property>
+            <item>
+             <widget class="QGroupBox" name="gb_handlers">
+              <property name="title">
+               <string>Handlers</string>
+              </property>
+              <layout class="QHBoxLayout" name="gb_handlers_layout">
+               <property name="leftMargin">
+                <number>5</number>
+               </property>
+               <property name="topMargin">
+                <number>5</number>
+               </property>
+               <property name="rightMargin">
+                <number>5</number>
+               </property>
+               <property name="bottomMargin">
+                <number>5</number>
+               </property>
+               <item>
+                <widget class="QComboBox" name="chooseHandler"/>
+               </item>
+               <item>
+                <widget class="QPushButton" name="b_refresh">
+                 <property name="text">
+                  <string>Refresh</string>
+                 </property>
+                 <property name="autoDefault">
+                  <bool>false</bool>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
             <item>
              <widget class="QGroupBox" name="gb_dpad">
               <property name="title">
@@ -900,12 +800,6 @@
                 </property>
                 <item>
                  <widget class="QGroupBox" name="gb_triggers">
-                  <property name="minimumSize">
-                   <size>
-                    <width>0</width>
-                    <height>80</height>
-                   </size>
-                  </property>
                   <property name="title">
                    <string>Trigger Thresholds</string>
                   </property>
@@ -945,27 +839,6 @@
                        </item>
                       </layout>
                      </item>
-                     <item>
-                      <layout class="QHBoxLayout" name="preview_trigger_left_layout">
-                       <item>
-                        <widget class="QSlider" name="preview_trigger_left">
-                         <property name="orientation">
-                          <enum>Qt::Orientation::Horizontal</enum>
-                         </property>
-                        </widget>
-                       </item>
-                       <item>
-                        <widget class="QLabel" name="preview_trigger_left_label">
-                         <property name="text">
-                          <string>0</string>
-                         </property>
-                         <property name="alignment">
-                          <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
-                         </property>
-                        </widget>
-                       </item>
-                      </layout>
-                     </item>
                     </layout>
                    </item>
                    <item>
@@ -981,27 +854,6 @@
                        </item>
                        <item>
                         <widget class="QLabel" name="slider_trigger_right_label">
-                         <property name="text">
-                          <string>0</string>
-                         </property>
-                         <property name="alignment">
-                          <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
-                         </property>
-                        </widget>
-                       </item>
-                      </layout>
-                     </item>
-                     <item>
-                      <layout class="QHBoxLayout" name="preview_trigger_right_layout">
-                       <item>
-                        <widget class="QSlider" name="preview_trigger_right">
-                         <property name="orientation">
-                          <enum>Qt::Orientation::Horizontal</enum>
-                         </property>
-                        </widget>
-                       </item>
-                       <item>
-                        <widget class="QLabel" name="preview_trigger_right_label">
                          <property name="text">
                           <string>0</string>
                          </property>
@@ -1331,8 +1183,71 @@
           <item>
            <layout class="QVBoxLayout" name="verticalLayout_middle" stretch="0,0,0,0,0,1">
             <property name="spacing">
-             <number>0</number>
+             <number>5</number>
             </property>
+            <item>
+             <layout class="QHBoxLayout" name="layout_devices" stretch="1,0">
+              <item>
+               <widget class="QGroupBox" name="gb_devices">
+                <property name="title">
+                 <string>Devices</string>
+                </property>
+                <layout class="QHBoxLayout" name="gb_devices_layout">
+                 <property name="leftMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>5</number>
+                 </property>
+                 <item>
+                  <widget class="QComboBox" name="chooseDevice">
+                   <property name="sizeAdjustPolicy">
+                    <enum>QComboBox::SizeAdjustPolicy::AdjustToMinimumContentsLengthWithIcon</enum>
+                   </property>
+                   <property name="minimumContentsLength">
+                    <number>10</number>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+              </item>
+              <item>
+               <widget class="QGroupBox" name="gb_motion_controls">
+                <property name="title">
+                 <string>Motion Controls</string>
+                </property>
+                <layout class="QHBoxLayout" name="gb_buddy_device_layout">
+                 <property name="leftMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>5</number>
+                 </property>
+                 <item>
+                  <widget class="QPushButton" name="b_motion_controls">
+                   <property name="text">
+                    <string>Configure</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+              </item>
+             </layout>
+            </item>
             <item>
              <layout class="QHBoxLayout" name="layout_middle_top">
               <property name="spacing">
@@ -1340,6 +1255,9 @@
               </property>
               <item>
                <layout class="QVBoxLayout" name="layout_l1_l2">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
                 <item>
                  <widget class="QGroupBox" name="gb_l1">
                   <property name="title">
@@ -1402,10 +1320,26 @@
                   </layout>
                  </widget>
                 </item>
+                <item>
+                 <spacer name="spacer_l1_l2">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Vertical</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>0</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
                </layout>
               </item>
               <item>
                <layout class="QVBoxLayout" name="layout_system_buttons">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
                 <item>
                  <layout class="QHBoxLayout" name="layout_select_start">
                   <property name="spacing">
@@ -1579,10 +1513,108 @@
                   </layout>
                  </widget>
                 </item>
+                <item>
+                 <layout class="QHBoxLayout" name="layout_middle_bottom">
+                  <property name="spacing">
+                   <number>10</number>
+                  </property>
+                  <item>
+                   <spacer name="spacer_middle_bottom_left">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item>
+                   <widget class="QGroupBox" name="gb_l3">
+                    <property name="title">
+                     <string>L3</string>
+                    </property>
+                    <layout class="QVBoxLayout" name="gb_l3_layout">
+                     <property name="leftMargin">
+                      <number>5</number>
+                     </property>
+                     <property name="topMargin">
+                      <number>5</number>
+                     </property>
+                     <property name="rightMargin">
+                      <number>5</number>
+                     </property>
+                     <property name="bottomMargin">
+                      <number>5</number>
+                     </property>
+                     <item>
+                      <widget class="QPushButton" name="b_shift_l3">
+                       <property name="text">
+                        <string>F</string>
+                       </property>
+                       <property name="autoDefault">
+                        <bool>false</bool>
+                       </property>
+                      </widget>
+                     </item>
+                    </layout>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QGroupBox" name="gb_r3">
+                    <property name="title">
+                     <string>R3</string>
+                    </property>
+                    <layout class="QVBoxLayout" name="gb_r3_layout">
+                     <property name="leftMargin">
+                      <number>5</number>
+                     </property>
+                     <property name="topMargin">
+                      <number>5</number>
+                     </property>
+                     <property name="rightMargin">
+                      <number>5</number>
+                     </property>
+                     <property name="bottomMargin">
+                      <number>5</number>
+                     </property>
+                     <item>
+                      <widget class="QPushButton" name="b_shift_r3">
+                       <property name="text">
+                        <string>G</string>
+                       </property>
+                       <property name="autoDefault">
+                        <bool>false</bool>
+                       </property>
+                      </widget>
+                     </item>
+                    </layout>
+                   </widget>
+                  </item>
+                  <item>
+                   <spacer name="spacer_middle_bottom_right">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                 </layout>
+                </item>
                </layout>
               </item>
               <item>
                <layout class="QVBoxLayout" name="layout_r1_r2">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
                 <item>
                  <widget class="QGroupBox" name="gb_r1">
                   <property name="title">
@@ -1645,47 +1677,427 @@
                   </layout>
                  </widget>
                 </item>
+                <item>
+                 <spacer name="spacer_r1_r2">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Vertical</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>0</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
                </layout>
               </item>
              </layout>
             </item>
             <item>
-             <widget class="QWidget" name="widget_controller" native="true">
-              <property name="minimumSize">
-               <size>
-                <width>0</width>
-                <height>200</height>
-               </size>
+             <widget class="QGroupBox" name="gb_preview">
+              <property name="title">
+               <string>Input Preview</string>
               </property>
-              <layout class="QHBoxLayout" name="widget_controller_layout">
+              <layout class="QVBoxLayout" name="gb_preview_layout">
                <property name="leftMargin">
-                <number>0</number>
+                <number>5</number>
                </property>
                <property name="topMargin">
-                <number>0</number>
+                <number>5</number>
                </property>
                <property name="rightMargin">
-                <number>0</number>
+                <number>5</number>
                </property>
                <property name="bottomMargin">
-                <number>0</number>
+                <number>5</number>
                </property>
-               <item>
-                <widget class="QLabel" name="l_controller">
-                 <property name="maximumSize">
+               <item alignment="Qt::AlignmentFlag::AlignHCenter">
+                <widget class="QWidget" name="widget_controller" native="true">
+                 <property name="minimumSize">
                   <size>
-                   <width>415</width>
-                   <height>256</height>
+                   <width>400</width>
+                   <height>0</height>
                   </size>
                  </property>
-                 <property name="pixmap">
-                  <pixmap resource="../resources.qrc">:/Icons/DualShock_3.svg</pixmap>
+                 <property name="maximumSize">
+                  <size>
+                   <width>400</width>
+                   <height>16777215</height>
+                  </size>
                  </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
+                 <property name="styleSheet">
+                  <string notr="true">QLabel, QWidget#widget_preview_triggers, QWidget#widget_preview_sticks, QWidget#widget_battery { background: transparent; }
+QLabel#l_battery { color: black; }
+QLabel#l_controller { padding: 0px; margin: 0px; border: none; }</string>
                  </property>
-                 <property name="alignment">
-                  <set>Qt::AlignmentFlag::AlignBottom|Qt::AlignmentFlag::AlignHCenter</set>
+                 <layout class="QGridLayout" name="widget_controller_layout" rowstretch="1,0,0,0,0" rowminimumheight="0,38,159,53,0">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="spacing">
+                   <number>0</number>
+                  </property>
+                  <item row="1" column="0" rowspan="3">
+                   <widget class="QLabel" name="l_controller">
+                    <property name="minimumSize">
+                     <size>
+                      <width>400</width>
+                      <height>250</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>400</width>
+                      <height>250</height>
+                     </size>
+                    </property>
+                    <property name="pixmap">
+                     <pixmap resource="../resources.qrc">:/Icons/DualShock_3.svg</pixmap>
+                    </property>
+                    <property name="scaledContents">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="0" column="0" alignment="Qt::AlignmentFlag::AlignBottom">
+                   <widget class="QWidget" name="widget_preview_triggers" native="true">
+                    <layout class="QHBoxLayout" name="widget_preview_triggers_layout">
+                     <property name="spacing">
+                      <number>0</number>
+                     </property>
+                     <property name="leftMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="topMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="rightMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="bottomMargin">
+                      <number>5</number>
+                     </property>
+                     <item>
+                      <spacer name="spacer_preview_triggers_left">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="sizeType">
+                        <enum>QSizePolicy::Policy::Fixed</enum>
+                       </property>
+                       <property name="sizeHint" stdset="0">
+                        <size>
+                         <width>33</width>
+                         <height>0</height>
+                        </size>
+                       </property>
+                      </spacer>
+                     </item>
+                     <item>
+                      <layout class="QVBoxLayout" name="preview_trigger_left_layout">
+                       <property name="spacing">
+                        <number>2</number>
+                       </property>
+                       <item>
+                        <widget class="QLabel" name="preview_trigger_left_label">
+                         <property name="minimumSize">
+                          <size>
+                           <width>100</width>
+                           <height>0</height>
+                          </size>
+                         </property>
+                         <property name="maximumSize">
+                          <size>
+                           <width>100</width>
+                           <height>16777215</height>
+                          </size>
+                         </property>
+                         <property name="text">
+                          <string>0</string>
+                         </property>
+                         <property name="alignment">
+                          <set>Qt::AlignmentFlag::AlignCenter</set>
+                         </property>
+                        </widget>
+                       </item>
+                       <item alignment="Qt::AlignmentFlag::AlignHCenter">
+                        <widget class="QLabel" name="preview_trigger_left">
+                         <property name="minimumSize">
+                          <size>
+                           <width>100</width>
+                           <height>10</height>
+                          </size>
+                         </property>
+                         <property name="maximumSize">
+                          <size>
+                           <width>100</width>
+                           <height>10</height>
+                          </size>
+                         </property>
+                         <property name="text">
+                          <string/>
+                         </property>
+                        </widget>
+                       </item>
+                      </layout>
+                     </item>
+                     <item>
+                      <spacer name="spacer_preview_triggers_middle">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="sizeType">
+                        <enum>QSizePolicy::Policy::Fixed</enum>
+                       </property>
+                       <property name="sizeHint" stdset="0">
+                        <size>
+                         <width>135</width>
+                         <height>0</height>
+                        </size>
+                       </property>
+                      </spacer>
+                     </item>
+                     <item>
+                      <layout class="QVBoxLayout" name="preview_trigger_right_layout">
+                       <property name="spacing">
+                        <number>2</number>
+                       </property>
+                       <item>
+                        <widget class="QLabel" name="preview_trigger_right_label">
+                         <property name="minimumSize">
+                          <size>
+                           <width>100</width>
+                           <height>0</height>
+                          </size>
+                         </property>
+                         <property name="maximumSize">
+                          <size>
+                           <width>100</width>
+                           <height>16777215</height>
+                          </size>
+                         </property>
+                         <property name="text">
+                          <string>0</string>
+                         </property>
+                         <property name="alignment">
+                          <set>Qt::AlignmentFlag::AlignCenter</set>
+                         </property>
+                        </widget>
+                       </item>
+                       <item alignment="Qt::AlignmentFlag::AlignHCenter">
+                        <widget class="QLabel" name="preview_trigger_right">
+                         <property name="minimumSize">
+                          <size>
+                           <width>100</width>
+                           <height>10</height>
+                          </size>
+                         </property>
+                         <property name="maximumSize">
+                          <size>
+                           <width>100</width>
+                           <height>10</height>
+                          </size>
+                         </property>
+                         <property name="text">
+                          <string/>
+                         </property>
+                        </widget>
+                       </item>
+                      </layout>
+                     </item>
+                     <item>
+                      <spacer name="spacer_preview_triggers_right">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="sizeType">
+                        <enum>QSizePolicy::Policy::Expanding</enum>
+                       </property>
+                       <property name="sizeHint" stdset="0">
+                        <size>
+                         <width>0</width>
+                         <height>0</height>
+                        </size>
+                       </property>
+                      </spacer>
+                     </item>
+                    </layout>
+                   </widget>
+                  </item>
+                  <item row="3" column="0" rowspan="2" alignment="Qt::AlignmentFlag::AlignTop">
+                   <widget class="QWidget" name="widget_preview_sticks" native="true">
+                    <layout class="QHBoxLayout" name="widget_preview_sticks_layout">
+                     <property name="spacing">
+                      <number>0</number>
+                     </property>
+                     <property name="leftMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="topMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="rightMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="bottomMargin">
+                      <number>0</number>
+                     </property>
+                     <item>
+                      <spacer name="spacer_preview_sticks_left">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="sizeType">
+                        <enum>QSizePolicy::Policy::Fixed</enum>
+                       </property>
+                       <property name="sizeHint" stdset="0">
+                        <size>
+                         <width>93</width>
+                         <height>0</height>
+                        </size>
+                       </property>
+                      </spacer>
+                     </item>
+                     <item>
+                      <widget class="QLabel" name="preview_stick_left">
+                       <property name="minimumSize">
+                        <size>
+                         <width>100</width>
+                         <height>100</height>
+                        </size>
+                       </property>
+                       <property name="maximumSize">
+                        <size>
+                         <width>100</width>
+                         <height>100</height>
+                        </size>
+                       </property>
+                       <property name="text">
+                        <string/>
+                       </property>
+                       <property name="alignment">
+                        <set>Qt::AlignmentFlag::AlignCenter</set>
+                       </property>
+                      </widget>
+                     </item>
+                     <item>
+                      <spacer name="spacer_preview_sticks_middle">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="sizeType">
+                        <enum>QSizePolicy::Policy::Fixed</enum>
+                       </property>
+                       <property name="sizeHint" stdset="0">
+                        <size>
+                         <width>15</width>
+                         <height>0</height>
+                        </size>
+                       </property>
+                      </spacer>
+                     </item>
+                     <item>
+                      <widget class="QLabel" name="preview_stick_right">
+                       <property name="minimumSize">
+                        <size>
+                         <width>100</width>
+                         <height>100</height>
+                        </size>
+                       </property>
+                       <property name="maximumSize">
+                        <size>
+                         <width>100</width>
+                         <height>100</height>
+                        </size>
+                       </property>
+                       <property name="text">
+                        <string/>
+                       </property>
+                       <property name="alignment">
+                        <set>Qt::AlignmentFlag::AlignCenter</set>
+                       </property>
+                      </widget>
+                     </item>
+                     <item>
+                      <spacer name="spacer_preview_sticks_right">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="sizeType">
+                        <enum>QSizePolicy::Policy::Expanding</enum>
+                       </property>
+                       <property name="sizeHint" stdset="0">
+                        <size>
+                         <width>0</width>
+                         <height>0</height>
+                        </size>
+                       </property>
+                      </spacer>
+                     </item>
+                    </layout>
+                   </widget>
+                  </item>
+                  <item row="0" column="0" rowspan="2" alignment="Qt::AlignmentFlag::AlignHCenter|Qt::AlignmentFlag::AlignBottom">
+                   <widget class="QWidget" name="widget_battery" native="true">
+                    <property name="minimumSize">
+                     <size>
+                      <width>84</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <layout class="QVBoxLayout" name="widget_battery_layout">
+                     <property name="spacing">
+                      <number>6</number>
+                     </property>
+                     <property name="leftMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="topMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="rightMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="bottomMargin">
+                      <number>14</number>
+                     </property>
+                     <item>
+                      <widget class="QPushButton" name="b_led_settings">
+                       <property name="text">
+                        <string>LED Settings</string>
+                       </property>
+                      </widget>
+                     </item>
+                     <item>
+                      <widget class="QProgressBar" name="pb_battery">
+                       <property name="value">
+                        <number>0</number>
+                       </property>
+                       <property name="alignment">
+                        <set>Qt::AlignmentFlag::AlignCenter</set>
+                       </property>
+                      </widget>
+                     </item>
+                    </layout>
+                   </widget>
+                  </item>
+                 </layout>
+                </widget>
+               </item>
+               <item>
+                <widget class="QCheckBox" name="chb_show_emulated_values">
+                 <property name="text">
+                  <string>Show Emulated Values</string>
                  </property>
                 </widget>
                </item>
@@ -1693,102 +2105,7 @@
              </widget>
             </item>
             <item>
-             <layout class="QHBoxLayout" name="layout_middle_bottom">
-              <property name="spacing">
-               <number>10</number>
-              </property>
-              <item>
-               <spacer name="spacer_middle_bottom_left">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Horizontal</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>40</width>
-                  <height>20</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-              <item>
-               <widget class="QGroupBox" name="gb_l3">
-                <property name="title">
-                 <string>L3</string>
-                </property>
-                <layout class="QVBoxLayout" name="gb_l3_layout">
-                 <property name="leftMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>5</number>
-                 </property>
-                 <item>
-                  <widget class="QPushButton" name="b_shift_l3">
-                   <property name="text">
-                    <string>F</string>
-                   </property>
-                   <property name="autoDefault">
-                    <bool>false</bool>
-                   </property>
-                  </widget>
-                 </item>
-                </layout>
-               </widget>
-              </item>
-              <item>
-               <widget class="QGroupBox" name="gb_r3">
-                <property name="title">
-                 <string>R3</string>
-                </property>
-                <layout class="QVBoxLayout" name="gb_r3_layout">
-                 <property name="leftMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>5</number>
-                 </property>
-                 <item>
-                  <widget class="QPushButton" name="b_shift_r3">
-                   <property name="text">
-                    <string>G</string>
-                   </property>
-                   <property name="autoDefault">
-                    <bool>false</bool>
-                   </property>
-                  </widget>
-                 </item>
-                </layout>
-               </widget>
-              </item>
-              <item>
-               <spacer name="spacer_middle_bottom_right">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Horizontal</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>40</width>
-                  <height>20</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-             </layout>
-            </item>
-            <item>
-             <layout class="QHBoxLayout" name="layout_choose_class" stretch="1,1">
+             <layout class="QHBoxLayout" name="layout_choose_class">
               <property name="spacing">
                <number>10</number>
               </property>
@@ -1815,62 +2132,6 @@
                  </item>
                  <item>
                   <widget class="QComboBox" name="chooseProduct"/>
-                 </item>
-                </layout>
-               </widget>
-              </item>
-              <item>
-               <widget class="QGroupBox" name="gb_battery">
-                <property name="minimumSize">
-                 <size>
-                  <width>104</width>
-                  <height>0</height>
-                 </size>
-                </property>
-                <property name="title">
-                 <string>Battery status and LED</string>
-                </property>
-                <layout class="QHBoxLayout" name="gb_battery_layout" stretch="1,1">
-                 <property name="leftMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>5</number>
-                 </property>
-                 <item>
-                  <widget class="QProgressBar" name="pb_battery">
-                   <property name="maximumSize">
-                    <size>
-                     <width>16777215</width>
-                     <height>15</height>
-                    </size>
-                   </property>
-                   <property name="value">
-                    <number>0</number>
-                   </property>
-                   <property name="invertedAppearance">
-                    <bool>false</bool>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <widget class="QPushButton" name="b_led_settings">
-                   <property name="maximumSize">
-                    <size>
-                     <width>16777215</width>
-                     <height>23</height>
-                    </size>
-                   </property>
-                   <property name="text">
-                    <string>LED Settings</string>
-                   </property>
-                  </widget>
                  </item>
                 </layout>
                </widget>
@@ -1924,34 +2185,6 @@
               </property>
              </spacer>
             </item>
-            <item>
-             <widget class="QGroupBox" name="gb_description">
-              <property name="title">
-               <string>Description</string>
-              </property>
-              <layout class="QVBoxLayout" name="gb_description_layout">
-               <item>
-                <widget class="QLabel" name="l_description">
-                 <property name="text">
-                  <string notr="true">This text should be replaced by an actual description.&lt;br/&gt;&lt;br/&gt;</string>
-                 </property>
-                 <property name="textFormat">
-                  <enum>Qt::TextFormat::RichText</enum>
-                 </property>
-                 <property name="alignment">
-                  <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
-                 </property>
-                 <property name="wordWrap">
-                  <bool>true</bool>
-                 </property>
-                 <property name="openExternalLinks">
-                  <bool>true</bool>
-                 </property>
-                </widget>
-               </item>
-              </layout>
-             </widget>
-            </item>
            </layout>
           </item>
           <item>
@@ -1959,6 +2192,102 @@
             <property name="spacing">
              <number>5</number>
             </property>
+            <item>
+             <widget class="QWidget" name="widget_config_files" native="true">
+              <layout class="QHBoxLayout" name="widget_config_files_layout">
+               <property name="leftMargin">
+                <number>10</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>11</number>
+               </property>
+               <property name="bottomMargin">
+                <number>2</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="l_config_files">
+                 <property name="text">
+                  <string>Configuration File:</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="chooseConfig">
+                 <property name="minimumSize">
+                  <size>
+                   <width>125</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="b_addConfig">
+                 <property name="text">
+                  <string>Add New</string>
+                 </property>
+                 <property name="autoDefault">
+                  <bool>false</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="b_remConfig">
+                 <property name="text">
+                  <string>Remove</string>
+                 </property>
+                 <property name="autoDefault">
+                  <bool>false</bool>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QGroupBox" name="gb_filters">
+              <property name="title">
+               <string>Filters</string>
+              </property>
+              <layout class="QHBoxLayout" name="gb_filters_layout">
+               <property name="leftMargin">
+                <number>5</number>
+               </property>
+               <property name="topMargin">
+                <number>5</number>
+               </property>
+               <property name="rightMargin">
+                <number>5</number>
+               </property>
+               <property name="bottomMargin">
+                <number>5</number>
+               </property>
+               <item>
+                <widget class="QPushButton" name="b_filter_noise">
+                 <property name="text">
+                  <string>Filter Noise</string>
+                 </property>
+                 <property name="autoDefault">
+                  <bool>false</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="b_restore_defaults">
+                 <property name="text">
+                  <string notr="true">Restore Defaults</string>
+                 </property>
+                 <property name="autoDefault">
+                  <bool>false</bool>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
             <item>
              <widget class="QGroupBox" name="gb_face_buttons">
               <property name="title">
@@ -2719,68 +3048,20 @@
                  </widget>
                 </item>
                 <item>
-                 <widget class="QGroupBox" name="gb_stick_preview">
-                  <property name="title">
-                   <string>Stick Preview</string>
+                 <spacer name="stick_page_spacer">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Vertical</enum>
                   </property>
-                  <layout class="QVBoxLayout" name="gb_stick_preview_layout">
-                   <property name="leftMargin">
-                    <number>5</number>
-                   </property>
-                   <property name="topMargin">
-                    <number>5</number>
-                   </property>
-                   <property name="rightMargin">
-                    <number>5</number>
-                   </property>
-                   <property name="bottomMargin">
-                    <number>5</number>
-                   </property>
-                   <item>
-                    <widget class="QCheckBox" name="chb_show_emulated_values">
-                     <property name="text">
-                      <string>Show Emulated Values</string>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <layout class="QHBoxLayout" name="gb_stick_previews_layout">
-                     <property name="leftMargin">
-                      <number>5</number>
-                     </property>
-                     <property name="topMargin">
-                      <number>5</number>
-                     </property>
-                     <property name="rightMargin">
-                      <number>5</number>
-                     </property>
-                     <property name="bottomMargin">
-                      <number>5</number>
-                     </property>
-                     <item>
-                      <widget class="QLabel" name="preview_stick_left">
-                       <property name="text">
-                        <string/>
-                       </property>
-                       <property name="alignment">
-                        <set>Qt::AlignmentFlag::AlignCenter</set>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="preview_stick_right">
-                       <property name="text">
-                        <string/>
-                       </property>
-                       <property name="alignment">
-                        <set>Qt::AlignmentFlag::AlignCenter</set>
-                       </property>
-                      </widget>
-                     </item>
-                    </layout>
-                   </item>
-                  </layout>
-                 </widget>
+                  <property name="sizeType">
+                   <enum>QSizePolicy::Policy::MinimumExpanding</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>0</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                 </spacer>
                 </item>
                </layout>
               </widget>
@@ -2925,9 +3206,54 @@
     </widget>
    </item>
    <item>
+    <widget class="QGroupBox" name="gb_description">
+     <layout class="QVBoxLayout" name="gb_description_layout">
+      <item>
+       <widget class="QScrollArea" name="description_scroll_area">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="frameShape">
+         <enum>QFrame::Shape::NoFrame</enum>
+        </property>
+        <property name="verticalScrollBarPolicy">
+         <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+        </property>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+        </property>
+        <property name="widgetResizable">
+         <bool>true</bool>
+        </property>
+        <widget class="QLabel" name="l_description">
+         <property name="text">
+          <string notr="true">This text should be replaced by an actual description.&lt;br/&gt;&lt;br/&gt;</string>
+         </property>
+         <property name="textFormat">
+          <enum>Qt::TextFormat::RichText</enum>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+         <property name="openExternalLinks">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <widget class="QDialogButtonBox" name="buttonBox">
      <property name="standardButtons">
-      <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Reset|QDialogButtonBox::StandardButton::RestoreDefaults|QDialogButtonBox::StandardButton::Save</set>
+      <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Save</set>
      </property>
      <property name="centerButtons">
       <bool>false</bool>
