@@ -183,6 +183,31 @@ struct voice_manager
 		ENABLE_BITWISE_SERIALIZATION;
 	};
 
+	struct port_attr_t
+	{
+		u32 energy_level = 0;
+		u32 vad = 0;
+		u32 dtx = 1;
+		u32 auto_resample = 0;
+		u32 silence_threshold = 300;
+
+		ENABLE_BITWISE_SERIALIZATION;
+	};
+
+	struct port_runtime_t
+	{
+		std::deque<u8> buffer;
+		bool running = false;
+		bool paused = false;
+		bool active = false;
+		s32 encoder_predictor = 0;
+		s32 encoder_index = 0;
+		s16 last_decoded = 0;
+		u32 dtx_hangover = 0;
+		u32 level = 0;
+		f32 energy = 0.0f;
+	};
+
 	// See cellVoiceCreatePort
 	u8 id_ctr = 0;
 
@@ -192,6 +217,13 @@ struct voice_manager
 	std::unordered_map<u16, port_t> ports;
 	std::unordered_map<u64, std::deque<u64>> queue_keys;
 	bool voice_service_started = false;
+
+	// (ips << 16) | ops
+	std::vector<u32> connections;
+	std::unordered_map<u16, port_attr_t> attrs;
+	u16 mute_all = 0;
+
+	std::unordered_map<u16, port_runtime_t> runtime;
 
 	port_t* access_port(u32 id)
 	{
@@ -206,7 +238,19 @@ struct voice_manager
 		return &pos->second;
 	}
 
+	port_attr_t& access_attrs(u16 id) { return attrs[id]; }
+	port_runtime_t& access_runtime(u16 id) { return runtime[id]; }
+
+	bool is_connected(u16 ips, u16 ops) const;
+	void connect(u16 ips, u16 ops);
+	bool disconnect(u16 ips, u16 ops);
+	void remove_port(u16 id);
+	u16 count_edges(u16 id) const;
+
+	void send_event(u64 event, u64 port_id = 0);
+	void clear_runtime();
 	void reset();
+
 	shared_mutex mtx;
 	atomic_t<bool> is_init{ false };
 
@@ -216,3 +260,5 @@ struct voice_manager
 	voice_manager(utils::serial& ar) { save(ar); }
 	void save(utils::serial& ar);
 };
+
+void cellVoiceMixOutput(f32* out_buffer, u32 sample_count, u32 channel_count, f32 master_volume);
