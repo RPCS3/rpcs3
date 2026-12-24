@@ -34,7 +34,7 @@ void spatial_enumerator::inspect_endpoint(IMMDevice& endpoint, audio_device& dev
 		}
 		else
 		{
-			spatial_dev_enum.error("GetNativeStaticObjectTypeMask() failed for device '%s': %s (0x%08x)", dev.name, hresult_to_name(hr), static_cast<u32>(hr));
+			spatial_dev_enum.error("GetNativeStaticObjectTypeMask() failed for device '%s': %s", dev.name, spatial_hresult{hr});
 		}
 	}
 }

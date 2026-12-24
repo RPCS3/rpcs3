@@ -208,7 +208,7 @@ SpatialAudioBackend::SpatialAudioBackend()
 
 	if (HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&enumerator)); FAILED(hr))
 	{
-		SpatialAudio.error("CoCreateInstance() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("CoCreateInstance() failed: %s", spatial_hresult{hr});
 		return;
 	}
 
@@ -262,13 +262,13 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	Microsoft::WRL::ComPtr<IMMDevice> device{};
 	if (HRESULT hr = m_device_enumerator->GetDevice(utf8_to_wchar(use_default_device ? selected_dev_id : std::string(dev_id)).c_str(), &device); FAILED(hr))
 	{
-		SpatialAudio.error("GetDevice() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("GetDevice() failed: %s", spatial_hresult{hr});
 		return false;
 	}
 
 	if (HRESULT hr = device->Activate(__uuidof(ISpatialAudioClient), CLSCTX_INPROC_SERVER, nullptr, reinterpret_cast<void**>(m_spatial_client.GetAddressOf())); FAILED(hr))
 	{
-		SpatialAudio.error("Activate(ISpatialAudioClient) failed: %s (0x%08x). The device may not support Windows Spatial Audio.", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("Activate(ISpatialAudioClient) failed: %s. The device may not support Windows Spatial Audio.", spatial_hresult{hr});
 		m_spatial_client = nullptr;
 		return false;
 	}
@@ -282,7 +282,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 		Microsoft::WRL::ComPtr<IAudioFormatEnumerator> format_enum{};
 		if (HRESULT hr = m_spatial_client->GetSupportedAudioObjectFormatEnumerator(&format_enum); FAILED(hr))
 		{
-			SpatialAudio.error("GetSupportedAudioObjectFormatEnumerator() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+			SpatialAudio.error("GetSupportedAudioObjectFormatEnumerator() failed: %s", spatial_hresult{hr});
 			m_spatial_client = nullptr;
 			return false;
 		}
@@ -290,7 +290,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 		UINT count = 0;
 		if (HRESULT hr = format_enum->GetCount(&count); FAILED(hr))
 		{
-			SpatialAudio.error("IAudioFormatEnumerator::GetCount() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+			SpatialAudio.error("IAudioFormatEnumerator::GetCount() failed: %s", spatial_hresult{hr});
 			m_spatial_client = nullptr;
 			return false;
 		}
@@ -340,7 +340,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 
 	if (HRESULT hr = m_spatial_client->GetNativeStaticObjectTypeMask(&m_native_mask); FAILED(hr))
 	{
-		SpatialAudio.error("GetNativeStaticObjectTypeMask() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("GetNativeStaticObjectTypeMask() failed: %s", spatial_hresult{hr});
 		m_spatial_client = nullptr;
 		return false;
 	}
@@ -382,7 +382,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 
 	if (HRESULT hr = m_spatial_client->GetMaxFrameCount(&object_format, &m_max_frames); FAILED(hr) || m_max_frames == 0)
 	{
-		SpatialAudio.error("GetMaxFrameCount() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("GetMaxFrameCount() failed: %s", spatial_hresult{hr});
 		m_object_types.clear();
 		m_spatial_client = nullptr;
 		return false;
@@ -416,7 +416,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 
 	if (HRESULT hr = m_spatial_client->ActivateSpatialAudioStream(&activation_params, __uuidof(ISpatialAudioObjectRenderStream), reinterpret_cast<void**>(m_stream.GetAddressOf())); FAILED(hr) || !m_stream)
 	{
-		SpatialAudio.error("ActivateSpatialAudioStream() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("ActivateSpatialAudioStream() failed: %s", spatial_hresult{hr});
 		CloseHandle(m_render_event);
 		m_render_event = nullptr;
 		m_object_types.clear();
@@ -472,12 +472,12 @@ void SpatialAudioBackend::CloseUnlocked()
 		{
 			if (HRESULT hr = m_stream->Stop(); FAILED(hr))
 			{
-				SpatialAudio.error("Stop() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+				SpatialAudio.error("Stop() failed: %s", spatial_hresult{hr});
 			}
 
 			if (HRESULT hr = m_stream->Reset(); FAILED(hr))
 			{
-				SpatialAudio.error("Reset() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+				SpatialAudio.error("Reset() failed: %s", spatial_hresult{hr});
 			}
 		}
 	}
@@ -525,7 +525,7 @@ void SpatialAudioBackend::Play()
 
 	if (HRESULT hr = m_stream->Start(); FAILED(hr))
 	{
-		SpatialAudio.error("Start() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("Start() failed: %s", spatial_hresult{hr});
 	}
 }
 
@@ -546,7 +546,7 @@ void SpatialAudioBackend::Pause()
 
 	if (HRESULT hr = m_stream->Stop(); FAILED(hr))
 	{
-		SpatialAudio.error("Stop() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("Stop() failed: %s", spatial_hresult{hr});
 	}
 }
 
@@ -566,7 +566,7 @@ void SpatialAudioBackend::RenderLoop()
 {
 	if (HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED); FAILED(hr))
 	{
-		SpatialAudio.error("CoInitializeEx() failed on the render thread: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+		SpatialAudio.error("CoInitializeEx() failed on the render thread: %s", spatial_hresult{hr});
 		ReportError(hr);
 		return;
 	}
@@ -590,7 +590,7 @@ void SpatialAudioBackend::RenderLoop()
 
 				if (HRESULT hr = m_stream->Reset(); FAILED(hr))
 				{
-					SpatialAudio.error("Reset() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+					SpatialAudio.error("Reset() failed: %s", spatial_hresult{hr});
 					ReportError(hr);
 				}
 				else
@@ -614,7 +614,7 @@ void SpatialAudioBackend::RenderLoop()
 		{
 			if (error_count++ < 5)
 			{
-				SpatialAudio.error("BeginUpdatingAudioObjects() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+				SpatialAudio.error("BeginUpdatingAudioObjects() failed: %s", spatial_hresult{hr});
 			}
 
 			if (error_count >= 5)
@@ -638,7 +638,7 @@ void SpatialAudioBackend::RenderLoop()
 
 		if (HRESULT hr = m_stream->EndUpdatingAudioObjects(); FAILED(hr))
 		{
-			SpatialAudio.error("EndUpdatingAudioObjects() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+			SpatialAudio.error("EndUpdatingAudioObjects() failed: %s", spatial_hresult{hr});
 			ReportError(hr);
 		}
 	}
@@ -687,7 +687,7 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 		{
 			if (HRESULT hr = m_stream->ActivateSpatialAudioObject(m_object_types[n], &m_objects[n]); FAILED(hr))
 			{
-				SpatialAudio.error("ActivateSpatialAudioObject() failed: %s (0x%08x)", hresult_to_name(hr), static_cast<u32>(hr));
+				SpatialAudio.error("ActivateSpatialAudioObject() failed: %s", spatial_hresult{hr});
 				continue;
 			}
 		}
@@ -697,7 +697,7 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 
 		if (HRESULT hr = m_objects[n]->GetBuffer(&buffer, &buffer_bytes); FAILED(hr) || !buffer)
 		{
-			SpatialAudio.error("GetBuffer() failed for object %u: %s (0x%08x)", n, hresult_to_name(hr), static_cast<u32>(hr));
+			SpatialAudio.error("GetBuffer() failed for object %u: %s", n, spatial_hresult{hr});
 			continue;
 		}
 
@@ -719,7 +719,7 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 
 void SpatialAudioBackend::ReportError(HRESULT error) noexcept
 {
-	SpatialAudio.error("Windows Spatial Audio stream is not operational: %s (0x%08x)", hresult_to_name(error), static_cast<u32>(error));
+	SpatialAudio.error("Windows Spatial Audio stream is not operational: %s", spatial_hresult{error});
 
 	std::lock_guard lock(m_state_cb_mutex);
 
