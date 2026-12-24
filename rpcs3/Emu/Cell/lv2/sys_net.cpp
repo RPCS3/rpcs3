@@ -6,6 +6,7 @@
 #include "Utilities/Thread.h"
 
 #include "sys_sync.h"
+#include "sys_event.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -1910,11 +1911,54 @@ static void net_write_sockinfo(s32 s, lv2_socket& sock, sys_net_sockinfo_t& info
 	sys_net.trace("sys_net_infoctl(cmd=6): %s", info);
 }
 
+namespace
+{
+	// Link speed and duplex: one bit per link type, in the order of CELL_NET_CTL_LINK_TYPE_* (0 means no link)
+	constexpr u32 sys_net_link_100base_full = 0x8;
+
+	// Second value (data2) of an interface event: link up, data3 holds the link speed and duplex
+	constexpr u64 sys_net_if_event_link_up = 4;
+
+	// Argument of the infoctl commands 55 (register the event queue of an interface) and 56 (unregister it)
+	struct sys_net_if_events_arg
+	{
+		be_t<u64> equeue_id;
+		be_t<u64> key; // Sent as the first value (data1) of each event
+		be_t<u64> ifname;
+	};
+
+	CHECK_SIZE(sys_net_if_events_arg, 0x18);
+
+	// Event queue registered by the VSH network daemon
+	atomic_t<u32> g_sys_net_if_equeue_id{};
+	atomic_t<u64> g_sys_net_if_event_key{};
+
+	bool sys_net_is_connected()
+	{
+		return g_fxo->get<named_thread<np::np_handler>>().get_net_status() == CELL_NET_CTL_STATE_IPObtained;
+	}
+
+	void sys_net_send_link_up_event()
+	{
+		const u32 equeue_id = g_sys_net_if_equeue_id;
+
+		if (!equeue_id || !sys_net_is_connected())
+		{
+			return;
+		}
+
+		if (const auto queue = idm::get_unlocked<lv2_obj, lv2_event_queue>(equeue_id))
+		{
+			queue->send(0, g_sys_net_if_event_key, sys_net_if_event_link_up, sys_net_link_100base_full);
+		}
+	}
+} // namespace
+
 error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 {
 	ppu.state += cpu_flag::wait;
 
-	if (cmd == 6 || cmd == 9)
+	if (cmd == 6 || cmd == 9 || cmd == 55 || cmd == 56)
 		sys_net.notice("sys_net_infoctl(cmd=%d, arg=*0x%x)", cmd, arg);
 	else
 		sys_net.todo("sys_net_infoctl(cmd=%d, arg=*0x%x)", cmd, arg);
@@ -1999,6 +2043,23 @@ error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 		std::memcpy(cmd_arg->server_name.get_ptr(), nameserver.c_str(), nameserver.size() + 1);
 		break;
 	}
+	case 55:
+	{
+		if (!arg)
+		{
+			return -SYS_NET_EINVAL;
+		}
+
+		const auto cmd_arg = vm::static_ptr_cast<sys_net_if_events_arg>(arg);
+		g_sys_net_if_event_key = cmd_arg->key;
+		g_sys_net_if_equeue_id = static_cast<u32>(cmd_arg->equeue_id);
+		break;
+	}
+	case 56:
+	{
+		g_sys_net_if_equeue_id = 0;
+		break;
+	}
 	default: break;
 	}
 
@@ -2010,13 +2071,8 @@ namespace
 	// sys_net_control command used by the VSH to read the link speed and duplex of the network device
 	constexpr u32 sys_net_control_link_type = 0x80020001;
 
-	// Values returned by the command above: one bit per link type, in the order of CELL_NET_CTL_LINK_TYPE_* (0 means no link)
-	constexpr u32 sys_net_link_100base_full = 0x8;
-
-	bool sys_net_is_connected()
-	{
-		return g_fxo->get<named_thread<np::np_handler>>().get_net_status() == CELL_NET_CTL_STATE_IPObtained;
-	}
+	// Sets the media type (speed and duplex, 0x80 = automatic) of the network device, which renegotiates the link
+	constexpr u32 sys_net_control_set_media = 0x81020000;
 } // namespace
 
 error_code sys_net_control(ppu_thread& ppu, u32 arg1, s32 arg2, vm::ptr<void> arg3, s32 arg4)
@@ -2028,6 +2084,15 @@ error_code sys_net_control(ppu_thread& ppu, u32 arg1, s32 arg2, vm::ptr<void> ar
 		sys_net.trace("sys_net_control(0x%x, link type, *0x%x, %d)", arg1, arg3, arg4);
 
 		*vm::static_ptr_cast<u32>(arg3) = sys_net_is_connected() ? sys_net_link_100base_full : 0;
+		return CELL_OK;
+	}
+
+	if (static_cast<u32>(arg2) == sys_net_control_set_media)
+	{
+		sys_net.notice("sys_net_control(0x%x, set media, *0x%x, %d)", arg1, arg3, arg4);
+
+		// libnet waits for the link up event of the renegotiation before it configures the IP address
+		sys_net_send_link_up_event();
 		return CELL_OK;
 	}
 
