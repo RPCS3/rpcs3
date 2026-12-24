@@ -366,8 +366,7 @@ u32 get_buffer_size_by_format(s32 format, s32 width, s32 height)
 
 u32 get_video_buffer_size(const CellCameraInfoEx& info)
 {
-	u32 width, height;
-	std::tie(width, height) = get_video_resolution(info);
+	const auto& [width, height] = get_video_resolution(info);
 	return get_buffer_size_by_format(info.format, width, height);
 }
 
@@ -1084,9 +1083,12 @@ error_code cellCameraGetBufferSize(s32 dev_num, vm::ptr<CellCameraInfoEx> info)
 		return CELL_CAMERA_ERROR_DEVICE_NOT_FOUND;
 	}
 
-	if (auto status = cellCameraSetAttribute(dev_num, CELL_CAMERA_READMODE, info->read_mode, 0))
+	if (info->info_ver >= CELL_CAMERA_INFO_VER_200)
 	{
-		return status;
+		if (auto status = cellCameraSetAttribute(dev_num, CELL_CAMERA_READMODE, info->read_mode, 0))
+		{
+			return status;
+		}
 	}
 
 	if (error_code error = check_resolution(dev_num))
@@ -1094,15 +1096,32 @@ error_code cellCameraGetBufferSize(s32 dev_num, vm::ptr<CellCameraInfoEx> info)
 		return error;
 	}
 
+	switch (info->resolution)
+	{
+	case CELL_CAMERA_VGA:
+	case CELL_CAMERA_QVGA:
+	case CELL_CAMERA_WGA:
+	{
+		const auto& [width, height] = get_video_resolution(*info);
+		info->width = width;
+		info->height = height;
+		break;
+	}
+	default:
+		break;
+	}
+
+	// This function does not store bytesize in the info struct
+	const u32 bytesize = get_video_buffer_size(*info);
+
 	std::lock_guard lock(g_camera.mutex);
 
 	g_camera.info = *info;
-	info->bytesize = get_video_buffer_size(g_camera.info);
 
-	cellCamera.notice("cellCameraGetBufferSize info: format=%d, resolution=%d, framerate=%d, bytesize=%d, width=%d, height=%d, dev_num=%d, guid=%d",
-		info->format, info->resolution, info->framerate, info->bytesize, info->width, info->height, info->dev_num, info->guid);
+	cellCamera.notice("cellCameraGetBufferSize bytesize: %d, info: format=%d, resolution=%d, framerate=%d, bytesize=%d, width=%d, height=%d, dev_num=%d, guid=%d",
+		bytesize, info->format, info->resolution, info->framerate, info->bytesize, info->width, info->height, info->dev_num, info->guid);
 
-	return not_an_error(info->bytesize);
+	return not_an_error(bytesize);
 }
 
 error_code check_get_camera_info(s32 dev_num, bool is_valid_info_struct)
