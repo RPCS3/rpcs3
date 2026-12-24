@@ -630,13 +630,9 @@ void SpatialAudioBackend::RenderLoop()
 
 		error_count = 0;
 
-		if (frames > m_max_frames)
+		if (frames > 0 && !FillAudioObjects(frames))
 		{
-			SpatialAudio.error("Unexpected processing pass size of %u frames (maximum is %u)", frames, m_max_frames);
-		}
-		else if (frames > 0)
-		{
-			FillAudioObjects(frames);
+			RequestReset();
 		}
 
 		if (HRESULT hr = m_stream->EndUpdatingAudioObjects(); FAILED(hr))
@@ -649,13 +645,17 @@ void SpatialAudioBackend::RenderLoop()
 	CoUninitialize();
 }
 
-void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
+bool SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 {
 	const u32 ch_cnt = get_channels();
 	const u32 frame_size = static_cast<u32>(sizeof(float)) * ch_cnt;
 	const u32 bytes = frames * frame_size;
 
-	ensure(bytes <= m_data_buf.size(), "Internal buffer is too small. Report to developers!");
+	// if the audio endpoint changes to a higher sampling rate (48 kHz > 96 kHz) buffer may need to grow
+	if (bytes > m_data_buf.size())
+	{
+		m_data_buf.resize(bytes);
+	}
 
 	std::unique_lock lock(m_cb_mutex, std::defer_lock);
 	if (lock.try_lock_for(std::chrono::microseconds{50}) && m_write_callback)
@@ -701,6 +701,12 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 		if (HRESULT hr = m_objects[n]->GetBuffer(&buffer, &buffer_bytes); FAILED(hr) || !buffer)
 		{
 			SpatialAudio.error("GetBuffer() failed for object %u: %s", n, spatial_hresult{hr});
+
+			if (hr == SPTLAUDCLNT_E_RESOURCES_INVALIDATED || hr == SPTLAUDCLNT_E_DESTROYED)
+			{
+				return false;
+			}
+
 			continue;
 		}
 
@@ -718,6 +724,8 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 			dst[f] = 0.f;
 		}
 	}
+
+	return true;
 }
 
 void SpatialAudioBackend::RequestReset() noexcept

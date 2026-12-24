@@ -75,6 +75,6 @@ private:
 
 	void CloseUnlocked();
 	void RenderLoop();
-	void FillAudioObjects(UINT32 frames);
+	bool FillAudioObjects(UINT32 frames);
 	void RequestReset() noexcept;
 };
