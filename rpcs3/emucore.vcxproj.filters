@@ -1056,6 +1056,12 @@
     <ClCompile Include="Emu\Audio\AudioBackend.cpp">
       <Filter>Emu\Audio</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Audio\win_audio_enumerator.cpp">
+      <Filter>Emu\Audio</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\Audio\win_endpoint_notifier.cpp">
+      <Filter>Emu\Audio</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\system_config_types.cpp">
       <Filter>Emu</Filter>
     </ClCompile>
@@ -2353,6 +2359,12 @@
       <Filter>Emu\Cell\Modules</Filter>
     </ClInclude>
     <ClInclude Include="Emu\Audio\AudioBackend.h">
+      <Filter>Emu\Audio</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\win_audio_enumerator.h">
+      <Filter>Emu\Audio</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\win_endpoint_notifier.h">
       <Filter>Emu\Audio</Filter>
     </ClInclude>
     <ClInclude Include="Emu\Audio\Null\NullAudioBackend.h">
