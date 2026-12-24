@@ -1200,7 +1200,11 @@ bool game_list_actions::RemoveCustomPadConfiguration(const std::string& serial, 
 {
 	const std::string config_dir = rpcs3::utils::get_input_config_dir(serial);
 
-	if (!ValidateRemoval(serial, config_dir, "custom gamepad configuration", false)) // no interation needed here
+	g_cfg_input_configs.load();
+
+	// There is no directory if the game only uses a global configuration
+	if (g_cfg_input_configs.get_assigned_global_config(serial).empty() &&
+		!ValidateRemoval(serial, config_dir, "custom gamepad configuration", false)) // no interation needed here
 		return true;
 
 	if (is_interactive && QMessageBox::question(m_game_list_frame, tr("Confirm Removal"), (!Emu.IsStopped(true) && Emu.GetTitleID() == serial)
@@ -1208,7 +1212,6 @@ bool game_list_actions::RemoveCustomPadConfiguration(const std::string& serial, 
 		: tr("Remove custom gamepad configuration?")) != QMessageBox::Yes)
 		return true;
 
-	g_cfg_input_configs.load();
 	g_cfg_input_configs.active_configs.erase(serial);
 	g_cfg_input_configs.save();
 	game_list_log.notice("Removed active input configuration entry for key '%s'", serial);
@@ -1518,8 +1521,7 @@ bool game_list_actions::RemoveContentList(const std::string& serial, bool is_int
 		if (ValidateRemoval(serial, rpcs3::utils::get_custom_config_path(serial), "custom configuration"))
 			RemoveCustomConfiguration(serial);
 
-		if (ValidateRemoval(serial, rpcs3::utils::get_input_config_dir(serial), "custom gamepad configuration"))
-			RemoveCustomPadConfiguration(serial);
+		RemoveCustomPadConfiguration(serial);
 	}
 
 	// Remove icons in "Icons/game_icons" folder (if any)

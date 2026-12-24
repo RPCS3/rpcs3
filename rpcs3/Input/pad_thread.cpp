@@ -132,17 +132,19 @@ void pad_thread::Init()
 
 	g_cfg_input_configs.load();
 
-	std::string active_config = g_cfg_input_configs.active_configs.get_value(pad::g_title_id);
+	// A global configuration that is assigned to this title has priority over the custom configuration
+	std::string active_config = g_cfg_input_configs.get_assigned_global_config(pad::g_title_id);
+	const std::string config_title_id = active_config.empty() ? pad::g_title_id : std::string{};
 
 	if (active_config.empty())
 	{
 		active_config = g_cfg_input_configs.active_configs.get_value(g_cfg_input_configs.global_key);
 	}
 
-	input_log.notice("Using input configuration: '%s' (override='%s')", active_config, g_input_config_override);
+	input_log.notice("Using input configuration: '%s' (title_id='%s', override='%s')", active_config, config_title_id, g_input_config_override);
 
 	// Load in order to get the pad handlers
-	if (!g_cfg_input.load(pad::g_title_id, active_config))
+	if (!g_cfg_input.load(config_title_id, active_config))
 	{
 		input_log.notice("Loaded empty pad config");
 	}
@@ -155,7 +157,7 @@ void pad_thread::Init()
 	}
 
 	// Reload with proper defaults
-	if (!g_cfg_input.load(pad::g_title_id, active_config))
+	if (!g_cfg_input.load(config_title_id, active_config))
 	{
 		input_log.notice("Reloaded empty pad config");
 	}
