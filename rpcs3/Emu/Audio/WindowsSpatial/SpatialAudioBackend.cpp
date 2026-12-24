@@ -719,8 +719,6 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 
 void SpatialAudioBackend::ReportError(HRESULT error) noexcept
 {
-	SpatialAudio.error("Windows Spatial Audio stream is not operational: %s", spatial_hresult{error});
-
 	std::lock_guard lock(m_state_cb_mutex);
 
 	if (!m_reset_req.test_and_set() && m_state_callback)
