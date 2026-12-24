@@ -159,7 +159,10 @@ void XAudio2Backend::CloseUnlocked()
 		m_master_voice = nullptr;
 	}
 
-	m_notifier.unregister_with(*m_device_enumerator.Get());
+	if (m_device_enumerator)
+	{
+		m_notifier.unregister_with(*m_device_enumerator.Get());
+	}
 
 	m_playing = false;
 	m_last_sample.fill(0);
@@ -261,6 +264,11 @@ bool XAudio2Backend::Open(std::string_view dev_id, AudioFreq freq, AudioSampleSi
 		return false;
 	}
 
+	if (use_default_device)
+	{
+		m_notifier.set_current_device(selected_dev_id);
+	}
+
 	if (FAILED(m_notifier.register_with(*m_device_enumerator.Get())))
 	{
 		CloseUnlocked();
@@ -273,11 +281,6 @@ bool XAudio2Backend::Open(std::string_view dev_id, AudioFreq freq, AudioSampleSi
 	}
 
 	m_data_buf.resize(get_sampling_rate() * get_sample_size() * get_channels() * INTERNAL_BUF_SIZE_MS / 1000);
-
-	if (use_default_device)
-	{
-		m_notifier.set_current_device(selected_dev_id);
-	}
 
 	return true;
 }

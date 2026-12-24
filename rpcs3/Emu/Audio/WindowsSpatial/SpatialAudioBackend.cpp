@@ -424,6 +424,11 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 		return false;
 	}
 
+	if (use_default_device)
+	{
+		m_notifier.set_current_device(selected_dev_id);
+	}
+
 	if (FAILED(m_notifier.register_with(*m_device_enumerator.Get())))
 	{
 		CloseUnlocked();
@@ -433,11 +438,6 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	m_objects.assign(m_object_types.size(), nullptr);
 	m_data_buf.resize(static_cast<usz>(m_max_frames) * get_channels() * sizeof(float));
 	m_reset_req = false;
-
-	if (use_default_device)
-	{
-		m_notifier.set_current_device(selected_dev_id);
-	}
 
 	// Once per layout configuration change
 	if (std::string desc = fmt::format("%s, supported layout limits: %s, device: %s"
@@ -463,7 +463,10 @@ void SpatialAudioBackend::CloseUnlocked()
 		m_render_thread.join();
 	}
 
-	m_notifier.unregister_with(*m_device_enumerator.Get());
+	if (m_device_enumerator)
+	{
+		m_notifier.unregister_with(*m_device_enumerator.Get());
+	}
 
 	if (m_stream)
 	{
