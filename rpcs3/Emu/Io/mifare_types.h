@@ -4,6 +4,7 @@
 
 // MIFARE Classic card layout
 constexpr usz mifare_block_size = 0x10;
+constexpr usz mifare_4k_blocks = 256;
 constexpr usz mifare_uid_size = 4;
 constexpr usz mifare_ultralight_uid_size = 7;
 
