@@ -53,6 +53,7 @@ void fmt_class_string<EDataFlow>::format(std::string& out, u64 arg)
 
 XAudio2Backend::XAudio2Backend()
 	: AudioBackend()
+	, m_notifier(m_state_cb_mutex, m_reset_req, m_state_callback, XAudio)
 {
 	Microsoft::WRL::ComPtr<IXAudio2> instance{};
 	Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator{};
@@ -94,7 +95,7 @@ XAudio2Backend::~XAudio2Backend()
 
 	if (m_device_enumerator != nullptr)
 	{
-		m_device_enumerator->UnregisterEndpointNotificationCallback(this);
+		m_notifier.unregister_with(*m_device_enumerator.Get());
 		m_device_enumerator = nullptr;
 	}
 
@@ -122,8 +123,7 @@ bool XAudio2Backend::Operational()
 
 bool XAudio2Backend::DefaultDeviceChanged()
 {
-	std::lock_guard lock{m_state_cb_mutex};
-	return !m_reset_req.observe() && m_default_dev_changed;
+	return m_notifier.default_device_changed();
 }
 
 void XAudio2Backend::Play()
@@ -159,14 +159,15 @@ void XAudio2Backend::CloseUnlocked()
 		m_master_voice = nullptr;
 	}
 
-	m_device_enumerator->UnregisterEndpointNotificationCallback(this);
+	if (m_device_enumerator)
+	{
+		m_notifier.unregister_with(*m_device_enumerator.Get());
+	}
 
 	m_playing = false;
 	m_last_sample.fill(0);
 
-	std::lock_guard lock(m_state_cb_mutex);
-	m_default_dev_changed = false;
-	m_current_device.clear();
+	m_notifier.clear_state();
 }
 
 void XAudio2Backend::Close()
@@ -209,31 +210,11 @@ bool XAudio2Backend::Open(std::string_view dev_id, AudioFreq freq, AudioSampleSi
 	CloseUnlocked();
 
 	const bool use_default_device = dev_id.empty() || dev_id == audio_device_enumerator::DEFAULT_DEV_ID;
-	std::string selected_dev_id{};
+	const std::string selected_dev_id = use_default_device ? get_default_render_device_id(*m_device_enumerator.Get(), XAudio) : std::string{};
 
-	if (use_default_device)
+	if (use_default_device && selected_dev_id.empty())
 	{
-		Microsoft::WRL::ComPtr<IMMDevice> default_dev{};
-		if (HRESULT hr = m_device_enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &default_dev); FAILED(hr))
-		{
-			XAudio.error("GetDefaultAudioEndpoint() failed: %s (0x%08x)", std::system_category().message(hr), static_cast<u32>(hr));
-			return false;
-		}
-
-		LPWSTR default_id{};
-		if (HRESULT hr = default_dev->GetId(&default_id); FAILED(hr))
-		{
-			XAudio.error("GetId() failed: %s (0x%08x)", std::system_category().message(hr), static_cast<u32>(hr));
-			return false;
-		}
-
-		selected_dev_id = wchar_to_utf8(std::wstring_view{default_id});
-		CoTaskMemFree(default_id);
-		if (selected_dev_id.empty())
-		{
-			XAudio.error("Default device id is empty");
-			return false;
-		}
+		return false;
 	}
 
 	if (HRESULT hr = m_xaudio2_instance->CreateMasteringVoice(&m_master_voice, 0, 0, 0, utf8_to_wchar(use_default_device ? selected_dev_id : dev_id).c_str()); FAILED(hr))
@@ -283,9 +264,13 @@ bool XAudio2Backend::Open(std::string_view dev_id, AudioFreq freq, AudioSampleSi
 		return false;
 	}
 
-	if (HRESULT hr = m_device_enumerator->RegisterEndpointNotificationCallback(this); FAILED(hr))
+	if (use_default_device)
 	{
-		XAudio.error("RegisterEndpointNotificationCallback() failed: %s (0x%08x)", std::system_category().message(hr), static_cast<u32>(hr));
+		m_notifier.set_current_device(selected_dev_id);
+	}
+
+	if (FAILED(m_notifier.register_with(*m_device_enumerator.Get())))
+	{
 		CloseUnlocked();
 		return false;
 	}
@@ -296,11 +281,6 @@ bool XAudio2Backend::Open(std::string_view dev_id, AudioFreq freq, AudioSampleSi
 	}
 
 	m_data_buf.resize(get_sampling_rate() * get_sample_size() * get_channels() * INTERNAL_BUF_SIZE_MS / 1000);
-
-	if (use_default_device)
-	{
-		m_current_device = selected_dev_id;
-	}
 
 	return true;
 }
@@ -375,47 +355,4 @@ void XAudio2Backend::OnCriticalError(HRESULT Error) noexcept
 	{
 		m_state_callback(AudioStateEvent::UNSPECIFIED_ERROR);
 	}
-}
-
-HRESULT XAudio2Backend::OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR new_default_device_id)
-{
-	XAudio.notice("OnDefaultDeviceChanged(flow=%s, role=%s, new_default_device_id=0x%x)", flow, role, new_default_device_id);
-
-	if (!new_default_device_id)
-	{
-		XAudio.notice("OnDefaultDeviceChanged(): new_default_device_id empty");
-		return S_OK;
-	}
-
-	// Listen only for one device role, otherwise we're going to receive more than one notification for flow type
-	if (role != eConsole)
-	{
-		XAudio.notice("OnDefaultDeviceChanged(): we don't care about this device");
-		return S_OK;
-	}
-
-	std::lock_guard lock(m_state_cb_mutex);
-
-	// Non default device is used
-	if (m_current_device.empty())
-	{
-		return S_OK;
-	}
-
-	const std::string new_device_id = wchar_to_utf8(std::wstring_view{new_default_device_id});
-
-	if (flow == eRender || flow == eAll)
-	{
-		if (!m_reset_req.observe() && new_device_id != m_current_device)
-		{
-			m_default_dev_changed = true;
-
-			if (m_state_callback)
-			{
-				m_state_callback(AudioStateEvent::DEFAULT_DEVICE_MAYBE_CHANGED);
-			}
-		}
-	}
-
-	return S_OK;
 }

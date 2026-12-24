@@ -70,6 +70,9 @@
     <Filter Include="Emu\Audio\FAudio">
       <UniqueIdentifier>{7555ff6f-67a9-4d02-b744-0bf896751edb}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Emu\Audio\WindowsSpatial">
+      <UniqueIdentifier>{d2a74a0e-9c1b-4f3e-9d6b-2f6a5c8e1b40}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Emu\GPU\RSX\Program">
       <UniqueIdentifier>{d055ca32-157a-4d8c-895e-29509858fcb0}</UniqueIdentifier>
     </Filter>
@@ -1056,6 +1059,12 @@
     <ClCompile Include="Emu\Audio\AudioBackend.cpp">
       <Filter>Emu\Audio</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\Audio\win_audio_enumerator.cpp">
+      <Filter>Emu\Audio</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\Audio\win_endpoint_notifier.cpp">
+      <Filter>Emu\Audio</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\system_config_types.cpp">
       <Filter>Emu</Filter>
     </ClCompile>
@@ -1112,6 +1121,12 @@
     </ClCompile>
     <ClCompile Include="Emu\Audio\FAudio\faudio_enumerator.cpp">
       <Filter>Emu\Audio\FAudio</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\Audio\WindowsSpatial\SpatialAudioBackend.cpp">
+      <Filter>Emu\Audio\WindowsSpatial</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\Audio\WindowsSpatial\spatial_enumerator.cpp">
+      <Filter>Emu\Audio\WindowsSpatial</Filter>
     </ClCompile>
     <ClCompile Include="..\Utilities\cheat_info.cpp">
       <Filter>Utilities</Filter>
@@ -2355,6 +2370,12 @@
     <ClInclude Include="Emu\Audio\AudioBackend.h">
       <Filter>Emu\Audio</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\Audio\win_audio_enumerator.h">
+      <Filter>Emu\Audio</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\win_endpoint_notifier.h">
+      <Filter>Emu\Audio</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\Audio\Null\NullAudioBackend.h">
       <Filter>Emu\Audio\Null</Filter>
     </ClInclude>
@@ -2483,6 +2504,15 @@
     </ClInclude>
     <ClInclude Include="Emu\Audio\FAudio\faudio_enumerator.h">
       <Filter>Emu\Audio\FAudio</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\WindowsSpatial\SpatialAudioBackend.h">
+      <Filter>Emu\Audio\WindowsSpatial</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\WindowsSpatial\spatial_enumerator.h">
+      <Filter>Emu\Audio\WindowsSpatial</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\Audio\WindowsSpatial\spatial_util.h">
+      <Filter>Emu\Audio\WindowsSpatial</Filter>
     </ClInclude>
     <ClInclude Include="..\Utilities\cheat_info.h">
       <Filter>Utilities</Filter>
