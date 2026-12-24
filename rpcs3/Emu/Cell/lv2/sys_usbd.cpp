@@ -119,6 +119,7 @@ public:
 
 	// Thread loop
 	void operator()();
+	usb_handler_thread& operator=(thread_state s);
 
 	// Called by the libusb callback function to notify transfer completion
 	void transfer_complete(libusb_transfer* transfer);
@@ -629,6 +630,22 @@ usb_handler_thread::usb_handler_thread()
 			break;
 		}
 	}
+}
+
+usb_handler_thread& usb_handler_thread::operator=(thread_state s)
+{
+	if (s == thread_state::destroying_context)
+	{
+		// Runs after the USB manager thread has joined, so iterating usb_devices cannot race with perform_scan()
+		for (const auto& dev : usb_devices)
+		{
+			if (dev)
+			{
+				dev->cancel_io();
+			}
+		}
+	}
+	return *this;
 }
 
 usb_handler_thread::~usb_handler_thread()

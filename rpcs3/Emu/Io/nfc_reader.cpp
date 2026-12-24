@@ -1,326 +1,596 @@
 #include "stdafx.h"
 #include "nfc_reader.h"
 
-LOG_CHANNEL(usio_log, "USIO");
+LOG_CHANNEL(nfc_log, "NFC");
+
+namespace
+{
+	struct reg_default_entry
+	{
+		u16 addr;
+		u8 val;
+	};
+
+	// RC-S620/S accessible SFRs in 0xFF80..0xFFFF (superset of PN533 UM0801-03 Table 16's 26 SFRs)
+	constexpr auto pn533_sfr_table = std::to_array<reg_default_entry>({
+		{0xFF82, 0x0D}, {0xFF83, 0x2A}, {0xFF87, 0x00}, {0xFF88, 0x00}, {0xFF89, 0x10}, {0xFF8A, 0x00},
+		{0xFF8B, 0xBA}, {0xFF8C, 0x00}, {0xFF8D, 0xF9}, {0xFF98, 0x00}, {0xFF99, 0x7F}, {0xFF9A, 0x03},
+		{0xFF9B, 0x00}, {0xFF9C, 0x01}, {0xFF9D, 0x00}, {0xFF9E, 0xA9}, {0xFF9F, 0x00}, {0xFFA1, 0x04},
+		{0xFFA2, 0x04}, {0xFFA3, 0xB5}, {0xFFA8, 0x80}, {0xFFAB, 0x01}, {0xFFAC, 0x07}, {0xFFAD, 0x06},
+		{0xFFAE, 0x65}, {0xFFB0, 0x3E}, {0xFFB8, 0x08}, {0xFFC8, 0x00}, {0xFFC9, 0x00}, {0xFFCA, 0x00},
+		{0xFFCB, 0x00}, {0xFFCC, 0x00}, {0xFFCD, 0x00}, {0xFFD0, 0x00}, {0xFFD1, 0x10}, {0xFFD2, 0x80},
+		{0xFFD3, 0x00}, {0xFFD4, 0x14}, {0xFFD5, 0x03}, {0xFFD6, 0x00}, {0xFFD7, 0x07}, {0xFFD8, 0x03},
+		{0xFFD9, 0xC3}, {0xFFDA, 0xF8}, {0xFFDB, 0x00}, {0xFFDF, 0x21}, {0xFFE0, 0x00}, {0xFFE8, 0x20},
+		{0xFFE9, 0x00}, {0xFFEA, 0x00}, {0xFFEB, 0x00}, {0xFFEC, 0x08}, {0xFFED, 0x00}, {0xFFEE, 0x00},
+		{0xFFEF, 0xA0}, {0xFFF0, 0x00}, {0xFFF4, 0x06}, {0xFFF5, 0x01}, {0xFFF7, 0x07}, {0xFFF8, 0x00},
+		{0xFFFA, 0x00}, {0xFFFC, 0xC3}, {0xFFFD, 0x3F},
+	});
+
+	static_assert(std::ranges::is_sorted(pn533_sfr_table, {}, &reg_default_entry::addr));
+
+	// RC-S620/S Mode 0 reset non-zero CIU/CL registers (0x6000..0x60FF and omitted addresses default to 0x00)
+	constexpr auto ciu_defaults = std::to_array<reg_default_entry>({
+		{0x6103, 0x04}, {0x6105, 0x0D}, {0x6106, 0x49}, {0x610D, 0x01}, {0x6200, 0x01}, {0x6201, 0x2E},
+		{0x6202, 0x40}, {0x6203, 0xC0}, {0x6301, 0x3B}, {0x6304, 0x80}, {0x6306, 0x10}, {0x6307, 0x84},
+		{0x6308, 0x84}, {0x6309, 0x4D}, {0x630C, 0x62}, {0x6311, 0xFF}, {0x6312, 0xFF}, {0x6313, 0xF8},
+		{0x6314, 0x26}, {0x6315, 0x87}, {0x6316, 0x48}, {0x6317, 0x88}, {0x6318, 0x20}, {0x6319, 0x20},
+		{0x6326, 0x40}, {0x6327, 0x80}, {0x6329, 0x0C}, {0x632A, 0x10}, {0x632B, 0x88}, {0x632C, 0xFF},
+		{0x632E, 0x03}, {0x6331, 0x10}, {0x6332, 0x80}, {0x6334, 0x14}, {0x6335, 0x03}, {0x6337, 0x21},
+		{0x633B, 0x08}, {0x633E, 0xA0},
+	});
+
+	// External I2C EEPROM (0xA000..0xA0FF) ReadRegister initial image
+	constexpr std::array<u8, 256> eeprom_defaults = {
+		0x55, 0xAA, 0x80, 0x00, 0x55, 0x55, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x82,
+		0xDC, 0xF4, 0x3F, 0x11, 0x4D, 0x85, 0x61, 0xF1, 0x26, 0x6A, 0x87, 0xEC, 0xFF, 0x3F, 0x0E, 0x4D,
+		0x85, 0x61, 0xF1, 0xFF, 0x0E, 0x85, 0x55, 0x15, 0x8A, 0x55, 0x0A, 0xB2, 0x55, 0x05, 0xDA, 0xFC,
+		0xF4, 0x3F, 0x11, 0x85, 0x61, 0xF1, 0x26, 0x6A, 0x87, 0xFC, 0x85, 0xFC, 0x85, 0x00, 0x00, 0x4E,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xD5,
+		0xEC, 0x3F, 0x41, 0x55, 0xF4, 0x3F, 0x11, 0xF1, 0x26, 0x6A, 0x87, 0xFF, 0x3F, 0x0E, 0xF1, 0xFF,
+		0x0E, 0x85, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+		0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xEB, 0xFA, 0x6A, 0xFF, 0x61,
+		0x46, 0x6B, 0xA3, 0x00, 0x48, 0x30, 0x34, 0x10, 0x06, 0xBF, 0x02, 0xFE, 0x20, 0x01, 0xD1, 0x61,
+	};
+
+	// PN533 UM0801-03 §8.4.1 Table 24 RF analog defaults applied by InPSL (0x4E)
+	constexpr std::array<u8, 9> rf_analog_14443_4_defaults = {0x85, 0x15, 0x8A, 0x85, 0x0A, 0xB2, 0x85, 0x04, 0xDA};
+
+	constexpr std::optional<usz> find_sfr_index(u16 addr) noexcept
+	{
+		const auto it = std::ranges::lower_bound(pn533_sfr_table, addr, {}, &reg_default_entry::addr);
+		if (it != pn533_sfr_table.end() && it->addr == addr)
+		{
+			return static_cast<usz>(it - pn533_sfr_table.begin());
+		}
+		return std::nullopt;
+	}
+}
+
+void nfc_reader::init_register_defaults()
+{
+	m_ciu_regs.fill(0x00);
+	for (const auto& [addr, val] : ciu_defaults)
+	{
+		m_ciu_regs[addr - ciu_reg_base] = val;
+	}
+	m_ciu_txcontrol.release(0x80);
+
+	// External I2C EEPROM (0xA000..0xA0FF, PN533 UM0801-03 §6.1 / §8.2.4)
+	static_assert(eeprom_defaults.size() == eeprom_size);
+	m_eeprom = eeprom_defaults;
+
+	static_assert(pn533_sfr_table.size() == sfr_table_size);
+	for (usz i = 0; i < sfr_table_size; ++i)
+	{
+		m_sfr_values[i] = pn533_sfr_table[i].val;
+	}
+	m_gpio_p3 = 0x20;
+	m_gpio_p7 = 0x07;
+
+	m_rf_analog_14443_4 = rf_analog_14443_4_defaults;
+}
 
 nfc_reader::nfc_reader()
 {
-	init_registers();
+	m_tx_buffer.reserve(300);
+	m_sw_response.reserve(300);
+	m_exec_response.reserve(300);
+	init_register_defaults();
+}
+
+nfc_reader::~nfc_reader()
+{
+	stop_worker();
+	if (m_pcsc)
+	{
+		m_pcsc->close();
+	}
+}
+
+void nfc_reader::reset_device_session_locked(std::string_view active_name)
+{
+	m_worker_device_name = active_name;
+	m_last_device_open_attempt = {};
+	reset_card_session();
+}
+
+void nfc_reader::switch_to_fake_mode()
+{
+	std::lock_guard lifecycle_lock(m_worker_lifecycle_mutex);
+	std::shared_ptr<pcsc_driver> old_pcsc;
+	std::shared_ptr<pcsc_driver> opening_pcsc;
+	{
+		std::lock_guard buffer_lock(m_buffer_mutex);
+		const u64 cutoff_seq = ++m_task_seq;
+		m_min_worker_task_id.release(cutoff_seq);
+		reset_sequence_tracking_locked();
+		reset_tx_buffer_locked();
+	}
+	{
+		std::lock_guard dev_lock(m_device_mutex);
+		m_device_switch_pending.release(false);
+		m_device_name = pcsc_driver::fake_reader_name;
+		m_pcsc_active.release(false);
+		m_pcsc_mode.release(false);
+		old_pcsc = std::move(m_pcsc);
+		opening_pcsc = m_opening_pcsc;
+	}
+	if (opening_pcsc)
+	{
+		opening_pcsc->cancel_io();
+	}
+	if (old_pcsc)
+	{
+		old_pcsc->cancel_io();
+	}
+	bool defer_close = false;
+	{
+		std::lock_guard task_lock(m_task_mutex);
+		const bool worker_alive = m_worker_running.load();
+		defer_close = old_pcsc && worker_alive;
+		if (worker_alive)
+		{
+			// Let the worker close any pending driver asynchronously and exit so idle Fake sessions keep no live thread
+			m_worker_stop.release(true);
+		}
+		clear_task_queue_locked();
+		if (defer_close)
+		{
+			m_closing_pcsc_queue.push_back(std::move(old_pcsc));
+		}
+		m_task_cv.notify_all();
+	}
+	if (!defer_close && old_pcsc)
+	{
+		old_pcsc->close();
+	}
+
+	std::lock_guard exec_lock(m_exec_mutex);
+	reset_device_session_locked(pcsc_driver::fake_reader_name);
+}
+
+void nfc_reader::request_pcsc_device(std::string_view target_name, bool start_worker)
+{
+	bool need_wake = false;
+	{
+		std::lock_guard dev_lock(m_device_mutex);
+		if (m_device_name != target_name)
+		{
+			m_device_name = target_name;
+			m_device_switch_pending.release(true);
+			need_wake = true;
+		}
+		m_pcsc_mode.release(true);
+	}
+	if (!start_worker)
+	{
+		return;
+	}
+	if (need_wake || !m_pcsc_active.load() || !m_worker_running.load())
+	{
+		std::lock_guard lifecycle_lock(m_worker_lifecycle_mutex);
+		ensure_worker_started_locked();
+		std::lock_guard task_lock(m_task_mutex);
+		m_task_cv.notify_one();
+	}
+}
+
+void nfc_reader::apply_requested_device()
+{
+	std::string target_name;
+	std::shared_ptr<pcsc_driver> old_pcsc;
+	auto new_pcsc = std::shared_ptr<pcsc_driver>{};
+	{
+		std::lock_guard exec_lock(m_exec_mutex);
+		{
+			std::lock_guard dev_lock(m_device_mutex);
+			m_device_switch_pending.release(false);
+			if (m_device_name == m_worker_device_name)
+			{
+				return;
+			}
+			target_name = m_device_name;
+			m_pcsc_active.release(false);
+			old_pcsc = std::move(m_pcsc);
+		}
+
+		reset_device_session_locked(target_name);
+		m_last_device_open_attempt = steady_clock::now();
+
+		if (target_name != pcsc_driver::fake_reader_name)
+		{
+			new_pcsc = std::make_shared<pcsc_driver>();
+			std::lock_guard dev_lock(m_device_mutex);
+			if (m_device_name != target_name)
+			{
+				new_pcsc.reset();
+			}
+			else
+			{
+				m_opening_pcsc = new_pcsc;
+			}
+		}
+	}
+
+	bool initial_rf_retries = false;
+	if (new_pcsc)
+	{
+		std::lock_guard sw_lock(m_sw_state_mutex);
+		initial_rf_retries = (m_max_rty_com != 0);
+	}
+
+	// Perform blocking close()/open() without holding m_exec_mutex so pure software commands do not stall
+	if (old_pcsc)
+	{
+		{
+			std::lock_guard task_lock(m_task_mutex);
+			m_active_closing_pcsc = old_pcsc;
+		}
+		old_pcsc->close();
+		old_pcsc.reset();
+		{
+			std::lock_guard task_lock(m_task_mutex);
+			m_active_closing_pcsc.reset();
+		}
+	}
+
+	bool opened = false;
+	if (new_pcsc)
+	{
+		new_pcsc->set_rf_retries(initial_rf_retries);
+		opened = new_pcsc->open(target_name);
+	}
+
+	std::shared_ptr<pcsc_driver> sync_retries_pcsc;
+	bool sync_retries_val = false;
+	std::shared_ptr<pcsc_driver> stale_pcsc;
+	{
+		std::lock_guard exec_lock(m_exec_mutex);
+		if (new_pcsc)
+		{
+			if (!opened && m_worker_device_name == target_name)
+			{
+				// Allow automatic retry once an external claim releases or reader recovers without needing a switch to Fake
+				m_worker_device_name = pcsc_driver::fake_reader_name;
+			}
+
+			bool latest_rf_retries = initial_rf_retries;
+			if (opened)
+			{
+				std::lock_guard sw_lock(m_sw_state_mutex);
+				latest_rf_retries = (m_max_rty_com != 0);
+			}
+
+			std::lock_guard dev_lock(m_device_mutex);
+			m_opening_pcsc.reset();
+			if (opened && m_device_name == target_name && m_pcsc_mode.load())
+			{
+				if (latest_rf_retries != initial_rf_retries)
+				{
+					sync_retries_pcsc = new_pcsc;
+					sync_retries_val = latest_rf_retries;
+				}
+				m_pcsc = std::move(new_pcsc);
+				m_pcsc_active.release(true);
+			}
+			else if (opened)
+			{
+				stale_pcsc = std::move(new_pcsc);
+			}
+		}
+	}
+
+	if (sync_retries_pcsc)
+	{
+		sync_retries_pcsc->set_rf_retries(sync_retries_val);
+	}
+
+	if (stale_pcsc)
+	{
+		stale_pcsc->cancel_io();
+		std::lock_guard task_lock(m_task_mutex);
+		m_closing_pcsc_queue.push_back(std::move(stale_pcsc));
+	}
+}
+
+std::shared_ptr<pcsc_driver> nfc_reader::get_pcsc() const
+{
+	std::lock_guard lock(m_device_mutex);
+	return m_pcsc;
 }
 
 namespace
 {
-	// Canonicalizes dual-mapped register addresses to their standard XRAM addresses.
-	// In the PN532 architecture, the 14 CIU Page 0 registers are mapped to both:
-	//   1. XRAM space (0x6331..0x633E, contiguous with base 0x6330 + idx)
-	//   2. 80C51 SFR space (0xFFD1..0xFFD6, 0xFFDF, 0xFFE9..0xFFEF, partitioned to fit 80C51 SFR slots)
-	// Reference: PN532/C1 Product Data Sheet Section 8.6.23 & Section 8.7 (Table 288 & Table 289)
-	constexpr u16 canonicalize_register_address(u16 address)
+	// Parses PN533 InListPassiveTarget InitiatorData UID (stripping Cascade Tag 0x88 per UM0801-03 §8.4.5)
+	// and checks whether the target UID matches it as a prefix.
+	bool matches_type_a_uid_filter(std::span<const u8> init_data, std::span<const u8> uid)
 	{
-		// SFR D1h..D6h (CIU_Command .. CIU_Error) <-> XRAM 6331h..6336h
-		if (address >= 0xFFD1 && address <= 0xFFD6)
+		if (init_data.empty())
 		{
-			return 0x6330 + (address - 0xFFD0);
-		}
-
-		// SFR DFh (CIU_Status1) <-> XRAM 6337h
-		if (address == 0xFFDF)
-		{
-			return 0x6337;
-		}
-
-		// SFR E9h..EFh (CIU_Status2 .. CIU_Coll) <-> XRAM 6338h..633Eh
-		if (address >= 0xFFE9 && address <= 0xFFEF)
-		{
-			return 0x6330 + (address - 0xFFE1);
-		}
-
-		return address;
-	}
-
-	// Validates whether an SFR address (0xFF00..0xFFFF) is an accessible SFR according to
-	// UM0701-02 Table 14 (List of SFR registers) and PN532/C1 Table 289.
-	// Unrecognized SFR addresses result in a Syntax Error frame according to UM0701-02 §7.2.4 & §7.2.5.
-	constexpr bool is_valid_sfr_address(u8 sfr_offset)
-	{
-		switch (sfr_offset)
-		{
-		// UM0701-02 Table 14 accessible SFRs
-		case 0x87: // PCON
-		case 0x9A: // RWL
-		case 0x9B: // TWL
-		case 0x9C: // FIFOFS
-		case 0x9D: // FIFOFF
-		case 0x9E: // SFF
-		case 0x9F: // FIT
-		case 0xA1: // FITEN
-		case 0xA2: // FDATA
-		case 0xA3: // FSIZE
-		case 0xA8: // IE0
-		case 0xA9: // SPIcontrol
-		case 0xAA: // SPIstatus
-		case 0xAB: // HSU_STA
-		case 0xAC: // HSU_CTR
-		case 0xAD: // HSU_PRE
-		case 0xAE: // HSU_CNT
-		case 0xB0: // P3
-		case 0xB8: // IP0
-		case 0xE8: // IEN1 / IE1
-		case 0xF4: // P7CFGA
-		case 0xF5: // P7CFGB
-		case 0xF7: // P7
-		case 0xF8: // IP1
-		case 0xFC: // P3CFGA
-		case 0xFD: // P3CFGB
-		// Dual-mapped CIU Page 0 SFRs (PN532/C1 Table 289: D1..D6, DF, E9..EF)
-		case 0xD1: // CIU_Command
-		case 0xD2: // CIU_CommIEn
-		case 0xD3: // CIU_DivIEn
-		case 0xD4: // CIU_CommIrq
-		case 0xD5: // CIU_DivIrq
-		case 0xD6: // CIU_Error
-		case 0xDF: // CIU_Status1
-		case 0xE9: // CIU_Status2
-		case 0xEA: // CIU_FIFOData
-		case 0xEB: // CIU_FIFOLevel
-		case 0xEC: // CIU_WaterLevel
-		case 0xED: // CIU_Control
-		case 0xEE: // CIU_BitFraming
-		case 0xEF: // CIU_Coll
-		// I2C peripheral SFRs (PN532/C1 Table 289: D8..DB)
-		case 0xD8: // I2CCON
-		case 0xD9: // I2CSTA
-		case 0xDA: // I2CDAT
-		case 0xDB: // I2CADR
 			return true;
-		default:
+		}
+
+		// Strip ISO/IEC 14443-3 Cascade Tag (0x88) prefixes from UM0801-03 §8.4.5 InitiatorData
+		std::array<u8, 10> req_uid{};
+		usz req_len = 0;
+		if (uid.size() >= 7)
+		{
+			// RC-S620/S: 7-byte (and 10-byte) Type A UID filtering strictly requires Cascade Tag 0x88
+			if (init_data[0] != 0x88)
+			{
+				return false;
+			}
+			if (init_data.size() == 1)
+			{
+				return true;
+			}
+			if (init_data.size() >= 6 && init_data.size() <= 12 && init_data[4] == 0x88 && uid.size() >= 10)
+			{
+				std::memcpy(req_uid.data(), init_data.data() + 1, 3);
+				req_len = 3 + (init_data.size() - 5);
+				std::memcpy(req_uid.data() + 3, init_data.data() + 5, init_data.size() - 5);
+			}
+			else if (init_data.size() <= 8)
+			{
+				req_len = init_data.size() - 1;
+				std::memcpy(req_uid.data(), init_data.data() + 1, req_len);
+			}
+			else
+			{
+				return false;
+			}
+		}
+		else if (init_data.size() <= req_uid.size())
+		{
+			req_len = init_data.size();
+			std::memcpy(req_uid.data(), init_data.data(), req_len);
+		}
+		else
+		{
 			return false;
 		}
+
+		if (uid.size() < req_len)
+		{
+			return false;
+		}
+		return std::memcmp(uid.data(), req_uid.data(), req_len) == 0;
 	}
 
-	constexpr bool is_valid_register_address(u16 address)
+	constexpr bool has_write_reg_addr_in_range(std::span<const u8> payload, u16 min_addr, u16 max_addr) noexcept
 	{
-		if ((address & 0xFF00) == 0xFF00)
+		for (usz i = 1; i + 2 < payload.size(); i += 3)
 		{
-			return is_valid_sfr_address(static_cast<u8>(address & 0xFF));
+			const u16 addr = read_from_ptr<be_t<u16>>(payload, i);
+			if (addr >= min_addr && addr <= max_addr)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	constexpr bool is_rf_off_rfconfig(std::span<const u8> payload) noexcept
+	{
+		return payload.size() == 3 && payload[0] == 0x32 && payload[1] == 0x01 && (payload[2] & 0x01) == 0;
+	}
+
+	constexpr bool is_valid_power_down_payload(std::span<const u8> payload) noexcept
+	{
+		// RC-S620/S: WakeUpEnable accepts mask 0x1B (bits 4, 3, 1, 0)
+		return payload.size() == 2 && payload[0] == 0x16 && (payload[1] & ~0x1B) == 0;
+	}
+
+	constexpr std::array<u8, 6> default_iso14443_4_ats = {0x06, 0x75, 0x77, 0x81, 0x02, 0x80};
+	constexpr std::array<u8, 8> default_felica_pmm = {0x03, 0x00, 0x4B, 0x02, 0x4F, 0x49, 0x8A, 0x8A};
+	constexpr std::chrono::milliseconds device_open_retry_interval = 50ms;
+
+	constexpr std::span<const u8> get_felica_pmm(std::span<const u8> pmm)
+	{
+		return (pmm.size() >= 8) ? pmm.first(8) : std::span<const u8>(default_felica_pmm);
+	}
+
+	constexpr bool is_mifare_auth_op(u8 cmd)
+	{
+		return cmd == static_cast<u8>(mifare_cmd::auth_key_a) || cmd == static_cast<u8>(mifare_cmd::auth_key_b);
+	}
+
+	constexpr bool is_non_native_mifare_auth(std::span<const u8> data_out)
+	{
+		return !data_out.empty() && is_mifare_auth_op(data_out[0]) &&
+		       !(data_out[0] == static_cast<u8>(mifare_cmd::auth_key_a) && data_out.size() == 1);
+	}
+
+	constexpr bool is_mifare_value_op(u8 cmd)
+	{
+		return cmd == static_cast<u8>(mifare_cmd::decrement) ||
+		       cmd == static_cast<u8>(mifare_cmd::increment) ||
+		       cmd == static_cast<u8>(mifare_cmd::restore) ||
+		       cmd == static_cast<u8>(mifare_cmd::transfer);
+	}
+
+	constexpr bool is_valid_felica_tsn(u8 tsn)
+	{
+		return tsn == 0x00 || tsn == 0x01 || tsn == 0x03 || tsn == 0x07 || tsn == 0x0F;
+	}
+
+	enum class mifare_frame_check : u8
+	{
+		ok,
+		invalid_length,
+		unsupported_cmd,
+	};
+
+	constexpr mifare_frame_check validate_mifare_in_data_exchange(std::span<const u8> data_out)
+	{
+		if (data_out.empty())
+		{
+			return mifare_frame_check::invalid_length;
 		}
 
+		const usz sz = data_out.size();
+		switch (data_out[0])
+		{
+		case static_cast<u8>(mifare_cmd::auth_key_a):
+		case static_cast<u8>(mifare_cmd::auth_key_b):
+			// PN533 UM0801-03 §8.4.8: Cmd + Addr + 6B Key + 4B UID = 12 bytes
+			return (sz == 12) ? mifare_frame_check::ok : mifare_frame_check::invalid_length;
+		case static_cast<u8>(mifare_cmd::read_16_bytes):
+		case static_cast<u8>(mifare_cmd::transfer):
+			return (sz == 2) ? mifare_frame_check::ok : mifare_frame_check::invalid_length;
+		case static_cast<u8>(mifare_cmd::write_16_bytes):
+			return (sz == 18) ? mifare_frame_check::ok : mifare_frame_check::invalid_length;
+		case static_cast<u8>(mifare_cmd::write_4_bytes):
+		case static_cast<u8>(mifare_cmd::increment):
+		case static_cast<u8>(mifare_cmd::decrement):
+			return (sz == 6) ? mifare_frame_check::ok : mifare_frame_check::invalid_length;
+		case static_cast<u8>(mifare_cmd::restore):
+			return (sz == 2 || sz == 6) ? mifare_frame_check::ok : mifare_frame_check::invalid_length;
+		default:
+			return mifare_frame_check::unsupported_cmd;
+		}
+	}
+
+	// Appends ISO/IEC 14443-3B TargetData ([Tg] [ATQB(12B)] [ATTRIB_RES len] [ATTRIB_RES]) per PN533 UM0801-03 §8.4.5.
+	bool append_type_b_target(std::vector<u8>& resp, u8 tg, std::span<const u8> uid, std::span<const u8> historical_bytes = {})
+	{
+		if (uid.size() < 4)
+		{
+			return false;
+		}
+
+		resp.reserve(resp.size() + 15);
+		resp.push_back(tg);
+		resp.push_back(0x50); // ATQB header
+		resp.insert(resp.end(), uid.begin(), uid.begin() + 4);
+		if (historical_bytes.size() >= 7)
+		{
+			// PC/SC Part 3 Type B ATR historical bytes: 4B Application Data + 3B Protocol Info (+ optional 1B MBLI/CID)
+			resp.insert(resp.end(), historical_bytes.begin(), historical_bytes.begin() + 7);
+		}
+		else
+		{
+			resp.insert(resp.end(), {0x00, 0x00, 0x00, 0x00, 0x00, 0x81, 0x71});
+		}
+		resp.push_back(0x01); // ATTRIB_RES length
+		resp.push_back(historical_bytes.size() >= 8 ? historical_bytes[7] : 0x01);
+		return true;
+	}
+
+	// MIFARE Ultralight EV1 opcodes (MF0ULX1 §10)
+	enum class ultralight_cmd : u8
+	{
+		read_cnt            = 0x39,
+		fast_read           = 0x3A,
+		read_sig            = 0x3C,
+		check_tearing_event = 0x3E,
+		inc_cnt             = 0xA5,
+	};
+
+	constexpr bool is_ul_ev1_nak_cmd(std::span<const u8> data_out) noexcept
+	{
+		if (data_out.empty())
+		{
+			return false;
+		}
+		const u8 cmd = data_out[0];
+		const usz sz = data_out.size();
+		return (cmd == static_cast<u8>(ultralight_cmd::fast_read) && sz == 3) ||
+		       (cmd == static_cast<u8>(ultralight_cmd::read_cnt) && sz == 2) ||
+		       (cmd == static_cast<u8>(ultralight_cmd::read_sig) && sz == 2) ||
+		       (cmd == static_cast<u8>(ultralight_cmd::check_tearing_event) && sz == 2) ||
+		       (cmd == static_cast<u8>(ultralight_cmd::inc_cnt) && sz == 6);
+	}
+
+	// RC-S620/S: ReadRegister (0x06) and WriteRegister (0x08) only permit 0x6000..0x63FF, 0xA000..0xA0FF,
+	// and the 63 SFRs in pn533_sfr_table. XRAM (0x0000..0x03C7) and other addresses return Syntax Error (7F).
+	constexpr bool is_valid_register_address(u16 address) noexcept
+	{
+		if (address >= 0x6000 && address <= 0x63FF)
+		{
+			return true;
+		}
+		if (address >= 0xA000 && address <= 0xA0FF)
+		{
+			return true;
+		}
+		if ((address & 0xFF00) == 0xFF00)
+		{
+			return find_sfr_index(address).has_value();
+		}
+		return false;
+	}
+
+	constexpr bool is_mifare_classic_raw_2b_crc_cmd(std::span<const u8> data_out) noexcept
+	{
+		if (data_out.size() != 2)
+		{
+			return false;
+		}
+		const u8 cmd = data_out[0];
+		return cmd == static_cast<u8>(mifare_cmd::write_16_bytes) ||
+		       cmd == static_cast<u8>(mifare_cmd::write_4_bytes) ||
+		       cmd == static_cast<u8>(mifare_cmd::restore) ||
+		       cmd == static_cast<u8>(mifare_cmd::transfer) ||
+		       cmd == 0x1A || cmd == 0x99;
+	}
+
+	constexpr bool has_valid_reg_addrs(std::span<const u8> args, usz stride)
+	{
+		for (usz i = 0; i + 1 < args.size(); i += stride)
+		{
+			const u16 addr = read_from_ptr<be_t<u16>>(args, i);
+			if (!is_valid_register_address(addr))
+			{
+				return false;
+			}
+		}
 		return true;
 	}
 }
 
-void nfc_reader::init_registers()
-{
-	m_registers.clear();
-
-	// -------------------------------------------------------------------------
-	// 80C51 Special Function Registers (SFR: 0xFF80..0xFFFF)
-	// Reference: PN532/C1 Product Data Sheet Section 8.7.2 (Table 289) & UM0701-02 Table 14
-	// (Note: Dual-mapped CIU Page 0 SFRs 0xFFD1..0xFFEF are handled by canonicalize_register_address)
-	// -------------------------------------------------------------------------
-	m_registers[0xFF87] = 0x00;       // PCON: Power Control Register
-	m_registers[0xFF9A] = 0x10;       // RWL: Reception Water Level (UM0701-02 default 0x10)
-	m_registers[0xFF9B] = 0x10;       // TWL: Transmission Water Level (UM0701-02 default 0x10)
-	m_registers[0xFF9C] = 0x00;       // FIFOFS: Transmit FIFO Freespace
-	m_registers[0xFF9D] = 0x00;       // FIFOFF: Receive FIFO Fullness
-	m_registers[0xFF9E] = 0x29;       // SFF: Serial Interface FIFO Flags (FIFO_EN=0, TWLL=1, RWLH=1, RFE=1)
-	m_registers[0xFF9F] = 0x00;       // FIT: FIFO Interrupt Request Flags
-	m_registers[0xFFA1] = 0x00;       // FITEN: FIFO Interrupt Enable
-	m_registers[0xFFA2] = 0x00;       // FDATA: FIFO Data In/Out
-	m_registers[0xFFA3] = 0x00;       // FSIZE: FIFO Receive Size
-	m_registers[0xFFA8] = 0x00;       // IE0: Interrupt Enable 0
-	m_registers[0xFFA9] = 0x00;       // SPIcontrol: SPI Control Register
-	m_registers[0xFFAA] = 0x00;       // SPIstatus: SPI Status Register
-	m_registers[0xFFAB] = 0x00;       // HSU_STA: High Speed UART Status
-	m_registers[0xFFAC] = 0x01;       // HSU_CTR: High Speed UART Control (soft_reset_n=1)
-	m_registers[0xFFAD] = 0x18;       // HSU_PRE: High Speed UART Prescaler
-	m_registers[0xFFAE] = 0x70;       // HSU_CNT: High Speed UART Counter
-	m_registers[0xFFB0] = 0xC0 | m_gpio_p3;  // P3: Port 3 GPIO Data (Hardware POR: 0xFF, bits 7..6 reserved 1, bits 5..0 GPIO)
-	m_registers[0xFFB8] = 0x00;       // IP0: Interrupt Priority 0
-	m_registers[0xFFD8] = 0x00;       // I2CCON: I2C Control
-	m_registers[0xFFD9] = 0xF8;       // I2CSTA: I2C Status (No relevant state)
-	m_registers[0xFFDA] = 0x00;       // I2CDAT: I2C Data
-	m_registers[0xFFDB] = 0x00;       // I2CADR: I2C Address
-	m_registers[0xFFE8] = 0x00;       // IE1: Interrupt Enable 1
-	m_registers[0xFFF4] = 0xFF;       // P7CFGA: Port 7 Output Configuration A (Reset default: 0xFF; bits[7:3] reserved read-as-1 | bits[2:0]=0x07 quasi-bidir; per PN532_C1 Table 60)
-	m_registers[0xFFF5] = 0x00;       // P7CFGB: Port 7 Output Configuration B (Quasi-bidirectional mode reset default: 0x00 per Table 62)
-	m_registers[0xFFF7] = 0xF8 | m_gpio_p7;  // P7: Port 7 GPIO Data (Hardware POR: 0xFF, bits 7..3 reserved 1, bits 2..1 GPIO, bit 0 IRQ)
-	m_registers[0xFFF8] = 0x00;       // IP1: Interrupt Priority 1
-	m_registers[0xFFFC] = 0xFF;       // P3CFGA: Port 3 Output Configuration A (Reset default: 0xFF; bits[7:6] reserved read-as-1 | bits[5:0]=0x3F quasi-bidir; per PN532_C1 Table 66)
-	m_registers[0xFFFD] = 0x00;       // P3CFGB: Port 3 Output Configuration B (Quasi-bidirectional mode reset default: 0x00 per Table 68)
-
-	// -------------------------------------------------------------------------
-	// System / PCR / Peripheral Registers in XRAM (0x6100..0x6205)
-	// Reference: PN532/C1 Product Data Sheet Section 8.7.1 (Table 288)
-	// -------------------------------------------------------------------------
-	m_registers[0x6103] = ((m_gpio_i0i1 & 0x02) << 4) | ((m_gpio_i0i1 & 0x01) << 3); // Config I0_I1: Pad I0 and I1 input/output configuration and interface selection
-	m_registers[0x6104] = 0x00; // Observe_testbus: Test bus observation control
-	m_registers[0x6105] = 0x00; // Data_rng: Random number output register
-	m_registers[0x6106] = 0x41; // Control_switch_rng: Random Number Generator control and power switch
-	m_registers[0x6107] = 0x00; // GPIRQ: General Purpose Interrupt Configuration
-	m_registers[0x6109] = 0x04; // LDO: Voltage regulator control and overcurrent status
-	m_registers[0x610A] = 0x00; // i2c_wu_control: I2C Wakeup Control
-	m_registers[0x610C] = 0x00; // Andet_control: Analog detector control
-	m_registers[0x610E] = 0x00; // NFC_WI_control: NFC-WI (S2C) interface control
-	m_registers[0x6200] = 0x02; // PCR CFR: Power, Clock & Reset - CPU Frequency control (0x02 = 27.12 MHz)
-	m_registers[0x6201] = 0x0E; // PCR CER: Clock Enable Register (HSU, CIU, timers enabled)
-	m_registers[0x6202] = 0x40; // PCR ILR: Interrupt & Latched Reset control (POR pulse latched)
-	m_registers[0x6203] = 0xC0; // PCR Control: Power Control & Software Reset
-	m_registers[0x6204] = 0x00; // PCR Status: Wakeup source status flags
-	m_registers[0x6205] = 0x00; // PCR Wakeupen: Wakeup source interrupt enable
-
-	// -------------------------------------------------------------------------
-	// Contactless Interface Unit (CIU) Registers in XRAM (0x6301..0x633E)
-	// Reference: PN532/C1 Product Data Sheet Section 8.6.23 & Section 8.7.1 (Table 288)
-	// -------------------------------------------------------------------------
-	// CIU Page 1: Communication & Framing Control (0x6301..0x630E)
-	m_registers[0x6301] = 0x3B; // CIU_Mode: General transmitting/receiving modes (CRCPreset: 6363h, PolSigin=1)
-	m_registers[0x6302] = 0x00; // CIU_TxMode: Transmission data rate, parity and framing
-	m_registers[0x6303] = 0x00; // CIU_RxMode: Reception data rate, parity and framing
-	m_registers[0x6304] = 0x80; // CIU_TxControl: Logical behavior of antenna driver TX1 and TX2 (InvTx2RFon=1)
-	m_registers[0x6305] = 0x00; // CIU_TxAuto: Antenna driver automated controls (100% ASK, AutoWakeUp)
-	m_registers[0x6306] = 0x10; // CIU_TxSel: Transmitter analog source selection (DriverSel=01)
-	m_registers[0x6307] = 0x84; // CIU_RxSel: Receiver demodulator settings and wait time (RxWait=4, UartSel=10)
-	m_registers[0x6308] = 0x84; // CIU_RxThreshold: Bit decoder minimum level and collision threshold (MinLevel=8, Collevel=4)
-	m_registers[0x6309] = 0x4D; // CIU_Demod: Demodulator time constants and phase settings
-	m_registers[0x630A] = 0x00; // CIU_FelNFC1: FeliCa sync-byte length and minimum packet length
-	m_registers[0x630B] = 0x00; // CIU_FelNFC2: FeliCa maximum packet length and time slots
-	m_registers[0x630C] = 0x62; // CIU_MifNFC: ISO/IEC 14443A/Mifare framing & Miller sensitivity (SensMiller=3, TxWait=2)
-	m_registers[0x630D] = 0x00; // CIU_ManualRCV: Receiver analog fine-tuning and HPCF filter selection
-	m_registers[0x630E] = 0x00; // CIU_TypeB: ISO/IEC 14443B specific framing, SOF/EOF and EGT controls
-
-	// CIU Page 2: Configuration, CRC & Timers (0x6311..0x631F)
-	m_registers[0x6311] = 0xFF; // CIU_CRCResultMSB: Actual MSB of CRC coprocessor calculation
-	m_registers[0x6312] = 0xFF; // CIU_CRCResultLSB: Actual LSB of CRC coprocessor calculation
-	m_registers[0x6313] = 0x88; // CIU_GsNOff: Conductance of N-driver when carrier is OFF
-	m_registers[0x6314] = 0x26; // CIU_ModWidth: Miller modulation pulse width setting
-	m_registers[0x6315] = 0x87; // CIU_TxBitPhase: Bit-grid phase fine-tuning and clock change
-	m_registers[0x6316] = 0x48; // CIU_RFCfg: Sensitivity and receiver gain (RxGain=4: 33dB typical)
-	m_registers[0x6317] = 0x88; // CIU_GsNOn: Conductance of N-driver when carrier is ON
-	m_registers[0x6318] = 0x20; // CIU_CWGsP: Conductance of P-driver during continuous carrier wave
-	m_registers[0x6319] = 0x20; // CIU_ModGsP: Conductance of P-driver during modulation
-	m_registers[0x631A] = 0x00; // CIU_TMode: Internal timer control (prescaler high bits, auto-restart)
-	m_registers[0x631B] = 0x00; // CIU_TPrescaler: Internal timer prescaler lower 8 bits
-	m_registers[0x631C] = 0x00; // CIU_TReloadVal_Hi: Timer reload value high byte
-	m_registers[0x631D] = 0x00; // CIU_TReloadVal_Lo: Timer reload value low byte
-	m_registers[0x631E] = 0x00; // CIU_TCounterVal_hi: Timer counter current value high byte
-	m_registers[0x631F] = 0x00; // CIU_TCounterVal_lo: Timer counter current value low byte
-
-	// CIU Page 3: Test, Version & Analog Observation (0x6321..0x6330)
-	m_registers[0x6321] = 0x00; // CIU_TestSel1: General test signal and SIC clock selection
-	m_registers[0x6322] = 0x00; // CIU_TestSel2: PRBS generator configuration and test bus routing
-	m_registers[0x6323] = 0x00; // CIU_TestPinEn: Test pin output enable (D1-D7)
-	m_registers[0x6324] = 0x00; // CIU_TestPinValue: Test pin output levels
-	m_registers[0x6325] = 0x00; // CIU_TestBus: Internal test bus observation port
-	m_registers[0x6326] = 0x40; // CIU_AutoTest: Digital self-test & non-linear receiver processing (AmpRcv=1)
-	m_registers[0x6327] = 0x80; // CIU_Version: CIU Silicon revision (Product=1000b for PN532, Version=0000b)
-	m_registers[0x6328] = 0x00; // CIU_AnalogTest: Analog pin AUX1/AUX2 observation controls
-	m_registers[0x6329] = 0x00; // CIU_TestDAC1: Test value for internal DAC1
-	m_registers[0x632A] = 0x00; // CIU_TestDAC2: Test value for internal DAC2
-	m_registers[0x632B] = 0x00; // CIU_TestADC: Actual digitized value of ADC I and Q channels
-	m_registers[0x632F] = 0x00; // CIU_RFlevelDet: RF level detector power-down and sensitivity
-	m_registers[0x6330] = 0x00; // SIC_CLK: S2C interface clock control and test bus enable
-
-	// CIU Page 0 in XRAM: Dual-mapped to 80C51 SFRs (0x6331..0x633E <-> 0xFFD1..0xFFEF)
-	m_registers[0x6331] = 0x20; // CIU_Command (Dual-mapped: SFR D1h / 0xFFD1): Command execution register (Default: Idle)
-	m_registers[0x6332] = 0x00; // CIU_CommIEn (Dual-mapped: SFR D2h / 0xFFD2): Common interrupt enable
-	m_registers[0x6333] = 0x00; // CIU_DivIEn (Dual-mapped: SFR D3h / 0xFFD3): Diversity interrupt enable
-	m_registers[0x6334] = 0x14; // CIU_CommIrq (Dual-mapped: SFR D4h / 0xFFD4): Common interrupt request flags (IdleIrq | ErrIrq)
-	m_registers[0x6335] = 0x00; // CIU_DivIrq (Dual-mapped: SFR D5h / 0xFFD5): Diversity interrupt request flags
-	m_registers[0x6336] = 0x00; // CIU_Error (Dual-mapped: SFR D6h / 0xFFD6): Error status of the last executed command
-	m_registers[0x6337] = 0x21; // CIU_Status1 (Dual-mapped: SFR DFh / 0xFFDF): CRC, interrupt and FIFO status (CRCReady | LoAlert)
-	m_registers[0x6338] = 0x00; // CIU_Status2 (Dual-mapped: SFR E9h / 0xFFE9): Transmitter/receiver modem state machine and Crypto1 status
-	m_registers[0x6339] = 0x00; // CIU_FIFOData (Dual-mapped: SFR EAh / 0xFFEA): 64-byte FIFO buffer input/output port
-	m_registers[0x633A] = 0x00; // CIU_FIFOLevel (Dual-mapped: SFR EBh / 0xFFEB): Number of bytes stored in CIU FIFO
-	m_registers[0x633B] = 0x08; // CIU_WaterLevel (Dual-mapped: SFR ECh / 0xFFEC): FIFO underflow/overflow warning threshold
-	m_registers[0x633C] = 0x00; // CIU_Control (Dual-mapped: SFR EDh / 0xFFED): Timer manual start/stop, Initiator/Target mode
-	m_registers[0x633D] = 0x00; // CIU_BitFraming (Dual-mapped: SFR EEh / 0xFFEE): Bit-oriented frame transmission and alignment
-	m_registers[0x633E] = 0xA0; // CIU_Coll (Dual-mapped: SFR EFh / 0xFFEF): Bit collision position flags (ValuesAfterColl | CollPosNotValid)
-
-	// -------------------------------------------------------------------------
-	// Firmware XRAM RF Configuration & Analog Calibration Tables (0xA0xx)
-	// Stored in MCU internal XRAM by NXP ROM firmware to cache analog profile settings
-	// (Corresponds to UM0701-02 Table 19 & Table 20 parameter profiles)
-	// -------------------------------------------------------------------------
-	// 106 kbps Type A profile (Table 19: 11 bytes, 0xA010..0xA01A)
-	m_registers[0xA010] = 0xDC; // CIU_RFCfg: Receiver sensitivity and analog front-end gain (106 kbps Type A)
-	m_registers[0xA011] = 0xF4; // CIU_GsNOn: Transmitter N-channel conductance when carrier is ON (106 kbps Type A)
-	m_registers[0xA012] = 0x3F; // CIU_CWGsP: Transmitter P-channel conductance for continuous carrier wave (106 kbps Type A)
-	m_registers[0xA013] = 0x11; // CIU_ModGsP: Transmitter P-channel conductance during modulation (106 kbps Type A)
-	m_registers[0xA014] = 0x4D; // CIU_Demod: Demodulator settings when internal RF field is active (106 kbps Type A)
-	m_registers[0xA015] = 0x85; // CIU_RxThreshold: Receiver bit-decoder signal threshold / min level (106 kbps Type A)
-	m_registers[0xA016] = 0x61; // CIU_Demod: Demodulator settings when internal RF field is OFF / external field active
-	m_registers[0xA017] = 0xF1; // CIU_GsNOff: Transmitter N-channel conductance when carrier is OFF (106 kbps Type A)
-	m_registers[0xA018] = 0x26; // CIU_ModWidth: Transmitter Miller modulation pulse width (106 kbps Type A)
-	m_registers[0xA019] = 0x6A; // CIU_MifNFC: Mifare/NFC collision resolution and framing control (106 kbps Type A)
-	m_registers[0xA01A] = 0x87; // CIU_TxBitPhase: Transmitter bit-grid phase fine-tuning (106 kbps Type A)
-
-	// 212 kbps profile (Table 20: 8 bytes, 0xA01B..0xA022)
-	m_registers[0xA01B] = 0x69; // CIU_RFCfg: Receiver sensitivity and analog front-end gain (212 kbps)
-	m_registers[0xA01C] = 0xFF; // CIU_GsNOn: Transmitter N-channel conductance when carrier is ON (212 kbps)
-	m_registers[0xA01D] = 0x3F; // CIU_CWGsP: Transmitter P-channel continuous wave conductance (212 kbps)
-	m_registers[0xA01E] = 0x0E; // CIU_ModGsP: Transmitter P-channel modulation conductance (212 kbps Manchester)
-	m_registers[0xA01F] = 0x41; // CIU_Demod: Demodulator settings when internal RF field is active (212 kbps)
-	m_registers[0xA020] = 0x85; // CIU_RxThreshold: Receiver bit-decoder signal threshold / min level (212 kbps)
-	m_registers[0xA021] = 0x61; // CIU_Demod: Demodulator settings when internal RF field is OFF / external field active
-	m_registers[0xA022] = 0xF1; // CIU_GsNOff: Transmitter N-channel conductance when carrier is OFF (212 kbps)
-
-	// 424 kbps profile driver conductance cache (0xA0CB..0xA0CE)
-	m_registers[0xA0CB] = 0xFF; // CIU_GsNOn: Transmitter N-channel conductance when carrier is ON (424 kbps)
-	m_registers[0xA0CC] = 0x3F; // CIU_CWGsP: Transmitter P-channel continuous wave conductance (424 kbps)
-	m_registers[0xA0CD] = 0x0E; // CIU_ModGsP: Transmitter P-channel modulation conductance (424 kbps Manchester)
-	m_registers[0xA0CE] = 0xF1; // CIU_GsNOff: Transmitter N-channel conductance when carrier is OFF (424 kbps)
-}
-
 u8 nfc_reader::read_register_value(u16 address) const
 {
-	const u16 canonical_addr = canonicalize_register_address(address);
-	const auto it = m_registers.find(canonical_addr);
-	if (it != m_registers.end())
+	if (address >= ciu_reg_base && address < ciu_reg_base + ciu_reg_size)
 	{
-		u8 val = it->second;
-		switch (canonical_addr)
-		{
-		case 0x6103:
-			// Bits 5 (pad_I1) and 3 (pad_I0) reflect hardware interface pins
-			val = (val & ~0x28) | ((m_gpio_i0i1 & 0x02) << 4) | ((m_gpio_i0i1 & 0x01) << 3);
-			break;
-		case 0x6304:
-			// Bit 2: CheckRF is write-only, always reads 0 (PN532/C1 Table 210)
-			val &= ~0x04;
-			break;
-		case 0x6305:
-			// Bit 2: InitialRFOn is write-only, always reads 0 (PN532/C1 Table 212)
-			val &= ~0x04;
-			break;
-		case 0x6334:
-			// Bit 7: Set1 is write-only, always reads 0 (PN532/C1 Table 184)
-			val &= 0x7F;
-			break;
-		case 0x6335:
-			// Bit 7: Set2 is write-only, always reads 0 (PN532/C1 Table 186)
-			val &= 0x7F;
-			break;
-		case 0x633A:
-			// Bit 7: FlushBuffer is write-only, always reads 0 (PN532/C1 Table 196)
-			val &= 0x7F;
-			break;
-		case 0x633C:
-			// Bits 7 (TStopNow) and 6 (TStartNow) are write-only, always read 0 (PN532/C1 Table 200)
-			val &= 0x3F;
-			break;
-		case 0x633D:
-			// Bit 7: StartSend is write-only, always reads 0 (PN532/C1 Table 202)
-			val &= 0x7F;
-			break;
-		case 0xFF9F:
-			// Bit 7: Reset is write-only, always reads 0 (PN532/C1 Table 289)
-			val &= 0x7F;
-			break;
-		default:
-			break;
-		}
-		return val;
+		return m_ciu_regs[address - ciu_reg_base];
+	}
+
+	if (address >= 0xA000 && address <= 0xA0FF)
+	{
+		return m_eeprom[address - 0xA000];
+	}
+
+	if (const auto idx = find_sfr_index(address))
+	{
+		return m_sfr_values[*idx];
 	}
 
 	return 0x00;
@@ -328,532 +598,447 @@ u8 nfc_reader::read_register_value(u16 address) const
 
 void nfc_reader::write_register_value(u16 address, u8 value)
 {
-	const u16 canonical_addr = canonicalize_register_address(address);
-
-	// -------------------------------------------------------------------------
-	// Read-Only Register Protection
-	// Discard write attempts to pure read-only hardware registers.
-	// Reference: PN532/C1 Product Data Sheet Section 8.7 (Table 288 & 289)
-	// -------------------------------------------------------------------------
-	switch (canonical_addr)
+	if (address >= ciu_reg_base && address < ciu_reg_base + ciu_reg_size)
 	{
-	case 0x6105: // Data_rng (R: Random number output register)
-	case 0x6204: // PCR Status (R: Wakeup source status flags)
-	case 0x6311: // CIU_CRCResultMSB (R: CRC coprocessor MSB calculation result)
-	case 0x6312: // CIU_CRCResultLSB (R: CRC coprocessor LSB calculation result)
-	case 0x631E: // CIU_TCounterVal_hi (R: Timer counter current value high byte)
-	case 0x631F: // CIU_TCounterVal_lo (R: Timer counter current value low byte)
-	case 0x6325: // CIU_TestBus (R: Internal test bus observation port)
-	case 0x6327: // CIU_Version (R: CIU Silicon revision)
-	case 0x632B: // CIU_TestADC (R: ADC I/Q digitized value)
-	case 0x6336: // CIU_Error / SFR D6h (R: Error status of the last executed command)
-	case 0x6337: // CIU_Status1 / SFR DFh (R: CRC, interrupt and FIFO status)
-	case 0xFF9C: // FIFOFS (R: Transmit FIFO Freespace)
-	case 0xFF9D: // FIFOFF (R: Receive FIFO Fullness)
-	case 0xFFAA: // SPIstatus (R: SPI status flags)
-	case 0xFFD9: // I2CSTA (R: I2C status register)
+		m_ciu_regs[address - ciu_reg_base] = value;
+		if (address == 0x6304)
+		{
+			m_ciu_txcontrol.release(value);
+		}
 		return;
-	default:
-		break;
 	}
 
-	// -------------------------------------------------------------------------
-	// Write-Mask and Field Protection for Partially Writable Registers
-	// -------------------------------------------------------------------------
-	switch (canonical_addr)
+	if (address >= 0xA000 && address <= 0xA0FF)
 	{
-	case 0x6103: // Config I0_I1: pad_I1 (bit 5) & pad_I0 (bit 3) are read-only pin states
-	{
-		const u8 pad_bits = ((m_gpio_i0i1 & 0x02) << 4) | ((m_gpio_i0i1 & 0x01) << 3);
-		value = (value & 0x87) | pad_bits;
-		break;
+		m_eeprom[address - 0xA000] = value;
+		return;
 	}
-	case 0x6104: // Observe_testbus: only bit 0 (observe_ciu) is writable
+
+	if (const auto idx = find_sfr_index(address))
 	{
-		value &= 0x01;
-		break;
-	}
-	case 0x6106: // Control_switch_rng: bits 6, 4, 2, 1 writable (0x56); bit 5 sic_switch_overload is R
-	{
-		value = (m_registers[0x6106] & ~0x56) | (value & 0x56);
-		break;
-	}
-	case 0x6109: // LDO: bits 4..0 are writable (0x1F), bit 5 is read-only overcurrent status
-	{
-		value = (m_registers[0x6109] & ~0x1F) | (value & 0x1F);
-		break;
-	}
-	case 0x610A: // i2c_wu_control: bits 2..0 are writable (0x07)
-	{
-		value &= 0x07;
-		break;
-	}
-	case 0x610C: // Andet_control: bits 5..0 are writable (0x3F), bits 7..6 are read-only
-	{
-		value = (m_registers[0x610C] & ~0x3F) | (value & 0x3F);
-		break;
-	}
-	case 0x610E: // NFC_WI_control: bits 1..0 are writable (0x03), bit 3 is read-only nfc_wi_status
-	{
-		value = (m_registers[0x610E] & ~0x03) | (value & 0x03);
-		break;
-	}
-	case 0x6200: // PCR CFR: bits 1..0 cpu_freq (0x03)
-	{
-		value &= 0x03;
-		break;
-	}
-	case 0x6201: // PCR CER: bit 3 hsu_enable (0x08)
-	{
-		value = (m_registers[0x6201] & ~0x08) | (value & 0x08);
-		break;
-	}
-	case 0x6202: // PCR ILR: bit 6 porpulse_latched is clear-only by writing 0; bits 4, 2..0 writable (0x17)
-	{
-		const u8 current = m_registers[0x6202];
-		const u8 bit6 = (value & 0x40) ? (current & 0x40) : 0x00;
-		value = bit6 | (value & 0x17);
-		break;
-	}
-	case 0x6203: // PCR Control: bits 7..6 reserved (0xC0), bits 1..0 writable (0x03)
-	{
-		value = 0xC0 | (value & 0x03);
-		break;
-	}
-	case 0x6205: // PCR Wakeupen: bit 2 reserved (0xFB)
-	{
-		value &= 0xFB;
-		break;
-	}
-	case 0x6308: // CIU_RxThreshold: bit 3 reserved (0xF7)
-	{
-		value &= 0xF7;
-		break;
-	}
-	case 0x630D: // CIU_ManualRCV: bit 7 reserved (0x7F)
-	{
-		value &= 0x7F;
-		break;
-	}
-	case 0x630E: // CIU_TypeB: bit 5 reserved (0xDF)
-	{
-		value &= 0xDF;
-		break;
-	}
-	case 0x6318: // CIU_CWGsP: bits 5..0 writable (0x3F)
-	case 0x6319: // CIU_ModGsP: bits 5..0 writable (0x3F)
-	{
-		value &= 0x3F;
-		break;
-	}
-	case 0x6326: // CIU_AutoTest: bits 3..0 writable (0x0F), bit 6 AmpRcv preserved
-	{
-		value = (m_registers[0x6326] & ~0x0F) | (value & 0x0F);
-		break;
-	}
-	case 0x6329: // CIU_TestDAC1: bits 5..0 writable (0x3F)
-	case 0x632A: // CIU_TestDAC2: bits 5..0 writable (0x3F)
-	{
-		value &= 0x3F;
-		break;
-	}
-	case 0x632F: // CIU_RFlevelDet: bit 4 pd_rfleveldet writable (0x10)
-	{
-		value &= 0x10;
-		break;
-	}
-	case 0x6330: // CIU_SIC_CLK_en: bits 7, 3..0 writable (0x8F)
-	{
-		value &= 0x8F;
-		break;
-	}
-	case 0x6331: // CIU_Command: bits 5..0 writable (0x3F)
-	{
-		value &= 0x3F;
-		break;
-	}
-	case 0x6332: // CIU_CommIEn: bits 6..0 writable (0x7F)
-	{
-		value &= 0x7F;
-		break;
-	}
-	case 0x6333: // CIU_DivIEn: bits 4..0 writable (0x1F)
-	{
-		value &= 0x1F;
-		break;
-	}
-	case 0x6334: // CIU_CommIrq / SFR D4h: bit 7 is Set1 (1: set bits, 0: clear bits)
-	{
-		if (value & 0x80)
-			value = m_registers[0x6334] | (value & 0x7F);
-		else
-			value = m_registers[0x6334] & ~(value & 0x7F);
-		break;
-	}
-	case 0x6335: // CIU_DivIrq / SFR D5h: bit 7 is Set2 (1: set bits, 0: clear bits)
-	{
-		if (value & 0x80)
-			value = m_registers[0x6335] | (value & 0x1F);
-		else
-			value = m_registers[0x6335] & ~(value & 0x1F);
-		break;
-	}
-	case 0x6338: // CIU_Status2 / SFR E9h: bit 7 TempSensClear is writable, bits 5..0 are read-only
-	{
-		value = (m_registers[0x6338] & 0x7F) | (value & 0x80);
-		break;
-	}
-	case 0x633A: // CIU_FIFOLevel / SFR EBh: bit 7 FlushBuffer flushes FIFO, bits 6..0 read-only
-	{
-		if (value & 0x80)
-			value = 0x00;
-		else
+		if (address == 0xFFB0)
+		{
+			m_gpio_p3 = value & 0x3F; // PN533 §8.2.6: P35..P30
+			m_sfr_values[*idx] = m_gpio_p3;
 			return;
-		break;
+		}
+		if (address == 0xFFF7)
+		{
+			m_gpio_p7 = value & 0x06; // PN533 §8.2.6: P72..P71
+			m_sfr_values[*idx] = m_gpio_p7;
+			return;
+		}
+		m_sfr_values[*idx] = value;
 	}
-	case 0x633B: // CIU_WaterLevel / SFR ECh: bits 5..0 writable (0x3F)
-	{
-		value &= 0x3F;
-		break;
-	}
-	case 0x633C: // CIU_Control / SFR EDh: bits 2..0 (RxLastBits) are read-only
-	{
-		value = (m_registers[0x633C] & 0x07) | (value & 0xF0);
-		break;
-	}
-	case 0x633D: // CIU_BitFraming / SFR EEh: bit 3 reserved (0xF7)
-	{
-		value &= 0xF7;
-		break;
-	}
-	case 0x633E: // CIU_Coll / SFR EFh: bit 7 ValuesAfterColl is writable, bits 5..0 are read-only
-	{
-		value = (m_registers[0x633E] & 0x7F) | (value & 0x80);
-		break;
-	}
-	case 0xFF9E: // SFF: bit 7 FIFO_EN is writable, bits 6..0 are read-only flags
-	{
-		value = (m_registers[0xFF9E] & 0x7F) | (value & 0x80);
-		break;
-	}
-	case 0xFF9F: // FIT: bit 7 Reset flushes flags
-	{
-		value = (value & 0x80) ? 0x00 : (value & 0x3F);
-		break;
-	}
-	case 0xFFAB: // HSU_STA: bit 7 set_bit (1: set bits, 0: clear bits)
-	{
-		if (value & 0x80)
-			value = m_registers[0xFFAB] | (value & 0x7F);
-		else
-			value = m_registers[0xFFAB] & ~(value & 0x7F);
-		break;
-	}
-	case 0xFFB0: // P3: bits 7..6 reserved (0xC0), bits 5..0 are GPIO
-	{
-		m_gpio_p3 = value & 0x3F;
-		value = 0xC0 | m_gpio_p3;
-		break;
-	}
-	case 0xFFF7: // P7: bits 7..3 reserved (0xF8), bits 2..0 are GPIO/IRQ
-	{
-		m_gpio_p7 = value & 0x06;
-		value = 0xF8 | (m_registers[0xFFF7] & 0x01) | (value & 0x06);
-		break;
-	}
-	case 0xFFF4: // P7CFGA: bits 7..3 reserved (0xF8)
-	{
-		value = 0xF8 | (value & 0x07);
-		break;
-	}
-	case 0xFFF5: // P7CFGB: bits 7..3 reserved (0x00)
-	{
-		value &= 0x07;
-		break;
-	}
-	case 0xFFFC: // P3CFGA: bits 7..6 reserved (0xC0)
-	{
-		value = 0xC0 | (value & 0x3F);
-		break;
-	}
-	case 0xFFFD: // P3CFGB: bits 7..6 reserved (0x00)
-	{
-		value &= 0x3F;
-		break;
-	}
-	default:
-		break;
-	}
-
-	m_registers[canonical_addr] = value;
 }
 
 usz nfc_reader::get_buffer_size() const
 {
-	usz size = 0;
-
-	if (m_send_ack)
-		size += ack_frame.size() + (m_remove_pre_and_postamble ? 0 : 2);
-
-	if (m_send_response)
-		size += m_response.size();
-
-	return size;
+	std::lock_guard lock(m_buffer_mutex);
+	return m_tx_buffer.size() - m_tx_read_pos;
 }
 
-void nfc_reader::write_buffer(std::vector<u8>& out)
+void nfc_reader::write_buffer(std::vector<u8>& out, usz max_size)
 {
-	if (m_send_ack)
+	std::lock_guard lock(m_buffer_mutex);
+	const usz count = std::min(max_size, m_tx_buffer.size() - m_tx_read_pos);
+	if (count == 0)
 	{
-		write_ack(out);
-		m_send_ack = false;
+		return;
 	}
 
-	if (m_send_response)
-	{
-		out.insert(out.end(), m_response.begin(), m_response.end());
-		m_send_response = false;
-	}
+	out.insert(out.end(), m_tx_buffer.begin() + m_tx_read_pos, m_tx_buffer.begin() + m_tx_read_pos + count);
+	m_tx_read_pos += count;
 }
 
-bool nfc_reader::verify_request(std::span<const u8> in)
+bool nfc_reader::is_wakeup_sequence(std::span<const u8> in) noexcept
 {
-	if (in.size() < ack_frame.size())
-		return false;
+	// RC-S620/S §1.1.1 (8N1, LSB first) & §8.2.3 (UART wakeup >= 5 rising edges).
+	// Caller already ensured extract_verified_frame(in).empty(); on an idle-high UART line each byte forms
+	// 10 bits [start=0, b0..b7, stop=1], whose stop(1)->start(0) boundary is always falling, so rising edges add across bytes.
+	u32 rising_edges = 0;
+	for (const u8 byte : in)
+	{
+		const u32 wire_bits = 0x200u | (static_cast<u32>(byte) << 1);
+		rising_edges += static_cast<u32>(std::popcount((~wire_bits) & (wire_bits >> 1)));
+		if (rising_edges >= 5)
+		{
+			return true;
+		}
+	}
 
-	if (!std::equal(start_code.begin(), start_code.end(), in.begin()))
-		return false;
+	return false;
+}
 
-	if (std::equal(ack_frame.begin(), ack_frame.end(), in.begin()) ||
-		std::equal(nack_frame.begin(), nack_frame.end(), in.begin())) // Further checks are not applicable for ACK and NACK, so simply return true
-		return true;
+std::span<const u8> nfc_reader::extract_verified_frame(std::span<const u8> in)
+{
+	// PN533 UM0801-03 §7.1.1.6: Skip 0..n undetermined preamble bytes until synchronization pattern 0x00 0xFF
+	const auto start_it = std::search(in.begin(), in.end(), start_code.begin(), start_code.end());
+	const std::span<const u8> candidate{start_it, in.end()};
 
-	if (in.size() < sizeof(frame_header))
-		return false;
+	if (candidate.size() < ack_frame.size())
+	{
+		return {};
+	}
+
+	if (std::equal(ack_frame.begin(), ack_frame.end(), candidate.begin()) ||
+		std::equal(nack_frame.begin(), nack_frame.end(), candidate.begin())) // Ignore any trailing postamble bytes
+	{
+		return candidate.first(ack_frame.size());
+	}
+
+	if (candidate.size() < sizeof(frame_header))
+	{
+		return {};
+	}
 
 	usz tfi_offset = 0; // TFI is the last byte of either header
 	usz len = 0;
 	u8 len_checksum = 0;
-	frame_identifier tfi{};
 
-	if (is_extended_frame(in)) // Extended Information Frame
+	if (is_extended_frame(candidate)) // Extended Information Frame
 	{
-		if (in.size() < sizeof(extended_frame_header))
-			return false;
+		if (candidate.size() < sizeof(extended_frame_header))
+		{
+			return {};
+		}
 
-		const auto header = read_from_ptr<extended_frame_header>(in);
+		const auto header = read_from_ptr<extended_frame_header>(candidate);
 		tfi_offset = offsetof(extended_frame_header, tfi);
 		len = header.len;
 		len_checksum = static_cast<u8>((len >> 8) + (len & 0xFF) + header.lcs);
-		tfi = header.tfi;
 	}
 	else // Normal Information Frame
 	{
-		const auto header = read_from_ptr<frame_header>(in);
+		const auto header = read_from_ptr<frame_header>(candidate);
 		tfi_offset = offsetof(frame_header, tfi);
 		len = header.len;
 		len_checksum = static_cast<u8>(header.len + header.lcs);
-		tfi = header.tfi;
 	}
 
-	// len covers TFI + data, followed by DCS
-	if (len < 2 || len_checksum != 0x00 || tfi != frame_identifier::to_device || in.size() < tfi_offset + len + sizeof(frame_footer::dcs))
-		return false;
+	// len covers TFI + data; accept any data-link-valid normal/extended frame (len >= 1, LCS & DCS == 0)
+	// so invalid TFI (e.g. 0xD5) or empty command data still triggers ACK + Error frame per PN533 UM0801-03 §7.1.1.2 / RC-S620/S §3.2.3
+	const usz frame_len = tfi_offset + len + sizeof(frame_footer::dcs);
+	if (len < 1 || len_checksum != 0x00 || candidate.size() < frame_len)
+	{
+		return {};
+	}
 
 	// TFI + data + DCS
 	u8 data_checksum = 0;
-	for (usz i = tfi_offset; i < tfi_offset + len + 1; i++)
-		data_checksum += in[i];
+	for (usz i = tfi_offset; i < frame_len; ++i)
+	{
+		data_checksum += candidate[i];
+	}
 
-	return data_checksum == 0x00;
+	if (data_checksum != 0x00)
+	{
+		return {};
+	}
+
+	// Return exact frame slice excluding any trailing 0..n undetermined postamble bytes
+	return candidate.first(frame_len);
 }
 
-void nfc_reader::build_response(const std::vector<u8>& in)
+nfc_reader::frame_header_info nfc_reader::parse_frame_header_info(std::span<const u8> frame) noexcept
 {
-	auto& out = m_response;
-
-	if (!m_remove_pre_and_postamble)
-		out.push_back(preamble);
-
-	if (in.empty())
+	if (is_extended_frame(frame))
 	{
+		const auto hdr = read_from_ptr<extended_frame_header>(frame);
+		return {static_cast<usz>(hdr.len), sizeof(extended_frame_header), hdr.tfi};
+	}
+	const auto hdr = read_from_ptr<frame_header>(frame);
+	return {static_cast<usz>(hdr.len), sizeof(frame_header), hdr.tfi};
+}
+
+bool nfc_reader::is_valid_host_command_frame(std::span<const u8> frame) noexcept
+{
+	const auto info = parse_frame_header_info(frame);
+	return info.hdr_len >= 2 && info.tfi == frame_identifier::to_device;
+}
+
+void nfc_reader::build_prefixed_response(std::vector<u8>& out, std::span<const u8> prefix, std::span<const u8> in) const
+{
+	const bool strip_ambles = remove_pre_and_postamble();
+	const usz prefix_size = prefix.size();
+	const usz in_size = in.size();
+	const usz payload_size = prefix_size + in_size;
+	const bool in_place = !in.empty() && in.data() == out.data() && in_size == out.size();
+
+	if (!in_place)
+	{
+		out.clear();
+	}
+
+	if (payload_size == 0)
+	{
+		out.reserve(error_frame.size() + 2);
+		if (!strip_ambles)
+		{
+			out.push_back(preamble);
+		}
+
 		out.insert(out.end(), error_frame.begin(), error_frame.end());
 
-		if (!m_remove_pre_and_postamble)
+		if (!strip_ambles)
+		{
 			out.push_back(postamble);
+		}
 
 		return;
 	}
 
-	const auto append = [&out](const auto& value)
+	const usz total_len = payload_size + 1; // Including TFI
+	const bool is_ext = (total_len > 0xFF);
+	const usz hdr_len = is_ext ? sizeof(extended_frame_header) : sizeof(frame_header);
+	const usz hdr_offset = strip_ambles ? 0 : 1;
+	const usz frame_hdr_len = hdr_offset + hdr_len;
+	const usz body_offset = frame_hdr_len + prefix_size;
+
+	out.reserve(body_offset + in_size + sizeof(frame_footer) + 1);
+	if (in_place)
 	{
-		const auto bytes = to_bytes(value);
-		out.insert(out.end(), bytes.begin(), bytes.end());
-	};
+		out.resize(body_offset + in_size);
+		std::memmove(out.data() + body_offset, out.data(), in_size);
+	}
+	else
+	{
+		out.resize(body_offset);
+		if (!in.empty())
+		{
+			out.insert(out.end(), in.begin(), in.end());
+		}
+	}
 
-	const usz total_len = in.size() + 1; // Including TFI
+	if (!strip_ambles)
+	{
+		out[0] = preamble;
+	}
 
-	if (total_len > 0xFF) // Extended Information Frame
+	if (is_ext) // Extended Information Frame
 	{
 		extended_frame_header header{};
-		header.len = static_cast<u16>(total_len);
+		header.len = ::narrow<u16>(total_len);
 		header.lcs = static_cast<u8>(0x00 - ((total_len >> 8) + (total_len & 0xFF)));
-		append(header);
+		write_to_ptr(out, hdr_offset, header);
 	}
 	else // Normal Information Frame
 	{
 		frame_header header{};
-		header.len = static_cast<u8>(total_len);
+		header.len = ::narrow<u8>(total_len);
 		header.lcs = static_cast<u8>(0x00 - total_len);
-		append(header);
+		write_to_ptr(out, hdr_offset, header);
 	}
 
-	frame_footer footer{};
-	footer.dcs = static_cast<u8>(0x00 - static_cast<u8>(frame_identifier::to_host));
-
-	for (const auto& data : in)
+	if (!prefix.empty())
 	{
-		out.push_back(data);
-		footer.dcs -= data;
+		std::memcpy(out.data() + frame_hdr_len, prefix.data(), prefix_size);
 	}
 
-	append(footer);
+	u8 dcs = static_cast<u8>(0x00 - static_cast<u8>(frame_identifier::to_host));
+	for (usz i = frame_hdr_len; i < out.size(); ++i)
+	{
+		dcs -= out[i];
+	}
+	out.push_back(dcs);
 
-	if (!m_remove_pre_and_postamble)
+	if (!strip_ambles)
+	{
 		out.push_back(postamble);
+	}
 }
 
-nfc_reader::card_type nfc_reader::get_card_type(std::span<const u8> /*card*/)
+bool nfc_reader::is_ultralight_card(std::span<const u8> card)
 {
-	// Currently we only emulate Mifare Classic cards; maybe more card types can be supported in the future.
-	return card_type::mifare_classic;
+	// MIFARE Ultralight / EV1 / C standard sizes: 64B (MF0ICU1), 80B (MF0UL11), 164B (MF0UL21), 192B (MF0ICU2)
+	if (card.size() != 64 && card.size() != 80 && card.size() != 164 && card.size() != 192)
+	{
+		return false;
+	}
+
+	// Verify ISO/IEC 14443-3 Cascade Tag check bytes (MF0ULX1 §8.5.1 Fig. 7): BCC0 = 0x88^SN0^SN1^SN2, BCC1 = SN3^SN4^SN5^SN6
+	const u8 bcc0 = 0x88 ^ card[0] ^ card[1] ^ card[2];
+	const u8 bcc1 = card[4] ^ card[5] ^ card[6] ^ card[7];
+	return card[3] == bcc0 && card[8] == bcc1;
 }
 
-std::array<u8, mifare_uid_size> nfc_reader::get_card_uid(std::span<const u8> card) const
+bool nfc_reader::is_7byte_classic_uid(std::span<const u8> card)
 {
-	std::array<u8, mifare_uid_size> uid{0x01, 0x02, 0x03, 0x04};
+	if (card.size() < 7 || is_ultralight_card(card))
+	{
+		return false;
+	}
+
+	const auto is_classic_4b_sak = [](u8 sak)
+	{
+		return sak == 0x08 || sak == 0x18 || sak == 0x88 || sak == 0x09 ||
+			sak == 0x20 || sak == 0x28 || sak == 0x38;
+	};
+	const u8 bcc4 = card[0] ^ card[1] ^ card[2] ^ card[3];
+
+	if (card.size() == 7)
+	{
+		// Distinguish a raw 7-byte UID from a truncated 7-byte [UID0..3][BCC][SAK][ATQA0] 4-byte NUID file
+		const bool truncated_4b_header = (card[4] == bcc4) && is_classic_4b_sak(card[5]) && (card[6] == 0x04 || card[6] == 0x02);
+		return !truncated_4b_header;
+	}
+
+	// MIFARE Classic 4-byte NUID (MF1S503yX): Block 0 has [UID0..3] [BCC] [SAK] [ATQA0..1]
+	// MIFARE Classic 7-byte UID (MF1S500yX): Block 0 has [UID0..6] [MfgData...] (no BCC/SAK/ATQA)
+	if (card[4] == bcc4)
+	{
+		const bool looks_like_4b_meta = is_classic_4b_sak(card[5]) ||
+			(card[5] == 0x00 && card[7] == 0x00 && (card[6] == 0x04 || card[6] == 0x02 || card[6] == 0x00));
+		if (looks_like_4b_meta)
+		{
+			return false;
+		}
+	}
+
+	const bool looks_like_4b_sak_atqa = is_classic_4b_sak(card[5]) && card[5] != 0x20 &&
+		(card[7] == 0x00) && (card[6] == 0x04 || card[6] == 0x02);
+	return !looks_like_4b_sak_atqa;
+}
+
+void nfc_reader::ensure_card_initialized(std::vector<u8>& card)
+{
+	const usz orig_size = card.size();
+	if (orig_size >= mifare_1k_size || is_ultralight_card(card))
+	{
+		return;
+	}
+
+	static constexpr std::array<u8, mifare_block_size> factory_trailer = {
+		0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, // Key A
+		0xFF, 0x07, 0x80, 0x69,             // Access bits (FF 07 80) + GPB (69)
+		0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF  // Key B
+	};
+
+	const bool is_7b = (orig_size > 0) && is_7byte_classic_uid(card);
+
+	// Extend up to 1K size without overwriting any pre-existing bytes in [0, orig_size)
+	card.resize(mifare_1k_size, 0x00);
+
+	if (!is_7b)
+	{
+		// 4-byte NUID MIFARE Classic 1K Block 0 defaults (missing fields filled non-destructively)
+		if (orig_size <= 4)
+		{
+			card[4] = card[0] ^ card[1] ^ card[2] ^ card[3]; // BCC
+		}
+		if (orig_size <= 5)
+		{
+			card[5] = 0x08; // SAK (MIFARE Classic 1K)
+		}
+		if (orig_size <= 6)
+		{
+			card[6] = 0x04; // ATQA LSB
+		}
+		if (orig_size <= 7)
+		{
+			card[7] = 0x00; // ATQA MSB
+		}
+	}
+
+	// Manufacturer data byte 11 default (0x20 per MF1S50YYX_V1 Table 19)
+	if (orig_size <= 11)
+	{
+		card[11] = 0x20;
+	}
+
+	// Populate default Block 3 Sector Trailers for every sector without overwriting bytes < orig_size
+	for (usz block = 3; block < mifare_1k_blocks; block += 4)
+	{
+		const usz trailer_off = block * mifare_block_size;
+		if (orig_size >= trailer_off + mifare_block_size)
+		{
+			continue;
+		}
+		const usz start_in_trailer = (orig_size > trailer_off) ? (orig_size - trailer_off) : 0;
+		std::memcpy(card.data() + trailer_off + start_in_trailer, factory_trailer.data() + start_in_trailer, mifare_block_size - start_in_trailer);
+	}
+}
+
+nfc_reader::card_type nfc_reader::get_card_type(std::span<const u8> card)
+{
+	if (is_ultralight_card(card))
+	{
+		return card_type::mifare_ultralight;
+	}
+
 	if (card.size() >= mifare_uid_size)
+	{
+		return card_type::mifare_classic;
+	}
+
+	return card_type::unknown;
+}
+
+std::optional<std::array<u8, mifare_uid_size>> nfc_reader::get_card_uid(std::span<const u8> card)
+{
+	if (card.size() < mifare_uid_size)
+	{
+		return std::nullopt;
+	}
+
+	std::array<u8, mifare_uid_size> uid{};
+	if (is_7byte_classic_uid(card))
+	{
+		// MF1S50YYX §10.1.3 Table 16: Sequence 1 (UIDF0) Crypto1 auth uses CL2 bytes UID3..UID6
+		std::memcpy(uid.data(), card.data() + 3, mifare_uid_size);
+	}
+	else
 	{
 		std::memcpy(uid.data(), card.data(), mifare_uid_size);
 	}
 	return uid;
 }
 
-std::vector<u8> nfc_reader::get_card_uid_bytes(std::span<const u8> card) const
+std::span<const u8> nfc_reader::get_card_uid_bytes(std::span<const u8> card, std::array<u8, 7>& out_uid)
 {
 	const auto card_t = get_card_type(card);
 	if (card_t == card_type::mifare_ultralight)
 	{
-		// MIFARE Ultralight (MF0ICU1): 7-byte double size UID
-		// Page 0 (bytes 0..2) contains SN0..SN2 (byte 3 is BCC0)
-		// Page 1 (bytes 4..7) contains SN3..SN6
-		if (card.size() >= 8)
-		{
-			return {card[0], card[1], card[2], card[4], card[5], card[6], card[7]};
-		}
-		else if (card.size() >= 4)
-		{
-			return {card[0], card[1], card[2], card[3], 0x00, 0x00, 0x00};
-		}
-		return {0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+		// MIFARE Ultralight / EV1: 7-byte UID ([0..2] = SN0..SN2, [4..7] = SN3..SN6)
+		out_uid = {card[0], card[1], card[2], card[4], card[5], card[6], card[7]};
+		return out_uid;
 	}
-
-	else if (card_t == card_type::iso14443_4)
+	else if (is_7byte_classic_uid(card))
 	{
-		// ISO/IEC 14443-4 Type A (e.g. MIFARE DESFire 7-byte UID or 4-byte UID)
-		if (card.size() >= 7)
-		{
-			return {card.begin(), card.begin() + 7};
-		}
+		std::memcpy(out_uid.data(), card.data(), 7);
+		return out_uid;
 	}
 
-	// MIFARE Classic 1K / 4K: 4-byte single size UID from Block 0 (bytes 0..3)
-	const auto uid4 = get_card_uid(card);
-	return {uid4.begin(), uid4.end()};
+	// MIFARE Classic 1K / 4K 4-byte NUID from Block 0 (bytes 0..3)
+	if (card.size() < mifare_uid_size)
+	{
+		return {};
+	}
+
+	std::memcpy(out_uid.data(), card.data(), mifare_uid_size);
+	return std::span<const u8>(out_uid.data(), mifare_uid_size);
 }
 
-nfc_reader::mifare_block_info nfc_reader::get_mifare_block_info(u8 block)
+std::span<const u8> nfc_reader::get_block_span(std::span<const u8> card, u8 block)
 {
-	mifare_block_info info{};
-	if (block < 128)
-	{
-		// Sectors 0..31: 4 blocks per sector (Mifare Classic 1K / 4K lower sectors)
-		info.sector = block / 4;
-		info.block_rel = block % 4;
-		info.trailer_block = info.sector * 4 + 3;
-		info.is_trailer = (info.block_rel == 3);
-		info.cond_index = info.block_rel;
-	}
-	else
-	{
-		// Sectors 32..39: 16 blocks per sector (Mifare Classic 4K upper sectors)
-		info.sector = static_cast<u8>(32 + (block - 128) / 16);
-		info.block_rel = static_cast<u8>((block - 128) % 16);
-		info.trailer_block = static_cast<u8>(128 + (info.sector - 32) * 16 + 15);
-		info.is_trailer = (info.block_rel == 15);
-
-		// NXP MF1S703x Table 5: 15 data blocks grouped into 3 access condition sets
-		if (info.block_rel < 5)
-			info.cond_index = 0;
-		else if (info.block_rel < 10)
-			info.cond_index = 1;
-		else if (info.block_rel < 15)
-			info.cond_index = 2;
-		else
-			info.cond_index = 3; // Block 15 is Sector Trailer
-	}
-	return info;
-}
-
-std::array<u8, mifare_block_size> nfc_reader::get_block_data(std::span<const u8> card, u8 block) const
-{
-	std::array<u8, mifare_block_size> data{};
 	const usz offset = static_cast<usz>(block) * mifare_block_size;
-	const usz total_blocks = is_4k_card(card) ? mifare_4k_blocks : mifare_1k_blocks;
-
 	if (offset + mifare_block_size <= card.size())
 	{
-		std::memcpy(data.data(), card.data() + offset, mifare_block_size);
+		return card.subspan(offset, mifare_block_size);
 	}
-	else if (block < total_blocks)
-	{
-		// Beyond currently provided card data (card.size() < 1K or card.size() < 4K):
-		// Simulate empty sector with default transport Sector Trailer
-		const auto info = get_mifare_block_info(block);
-		if (info.is_trailer)
-		{
-			// Default transport Sector Trailer
-			std::fill_n(data.begin(), 6, 0xFF);     // Key A: FF FF FF FF FF FF
-			data[6] = 0xFF;                          // Access Bits Byte 6
-			data[7] = 0x07;                          // Access Bits Byte 7
-			data[8] = 0x80;                          // Access Bits Byte 8
-			data[9] = 0x69;                          // GPB
-			std::fill_n(data.begin() + 10, 6, 0xFF); // Key B: FF FF FF FF FF FF
-		}
-		else
-		{
-			// Default Data Block: 16 zero bytes
-			data.fill(0x00);
-		}
-	}
-
-	return data;
+	return {};
 }
 
-nfc_reader::access_bits nfc_reader::get_access_bits(const std::array<u8, mifare_block_size>& trailer, u8 cond_index)
+nfc_reader::access_bits nfc_reader::get_access_bits_bytes(std::span<const u8> access_bytes, u8 cond_index)
 {
-	u8 b6 = trailer[6];
-	u8 b7 = trailer[7];
-	u8 b8 = trailer[8];
-
-	// If the entire sector trailer is uninitialized (all zeros), treat as default factory transport configuration (FF 07 80)
-	const bool is_uninitialized = std::all_of(trailer.begin(), trailer.end(), [](u8 b) { return b == 0x00; });
-	if (is_uninitialized)
+	if (access_bytes.size() < 3 || cond_index >= 4)
 	{
-		b6 = 0xFF;
-		b7 = 0x07;
-		b8 = 0x80;
+		return {};
 	}
+
+	const u8 b6 = access_bytes[0];
+	const u8 b7 = access_bytes[1];
+	const u8 b8 = access_bytes[2];
 
 	// Non-inverted bits
 	const u8 c1 = (b7 >> (4 + cond_index)) & 1;
@@ -871,72 +1056,1316 @@ nfc_reader::access_bits nfc_reader::get_access_bits(const std::array<u8, mifare_
 	return {c1, c2, c3, valid};
 }
 
-std::array<u8, mifare_block_size> nfc_reader::format_value_block(s32 value, u8 addr)
+nfc_reader::access_bits nfc_reader::get_access_bits(std::span<const u8> trailer, u8 cond_index)
 {
-	std::array<u8, mifare_block_size> b{};
-	write_to_ptr<le_t<s32>>(b, 0, value);
-	write_to_ptr<le_t<s32>>(b, 4, ~value);
-	write_to_ptr<le_t<s32>>(b, 8, value);
+	if (trailer.size() < mifare_block_size)
+	{
+		return {};
+	}
 
-	const u8 inv_a = static_cast<u8>(~addr);
-	b[12] = addr;
-	b[13] = inv_a;
-	b[14] = addr;
-	b[15] = inv_a;
+	return get_access_bits_bytes(trailer.subspan(6, 3), cond_index);
+}
 
-	return b;
+bool nfc_reader::are_sector_access_bits_valid(std::span<const u8> trailer)
+{
+	if (trailer.size() < mifare_block_size)
+	{
+		return false;
+	}
+
+	const auto access_bytes = trailer.subspan(6, 3);
+	for (u8 cond_idx = 0; cond_idx < 4; ++cond_idx)
+	{
+		if (!get_access_bits_bytes(access_bytes, cond_idx).valid)
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 bool nfc_reader::get_value_from_block(std::span<const u8> block, s32& out_value, u8& out_addr)
 {
 	if (block.size() < mifare_block_size)
+	{
 		return false;
+	}
 
 	for (usz i = 0; i < 4; ++i)
 	{
-		if (block[i] != static_cast<u8>(~block[4 + i]))
+		if (block[i] != static_cast<u8>(~block[4 + i]) || block[i] != block[8 + i])
+		{
 			return false;
-		if (block[i] != block[8 + i])
-			return false;
+		}
 	}
 
 	if (block[12] != static_cast<u8>(~block[13]) || block[12] != block[14] || block[13] != block[15])
+	{
 		return false;
+	}
 
 	out_value = read_from_ptr<le_t<s32>>(block, 0);
 	out_addr = block[12];
 	return true;
 }
 
+bool nfc_reader::is_mifare_data_access_allowed(u8 cmd, u8 c, auth_key key)
+{
+	switch (cmd)
+	{
+	case static_cast<u8>(mifare_cmd::read_16_bytes):
+		// MF1S50YYX Table 7: Read allowed by Key A when C in {0, 1, 2, 4, 6}; by Key B when C != 7
+		return (key == auth_key::key_a && (c == 0 || c == 1 || c == 2 || c == 4 || c == 6)) ||
+		       (key == auth_key::key_b && c != 7);
+	case static_cast<u8>(mifare_cmd::write_16_bytes):
+		// MF1S50YYX Table 7: Write allowed by Key A when C == 0; by Key B when C in {0, 3, 4, 6}
+		return (key == auth_key::key_a && c == 0) ||
+		       (key == auth_key::key_b && (c == 0 || c == 3 || c == 4 || c == 6));
+	case static_cast<u8>(mifare_cmd::increment):
+		return (key == auth_key::key_a && c == 0) ||
+		       (key == auth_key::key_b && (c == 0 || c == 6));
+	case static_cast<u8>(mifare_cmd::decrement):
+	case static_cast<u8>(mifare_cmd::restore):
+	case static_cast<u8>(mifare_cmd::transfer):
+		// MF1S50YYX Table 7: Decrement (0xC0), Restore (0xC2), Transfer (0xB0) allowed by Key A|B when C in {0, 1, 6}
+		return (key != auth_key::none) && (c == 0 || c == 1 || c == 6);
+	default:
+		return false;
+	}
+}
+
+nfc_reader::mifare_stage_result nfc_reader::stage_mifare_transfer_buffer(u8 cmd, u8 block, std::span<const u8> block_data, std::span<const u8> data_out)
+{
+	s32 current_val = 0;
+	u8 current_addr = 0;
+	if (!get_value_from_block(block_data, current_val, current_addr))
+	{
+		return mifare_stage_result::rejected;
+	}
+
+	s32 operand = 0;
+	if (cmd == static_cast<u8>(mifare_cmd::restore))
+	{
+		std::memcpy(m_transfer_buffer.data(), block_data.data(), mifare_block_size);
+	}
+	else
+	{
+		if (data_out.size() < 6)
+		{
+			return mifare_stage_result::rejected;
+		}
+		// MIFARE Classic ALU masks bit 31 (operand & 0x7FFFFFFF)
+		operand = static_cast<s32>(read_from_ptr<le_t<u32>>(data_out, 2) & 0x7FFFFFFFu);
+		const bool is_inc = (cmd == static_cast<u8>(mifare_cmd::increment));
+		const s64 next_val = is_inc ? (static_cast<s64>(current_val) + static_cast<s64>(operand)) : (static_cast<s64>(current_val) - static_cast<s64>(operand));
+		if (is_inc && next_val > max_v<s32>)
+		{
+			return mifare_stage_result::inc_overflow;
+		}
+		if (!is_inc && (next_val < min_v<s32> || (current_val == min_v<s32> && operand == 0)))
+		{
+			return mifare_stage_result::dec_underflow;
+		}
+		const s32 new_val = static_cast<s32>(next_val);
+		const u8 inv_a = static_cast<u8>(~current_addr);
+		write_to_ptr<le_t<s32>>(m_transfer_buffer, 0, new_val);
+		write_to_ptr<le_t<s32>>(m_transfer_buffer, 4, ~new_val);
+		write_to_ptr<le_t<s32>>(m_transfer_buffer, 8, new_val);
+		m_transfer_buffer[12] = current_addr;
+		m_transfer_buffer[13] = inv_a;
+		m_transfer_buffer[14] = current_addr;
+		m_transfer_buffer[15] = inv_a;
+	}
+
+	m_transfer_buffer_valid = true;
+	m_transfer_src_block = block;
+	m_transfer_op = cmd;
+	m_transfer_operand = operand;
+	return mifare_stage_result::ok;
+}
+
+void nfc_reader::build_status_response(std::vector<u8>& out, u8 res, status err)
+{
+	if (err != status::success)
+	{
+		m_last_error.release(static_cast<u8>(err));
+	}
+	build_response(out, {res, static_cast<u8>(err)});
+}
+
 void nfc_reader::reset_card_session()
 {
 	m_authenticated_sector = -1;
 	m_authenticated_key = auth_key::none;
+	m_classic_card_halted = false;
+	m_cached_trailer_sector = -1;
+	m_ul_authenticated = false;
+	m_ul_card_halted = false;
+	m_ul_pending_comp_write.reset();
 	m_transfer_buffer_valid = false;
-	m_transfer_buffer.fill(0);
+	m_transfer_src_block = 0;
+	m_transfer_op = 0;
+	m_transfer_operand = 0;
+}
+
+void nfc_reader::reset_pcsc_session(const std::shared_ptr<pcsc_driver>& pcsc)
+{
+	if (pcsc && pcsc->is_open() && m_authenticated_sector >= 0)
+	{
+		pcsc->release_target(true);
+	}
+	reset_card_session();
+}
+
+void nfc_reader::activate_target_state(u8 br, u8 type, bool is_type_a)
+{
+	m_ul_card_halted = false;
+	clear_type_a_last_read();
+	m_ul_pending_comp_write.reset();
+	m_rfoff_42_len1_pending = false;
+	std::lock_guard sw_lock(m_sw_state_mutex);
+	m_mode.release(operating_mode::initiator);
+	m_initiator_state.release(initiator_target_state::selected);
+	m_tg1_br.release(br);
+	m_tg1_type.release(type);
+	if (is_type_a)
+	{
+		// RC-S620/S: Type A activation sets CIU_TxAuto (0x6305) to 0x4F
+		write_register_value(0x6305, 0x4F);
+	}
+}
+
+void nfc_reader::clear_target_session()
+{
+	reset_card_session();
+	m_exec_card_info.clear();
+	m_ul_auth_fail_count = 0;
 }
 
 void nfc_reader::reset_target_state()
 {
+	clear_target_session();
+	std::lock_guard sw_lock(m_sw_state_mutex);
+	m_tg1_br.release(0x00);
+	m_tg1_type.release(0x00);
+	m_initiator_state.release(initiator_target_state::released);
+	if (m_mode.load() == operating_mode::initiator)
+	{
+		m_mode.release(operating_mode::idle);
+	}
+}
+
+void nfc_reader::clear_rf_field_reg_locked()
+{
+	write_register_value(0x6304, static_cast<u8>(read_register_value(0x6304) & ~0x03));
+}
+
+void nfc_reader::enter_standby_mode(const std::shared_ptr<pcsc_driver>& pcsc)
+{
+	if (pcsc && pcsc->is_open())
+	{
+		// Reset active PICC/Crypto1 session via SCARD_UNPOWER_CARD on Standby.
+		pcsc->unpower_card();
+	}
+
+	std::lock_guard sw_lock(m_sw_state_mutex);
+	m_mode.release(operating_mode::idle);
+	clear_rf_field_reg_locked();
+}
+
+void nfc_reader::apply_reset_state()
+{
+	// RC-S620/S: Reset (0x18 0x01 + ACK) switches Mode to 0x00 (idle) while retaining NbTg, m_last_error, and CIU_TxControl (0x6304 / RF field)
 	reset_card_session();
-	m_target_state = 0x00;
-	m_initiator_state = initiator_target_state::released;
+	m_ul_auth_fail_count = 0;
+	clear_type_a_last_read();
+	m_rfoff_42_len1_pending = false;
+	std::lock_guard sw_lock(m_sw_state_mutex);
+	m_mode.release(operating_mode::idle);
+}
+
+void nfc_reader::apply_rf_field_registers_locked(u8 rf_field)
+{
+	const bool rf_on = (rf_field & 0x01) != 0;
+	const u8 r04 = read_register_value(0x6304);
+	write_register_value(0x6304, rf_on ? (r04 | 0x03) : (r04 & ~0x03));
+	if (!rf_on)
+	{
+		const u8 r05 = read_register_value(0x6305);
+		// RC-S620/S: turning RF off (CfgItem 0x01 = 0x00) clears CIU_TxAuto (0x6305) bits 1:0; RF on preserves them
+		write_register_value(0x6305, static_cast<u8>(r05 & ~0x03));
+	}
+}
+
+std::span<const u8> nfc_reader::extract_frame_payload(std::span<const u8> frame) noexcept
+{
+	const auto info = parse_frame_header_info(frame);
+	if (info.hdr_len < 2 || frame.size() < info.data_offset + (info.hdr_len - 1))
+	{
+		return {};
+	}
+	return frame.subspan(info.data_offset, info.hdr_len - 1);
+}
+
+void nfc_reader::append_type_a_target_data(u8 tg, u16 atqa, u8 sak, std::span<const u8> uid, std::span<const u8> ats)
+{
+	const usz base = m_exec_response.size();
+	m_exec_response.reserve(base + 5 + uid.size() + ats.size());
+	m_exec_response.resize(base + 5);
+	m_exec_response[base] = tg;
+	// PN533 UM0801-03 §8.4.5 footnote 14: SENS_RES is transmitted MSB first on RC-S620/S
+	write_to_ptr<be_t<u16>>(m_exec_response, base + 1, atqa);
+	m_exec_response[base + 3] = sak;
+	m_exec_response[base + 4] = ::narrow<u8>(uid.size());
+	m_exec_response.insert(m_exec_response.end(), uid.begin(), uid.end());
+	if (!ats.empty())
+	{
+		m_exec_response.insert(m_exec_response.end(), ats.begin(), ats.end());
+	}
+}
+
+void nfc_reader::append_felica_pol_res(u8 tg, std::span<const u8> idm, std::span<const u8> pmm, std::optional<u16> sys_code)
+{
+	m_exec_response.reserve(m_exec_response.size() + 3 + idm.size() + pmm.size() + (sys_code ? 2u : 0u));
+	m_exec_response.push_back(tg);
+	m_exec_response.push_back(sys_code ? 0x14 : 0x12); // POL_RES length including this length byte
+	m_exec_response.push_back(0x01);                   // POL_RES response code
+	m_exec_response.insert(m_exec_response.end(), idm.begin(), idm.end());
+	m_exec_response.insert(m_exec_response.end(), pmm.begin(), pmm.end());
+	if (sys_code)
+	{
+		const usz pos = m_exec_response.size();
+		m_exec_response.resize(pos + 2);
+		write_to_ptr<be_t<u16>>(m_exec_response, pos, *sys_code);
+	}
+}
+
+void nfc_reader::fail_classic_value_op(u8 res, std::optional<u8> extra)
+{
+	reset_card_session();
+	m_classic_card_halted = true;
+	m_last_error.release(static_cast<u8>(status::success));
+	if (extra)
+	{
+		build_response({res, static_cast<u8>(status::success), *extra});
+	}
+	else
+	{
+		build_response({res, static_cast<u8>(status::success)});
+	}
+}
+
+void nfc_reader::finish_mifare_stage_response(u8 res, mifare_stage_result stage_res, bool rty_enabled)
+{
+	if (stage_res == mifare_stage_result::inc_overflow)
+	{
+		// RC-S620/S: increment overflow halts the card and returns 0x13 (0x01 when MaxRtyCOM > 0)
+		fail_classic_halted(res, map_retried_error(status::format_error, rty_enabled));
+		return;
+	}
+	if (stage_res == mifare_stage_result::dec_underflow)
+	{
+		// RC-S620/S: decrement underflow / INT32_MIN dec(0) returns D5 41 00 04 and drops session
+		fail_classic_value_op(res, 0x04);
+		return;
+	}
+	if (stage_res != mifare_stage_result::ok)
+	{
+		// RC-S620/S: non-value-block value op returns D5 41 00 and halts card (next op 0x01)
+		fail_classic_value_op(res);
+		return;
+	}
+	build_response({res, static_cast<u8>(status::success)});
+}
+
+void nfc_reader::fail_classic_halted(u8 res, status err)
+{
+	reset_card_session();
+	m_classic_card_halted = true;
+	if (err == status::mifare_auth_error)
+	{
+		clear_type_a_last_read();
+	}
+	build_status_response(res, err);
+}
+
+void nfc_reader::fail_ul_halted(u8 res, status err)
+{
+	reset_card_session();
+	m_ul_card_halted = true;
+	build_status_response(res, err);
+}
+
+void nfc_reader::fail_ul_write_a2_reject(u8 res)
+{
+	// RC-S620/S: UL 0x40 0xA2 rejected target returns D5 41 00 without overwriting m_last_error, and halts card
+	reset_card_session();
+	m_ul_card_halted = true;
+	build_response({res, static_cast<u8>(status::success)});
+}
+
+void nfc_reader::begin_ul_comp_write(u8 res, std::span<const u8> data_out, bool rty_enabled, bool phase1_ok, bool phase1_got_nak)
+{
+	if (data_out.size() != 2 || rty_enabled)
+	{
+		// RC-S620/S: invalid length or 0x42 Phase-1 retry with MaxRtyCOM > 0 fails with 0x01 and halts the card
+		fail_ul_halted(res, status::timeout);
+		return;
+	}
+	if (!phase1_ok)
+	{
+		// RC-S620/S: Phase-1 NAK (e.g. read-only/OOR page) halts the card and returns 0x02 (crc_error)
+		fail_ul_halted(res, phase1_got_nak ? status::crc_error : status::timeout);
+		return;
+	}
+	// RC-S620/S: Phase 1 of two-phase 0x42/0xA0 COMP_WRITE (4-bit ACK without CRC -> 0x02)
+	m_ul_pending_comp_write = data_out[1];
+	build_status_response(res, status::crc_error);
+}
+
+void nfc_reader::release_target_preserving_type(const std::shared_ptr<pcsc_driver>& pcsc, bool is_pcsc)
+{
+	if (is_pcsc)
+	{
+		pcsc->unpower_card();
+	}
+	// RC-S620/S: retain m_tg1_type so post-release 0x42/0xA0 preserve the last RF protocol
+	std::lock_guard sw_lock(m_sw_state_mutex);
+	m_tg1_br.release(0x00);
+	m_initiator_state.release(initiator_target_state::released);
+}
+
+void nfc_reader::mark_target_lost(const std::shared_ptr<pcsc_driver>& pcsc)
+{
+	reset_card_session();
+	m_ul_auth_fail_count = 0;
+	if (pcsc && pcsc->is_open())
+	{
+		pcsc->unpower_card();
+	}
+	std::lock_guard sw_lock(m_sw_state_mutex);
+	m_initiator_state.release(initiator_target_state::card_lost);
+}
+
+void nfc_reader::finish_no_target_found(u8 res, const std::shared_ptr<pcsc_driver>& pcsc, bool skip_pcsc_unpower)
+{
+	// RC-S620/S: 4A failure clears target state (NbTg=0) while preserving operating Mode and keeping CIU_TxControl (0x6304) RF ON (0x83)
+	clear_target_session();
+	if (!skip_pcsc_unpower && pcsc && pcsc->is_open())
+	{
+		pcsc->unpower_card();
+	}
+	{
+		std::lock_guard sw_lock(m_sw_state_mutex);
+		m_tg1_br.release(0x00);
+		m_tg1_type.release(0x00);
+		m_initiator_state.release(initiator_target_state::released);
+	}
+	build_response({res, 0x00});
+}
+
+void nfc_reader::finish_standby_timeout(u8 res, const std::shared_ptr<pcsc_driver>& pcsc, bool keep_rf_on)
+{
+	// RC-S620/S: 46/56 failure preserves operating Mode;
+	// passive (act_pass=0) keeps RF ON (6304=83) with NbTg=1 in Mode 0 / NbTg=0 in Mode 6,
+	// while active (act_pass=1) clears RF (6304=80) with NbTg=0 in Mode 0 / NbTg=1 in Mode 6.
+	clear_target_session();
+	if (pcsc && pcsc->is_open())
+	{
+		pcsc->unpower_card();
+	}
+	{
+		std::lock_guard sw_lock(m_sw_state_mutex);
+		const bool was_initiator = (m_mode.load() == operating_mode::initiator);
+		m_tg1_br.release(0x00);
+		m_tg1_type.release(0x00);
+		m_initiator_state.release((keep_rf_on == was_initiator)
+			? initiator_target_state::released
+			: initiator_target_state::selected);
+		if (!keep_rf_on)
+		{
+			clear_rf_field_reg_locked();
+		}
+	}
+	build_status_response(res, status::timeout);
+}
+
+void nfc_reader::finish_target_timeout(u8 res, const std::shared_ptr<pcsc_driver>& pcsc)
+{
+	// PN533 UM0801-03 §8.4.8 / §8.4.11-§8.4.13: Preserve logical Tg identity until InRelease / Reset / RF off
+	mark_target_lost(pcsc);
+	build_status_response(res, status::timeout);
+}
+
+void nfc_reader::build_general_status_response(std::vector<u8>& out, u8 res, u8 last_err, bool has_target, u8 br_rx, u8 br_tx, u8 type) const
+{
+	// RC-S620/S appends SAM status and operating Mode (0x00/0x06) -> 11B with target, 7B without;
+	// PN532 UM0701-02 §7.2.3 reads CLAD (bit 7) high in idle Virtual Card mode without external RF.
+	const u8 sam_status = (m_sam_mode.load() == sam_mode::virtual_card) ? 0x80 : 0x00;
+	const u8 mode = static_cast<u8>(m_mode.load());
+	if (has_target)
+	{
+		build_response(out, {res, last_err, 0x00, 0x01, 0x01, br_rx, br_tx, type, sam_status, mode});
+	}
+	else
+	{
+		build_response(out, {res, last_err, 0x00, 0x00, sam_status, mode});
+	}
+}
+
+bool nfc_reader::in_data_exchange_verifies_rf_presence(const pcsc_driver::card_status& card_info, u8 tg1_type, std::span<const u8> data_out) noexcept
+{
+	if (!card_info.present || data_out.empty())
+	{
+		return false;
+	}
+	if (card_info.is_felica)
+	{
+		return tg1_type == 0x10;
+	}
+	if (!card_info.is_mifare)
+	{
+		return !is_non_native_mifare_auth(data_out) &&
+			!(data_out.size() == 2 && data_out[0] == static_cast<u8>(mifare_cmd::read_16_bytes));
+	}
+	const auto check = validate_mifare_in_data_exchange(data_out);
+	if (check == mifare_frame_check::unsupported_cmd)
+	{
+		return card_info.is_iso14443_4;
+	}
+	if (check != mifare_frame_check::ok)
+	{
+		return false;
+	}
+	const u8 cmd = data_out[0];
+	if (card_info.is_ultralight())
+	{
+		return !is_mifare_auth_op(cmd) && !is_mifare_value_op(cmd);
+	}
+	return is_mifare_auth_op(cmd);
+}
+
+void nfc_reader::append_iso14443_4_ats(std::vector<u8>& resp, const pcsc_driver::card_info& card_info)
+{
+	if (card_info.ats.size() >= 2 && card_info.ats[0] == card_info.ats.size())
+	{
+		resp.insert(resp.end(), card_info.ats.begin(), card_info.ats.end());
+		return;
+	}
+
+	if (!card_info.historical_bytes.empty())
+	{
+		// T0 high nibble = 0 (no TA1/TB1/TC1), low nibble = FSCI = 8 (FSC = 256 bytes) per ISO/IEC 14443-4 §5.2.2
+		const usz hist_len = std::min<usz>(card_info.historical_bytes.size(), 253);
+		resp.push_back(::narrow<u8>(2 + hist_len));
+		resp.push_back(0x08);
+		resp.insert(resp.end(), card_info.historical_bytes.begin(), card_info.historical_bytes.begin() + hist_len);
+		return;
+	}
+
+	resp.insert(resp.end(), default_iso14443_4_ats.begin(), default_iso14443_4_ats.end());
+}
+
+void nfc_reader::finish_type_a_activation(u8 res, const pcsc_driver::card_info& card_info, bool auto_rats, const std::shared_ptr<pcsc_driver>& pcsc)
+{
+	reset_pcsc_session(pcsc);
+	activate_target_state(0x00, 0x00, true);
+
+	m_exec_response.assign({res, 0x01});
+	append_type_a_target_data(0x01, card_info.atqa, card_info.sak, card_info.uid);
+	if (auto_rats)
+	{
+		append_iso14443_4_ats(m_exec_response, card_info);
+	}
+	build_response(m_exec_response);
+}
+
+bool nfc_reader::finish_type_b_activation(u8 res, const pcsc_driver::card_info& card_info, const std::shared_ptr<pcsc_driver>& pcsc, u8 br)
+{
+	m_exec_response.assign({res, 0x01});
+	if (!append_type_b_target(m_exec_response, 0x01, card_info.uid, card_info.historical_bytes))
+	{
+		return false;
+	}
+
+	reset_pcsc_session(pcsc);
+	activate_target_state(br, 0x00);
+	build_response(m_exec_response);
+	return true;
+}
+
+void nfc_reader::finish_fake_type_a_activation(u8 res, card_type card_t, std::span<const u8> card, std::span<const u8> uid_bytes)
+{
+	reset_card_session(); // Reset Crypto1/auth state for new card activation
+	activate_target_state(0x00, 0x00, true);
+
+	u16 atqa = 0x0044;
+	u8 sak = 0x00;
+	if (card_t != card_type::mifare_ultralight)
+	{
+		const bool is_4k = is_4k_card(card);
+		const bool is_7b = (uid_bytes.size() == 7);
+		sak = is_4k ? 0x18 : ((!is_7b && card.size() >= 8 && card[5] != 0) ? card[5] : 0x08);
+		atqa = is_4k ? 0x0002 : 0x0004;
+		if (!is_7b && card.size() >= 8 && (card[6] != 0 || card[7] != 0))
+		{
+			atqa = read_from_ptr<le_t<u16>>(card, 6);
+		}
+		else if (is_7b)
+		{
+			atqa |= 0x0040; // MF1S50YYX Table 11: 0x0044 / 44 00 (1K 7B), 0x0042 / 42 00 (4K 7B)
+		}
+	}
+
+	m_exec_response.assign({res, 0x01});
+	append_type_a_target_data(0x01, atqa, sak, uid_bytes);
+	build_response(m_exec_response);
+}
+
+bool nfc_reader::ats_supports_br(std::span<const u8> ats, u8 br_r, u8 br_s) noexcept
+{
+	if (br_r == 0 && br_s == 0)
+	{
+		return true;
+	}
+	// ISO/IEC 14443-4 §5.2.3: TA1 is present only when T0 bit 4 (0x10) is set
+	if (ats.size() < 3 || (ats[1] & 0x10) == 0)
+	{
+		return false;
+	}
+	const u8 ta1 = ats[2];
+	if ((ta1 & 0x80) != 0 && br_r != br_s)
+	{
+		return false;
+	}
+	// DS (PICC->PCD, br_r) uses bits 2..0; DR (PCD->PICC, br_s) uses bits 6..4
+	const bool ds_ok = (br_r == 0) || ((ta1 & (1u << (br_r - 1))) != 0);
+	const bool dr_ok = (br_s == 0) || ((ta1 & (1u << (br_s + 3))) != 0);
+	return ds_ok && dr_ok;
+}
+
+void nfc_reader::handle_ultralight_exchange(u8 res, std::span<const u8> data_out, std::vector<u8>& card, bool type_a_mi_replay_read, bool rty_enabled)
+{
+	const bool is_raw_thru = (res == response_code(command_code::in_communicate_thru) ||
+	                          res == response_code(command_code::communicate_thru_ex));
+	const auto fail_ul_timeout = [&]()
+	{
+		// MF0ULX1 §8.4.4/§8.4.5: Unexpected frames drop ACTIVE/AUTHENTICATED state with no answer -> timeout (0x01)
+		fail_ul_halted(res, status::timeout);
+	};
+
+	const u8 total_pages = ::narrow<u8>(card.size() / 4);
+	const bool is_ul11 = (total_pages == 20);
+	const bool is_ul21 = (total_pages == 41);
+	const bool is_ev1 = (is_ul11 || is_ul21);
+	const u8 cfg0_page = is_ul11 ? 0x10 : 0x25;
+	const u8 cfg1_page = is_ul11 ? 0x11 : 0x26;
+	const u8 pwd_page = is_ul11 ? 0x12 : 0x27;
+	const u8 pack_page = is_ul11 ? 0x13 : 0x28;
+
+	const u8 auth0 = is_ev1 ? card[static_cast<usz>(cfg0_page) * 4 + 3] : 0xFF;
+	const u8 access = is_ev1 ? card[static_cast<usz>(cfg1_page) * 4] : 0x00;
+	const bool prot = (access & 0x80) != 0;
+	const bool cfglck = (access & 0x40) != 0;
+	const u8 authlim = access & 0x07;
+
+	const auto try_write_ul_page = [&](u8 page, std::span<const u8, 4> wdata, bool dry_run = false) -> bool
+	{
+		if (page < 2 || page >= total_pages ||
+			(is_ev1 && !m_ul_authenticated && page >= auth0) ||
+			(is_ev1 && cfglck && (page == cfg0_page || page == cfg1_page)))
+		{
+			return false;
+		}
+
+		// Static lock checks (Page 2 bytes 2..3)
+		const u8 lock0 = card[10];
+		const u8 lock1 = card[11];
+		if ((page == 3 && (lock0 & 0x08)) ||
+			(page >= 4 && page <= 7 && (lock0 & (1 << page))) ||
+			(page >= 8 && page <= 15 && (lock1 & (1 << (page - 8)))))
+		{
+			return false;
+		}
+
+		// Dynamic lock checks for MF0UL21 (Page 0x24 covering pages 0x10..0x23)
+		if (is_ul21 && page >= 16 && page <= 35)
+		{
+			constexpr usz dl_off = 0x24 * 4;
+			const bool dyn_locked = (page <= 31)
+				? ((card[dl_off] & (1 << ((page - 16) / 2))) != 0)
+				: ((card[dl_off + 1] & (1 << ((page - 32) / 2))) != 0);
+			if (dyn_locked)
+			{
+				return false;
+			}
+		}
+
+		if (dry_run)
+		{
+			return true;
+		}
+
+		if (page == 2)
+		{
+			// Bytes 0..1 unaffected; bytes 2..3 bitwise OR'd respecting BL freeze bits
+			u8 allow0 = 0xFF;
+			if (lock0 & 0x01)
+			{
+				allow0 &= ~0x08; // BL_OTP freezes L_OTP
+			}
+			if (lock0 & 0x02)
+			{
+				allow0 &= ~0xF0; // BL9-4 freezes L4..L7
+			}
+			u8 allow1 = 0xFF;
+			if (lock0 & 0x02)
+			{
+				allow1 &= ~0x03; // BL9-4 freezes L8..L9
+			}
+			if (lock0 & 0x04)
+			{
+				allow1 &= ~0xFC; // BL15-10 freezes L10..L15
+			}
+			card[10] |= (wdata[2] & allow0);
+			card[11] |= (wdata[3] & allow1);
+		}
+		else if (page == 3)
+		{
+			// OTP page: bitwise OR (irreversible)
+			for (usz i = 0; i < 4; ++i)
+			{
+				card[12 + i] |= wdata[i];
+			}
+		}
+		else if (is_ul21 && page == 0x24)
+		{
+			// Dynamic lock page 36 (0x24): bitwise OR respecting BL16-19..BL32-35; byte 3 ignored
+			constexpr usz dl_off = 0x24 * 4;
+			const u8 bl = card[dl_off + 2];
+			u8 allow2 = 0xFF;
+			if (bl & 0x01)
+			{
+				allow2 &= ~0x03;
+			}
+			if (bl & 0x02)
+			{
+				allow2 &= ~0x0C;
+			}
+			if (bl & 0x04)
+			{
+				allow2 &= ~0x30;
+			}
+			if (bl & 0x08)
+			{
+				allow2 &= ~0xC0;
+			}
+			const u8 allow3 = (bl & 0x10) ? 0x00 : 0x03;
+			card[dl_off] |= (wdata[0] & allow2);
+			card[dl_off + 1] |= (wdata[1] & allow3);
+			card[dl_off + 2] |= (wdata[2] & 0x1F);
+		}
+		else
+		{
+			std::memcpy(card.data() + static_cast<usz>(page) * 4, wdata.data(), 4);
+		}
+		return true;
+	};
+
+	if (is_raw_thru && m_ul_pending_comp_write.has_value())
+	{
+		// RC-S620/S: Phase 2 of two-phase 0x42/0xA0 COMP_WRITE
+		const u8 cw_page = *std::exchange(m_ul_pending_comp_write, std::nullopt);
+		if (m_ul_card_halted)
+		{
+			build_status_response(res, status::timeout);
+			return;
+		}
+		if (data_out.size() != 16)
+		{
+			fail_ul_timeout();
+			return;
+		}
+		// Write first 4 bytes using the same page/lock checks; 4-bit ACK yields 0x02, failure halts and maps retries
+		if (!try_write_ul_page(cw_page, std::span<const u8, 4>(data_out.data(), 4)))
+		{
+			fail_ul_halted(res, map_retried_error(status::crc_error, rty_enabled));
+			return;
+		}
+		build_status_response(res, status::crc_error);
+		return;
+	}
+
+	// RC-S620/S: InDataExchange only permits standard MIFARE command codes and exact lengths
+	// (except 0x30 and 0xC0..0xB0 on UL, which are handled directly)
+	if (!is_raw_thru && !type_a_mi_replay_read && !data_out.empty())
+	{
+		const auto chk = validate_mifare_in_data_exchange(data_out);
+		const bool ul_relaxed = data_out[0] == static_cast<u8>(mifare_cmd::read_16_bytes) || is_mifare_value_op(data_out[0]);
+		if (chk != mifare_frame_check::ok && !(chk == mifare_frame_check::invalid_length && ul_relaxed))
+		{
+			clear_type_a_last_read();
+			build_response();
+			return;
+		}
+	}
+	else if (!is_raw_thru && !type_a_mi_replay_read)
+	{
+		build_response();
+		return;
+	}
+	const u8 cmd = type_a_mi_replay_read ? static_cast<u8>(mifare_cmd::read_16_bytes) : data_out[0];
+	if (!is_raw_thru && is_mifare_auth_op(cmd))
+	{
+		// RC-S620/S: valid 12B MIFARE Auth A/B (0x60/0x61) on UL returns 0x14 (mifare_auth_error), halts card, and clears the 0x40 0x41 replay slot even when already halted
+		clear_type_a_last_read();
+		fail_ul_halted(res, status::mifare_auth_error);
+		return;
+	}
+	if (m_ul_card_halted)
+	{
+		build_status_response(res, status::timeout);
+		return;
+	}
+
+	const auto fail_ul_ev1_or_timeout = [&]()
+	{
+		fail_ul_halted(res, map_retried_error((is_raw_thru && is_ul_ev1_nak_cmd(data_out)) ? status::crc_error : status::timeout, rty_enabled));
+	};
+
+	const auto read_page_bytes = [&](u8 page, u8* dst)
+	{
+		if (is_ev1 && (page == pwd_page || page == pack_page))
+		{
+			// MF0ULX1 §8.6.1: PWD and PACK always read as 00h
+			std::memset(dst, 0x00, 4);
+			return;
+		}
+		std::memcpy(dst, card.data() + static_cast<usz>(page) * 4, 4);
+		if (is_ul21 && page == 0x24)
+		{
+			// MF0ULX1 §8.5.3: Byte 3 of dynamic lock page 36 (0x24) always reads as BDh
+			dst[3] = 0xBD;
+		}
+	};
+
+	switch (cmd)
+	{
+	case 0x60: // GET_VERSION (raw 1B on EV1 per MF0ULX1 §10.1) or Classic Auth A (no response -> timeout 0x01)
+	{
+		if (data_out.size() == 1 && is_ev1)
+		{
+			const u8 storage = is_ul11 ? 0x0B : 0x0E;
+			build_response({res, static_cast<u8>(status::success), 0x00, 0x04, 0x03, 0x01, 0x01, 0x00, storage, 0x03});
+			return;
+		}
+		break;
+	}
+	case 0x1B: // PWD_AUTH (MF0ULX1 §10.7)
+	{
+		if (data_out.size() != 5 || !is_ev1 || (authlim != 0 && m_ul_auth_fail_count >= authlim))
+		{
+			fail_ul_timeout();
+			return;
+		}
+
+		const usz pwd_off = static_cast<usz>(pwd_page) * 4;
+		if (std::memcmp(data_out.data() + 1, card.data() + pwd_off, 4) == 0)
+		{
+			m_ul_authenticated = true;
+			m_ul_auth_fail_count = 0;
+			const usz pack_off = static_cast<usz>(pack_page) * 4;
+			build_response({res, static_cast<u8>(status::success), card[pack_off], card[pack_off + 1]});
+			return;
+		}
+		if (authlim != 0)
+		{
+			++m_ul_auth_fail_count;
+		}
+		fail_ul_timeout();
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::read_16_bytes): // 0x30 READ (4 pages with roll-over)
+	{
+		if (is_raw_thru && data_out.size() != 2)
+		{
+			fail_ul_timeout();
+			return;
+		}
+		// RC-S620/S: on Ultralight 0x40, short 0x30 reuses last read page (or 0x00), trailing bytes are ignored
+		const u8 page = resolve_type_a_read_block(data_out, type_a_mi_replay_read);
+		if (page >= total_pages)
+		{
+			// RC-S620/S: UL 0x30 OOR returns 0x13 (0x40) or 0x02 (0x42/0xA0), halts the card, and times out to 0x01 when retries are enabled
+			fail_ul_halted(res, map_retried_error(is_raw_thru ? status::crc_error : status::format_error, rty_enabled));
+			return;
+		}
+
+		u8 wrap_pages = total_pages;
+		if (is_ev1 && prot && !m_ul_authenticated && auth0 < total_pages)
+		{
+			if (page >= auth0)
+			{
+				fail_ul_halted(res, is_raw_thru ? status::crc_error : status::timeout);
+				return;
+			}
+			wrap_pages = auth0;
+		}
+
+		m_exec_response.resize(2 + mifare_block_size);
+		m_exec_response[0] = res;
+		m_exec_response[1] = static_cast<u8>(status::success);
+		for (usz i = 0; i < 4; ++i)
+		{
+			const u8 src_page = static_cast<u8>((page + i) % wrap_pages);
+			read_page_bytes(src_page, m_exec_response.data() + 2 + i * 4);
+		}
+		if (!is_raw_thru)
+		{
+			m_type_a_has_last_read = true;
+			m_type_a_last_read_page = page;
+		}
+		build_response(m_exec_response);
+		return;
+	}
+	case static_cast<u8>(ultralight_cmd::fast_read): // FAST_READ (MF0ULX1 §10.3)
+	{
+		if (data_out.size() != 3)
+		{
+			fail_ul_timeout();
+			return;
+		}
+		const u8 start_page = data_out[1];
+		const u8 end_page = data_out[2];
+		if (!is_ev1 || start_page > end_page || end_page >= total_pages ||
+			(prot && !m_ul_authenticated && end_page >= auth0))
+		{
+			fail_ul_ev1_or_timeout();
+			return;
+		}
+
+		const usz num_pages = static_cast<usz>(end_page - start_page) + 1;
+		m_exec_response.resize(2 + num_pages * 4);
+		m_exec_response[0] = res;
+		m_exec_response[1] = static_cast<u8>(status::success);
+		for (usz i = 0; i < num_pages; ++i)
+		{
+			read_page_bytes(static_cast<u8>(start_page + i), m_exec_response.data() + 2 + i * 4);
+		}
+		build_response(m_exec_response);
+		return;
+	}
+	case static_cast<u8>(ultralight_cmd::read_cnt): // READ_CNT (MF0ULX1 §10.8)
+	{
+		if (data_out.size() != 2 || !is_ev1 || data_out[1] >= 3)
+		{
+			fail_ul_ev1_or_timeout();
+			return;
+		}
+
+		// Return zeroed counters when emulated from raw UL dump data
+		build_response({res, static_cast<u8>(status::success), 0x00, 0x00, 0x00});
+		return;
+	}
+	case static_cast<u8>(ultralight_cmd::read_sig): // READ_SIG (MF0ULX1 §10.4)
+	{
+		if (data_out.size() != 2 || !is_ev1 || data_out[1] != 0x00)
+		{
+			fail_ul_ev1_or_timeout();
+			return;
+		}
+
+		// Return 32-byte zeroed ECC signature in Fake mode
+		m_exec_response.assign(34, 0x00);
+		m_exec_response[0] = res;
+		m_exec_response[1] = static_cast<u8>(status::success);
+		build_response(m_exec_response);
+		return;
+	}
+	case static_cast<u8>(ultralight_cmd::check_tearing_event): // CHECK_TEARING_EVENT (MF0ULX1 §10.10)
+	{
+		if (data_out.size() != 2 || !is_ev1 || data_out[1] >= 3)
+		{
+			fail_ul_ev1_or_timeout();
+			return;
+		}
+
+		build_response({res, static_cast<u8>(status::success), 0xBD});
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::write_4_bytes):  // 0xA2 WRITE (4B)
+	case static_cast<u8>(mifare_cmd::write_16_bytes): // 0xA0 COMPATIBILITY_WRITE (16B -> first 4B)
+	{
+		if (is_raw_thru && cmd == static_cast<u8>(mifare_cmd::write_16_bytes))
+		{
+			static constexpr std::array<u8, 4> empty_wdata{};
+			const bool p1_ok = (data_out.size() == 2) && try_write_ul_page(data_out[1], empty_wdata, true);
+			begin_ul_comp_write(res, data_out, rty_enabled, p1_ok, true);
+			return;
+		}
+		const usz expected_len = (cmd == static_cast<u8>(mifare_cmd::write_4_bytes)) ? 6 : 18;
+		if (data_out.size() != expected_len)
+		{
+			fail_ul_timeout();
+			return;
+		}
+
+		const auto fail_ul_write = [&]()
+		{
+			if (is_raw_thru)
+			{
+				fail_ul_halted(res, map_retried_error(status::crc_error, rty_enabled));
+			}
+			else if (cmd == static_cast<u8>(mifare_cmd::write_4_bytes))
+			{
+				fail_ul_write_a2_reject(res);
+			}
+			else
+			{
+				fail_ul_timeout();
+			}
+		};
+
+		const u8 page = data_out[1];
+		if (!try_write_ul_page(page, std::span<const u8, 4>(data_out.data() + 2, 4)))
+		{
+			fail_ul_write();
+			return;
+		}
+
+		if (is_raw_thru && cmd == static_cast<u8>(mifare_cmd::write_4_bytes))
+		{
+			// RC-S620/S: UL 0x42/0xA0 0xA2 success receives a 4-bit ACK (no CRC) -> 0x02 without retry even when MaxRtyCOM > 0
+			build_status_response(res, status::crc_error);
+		}
+		else
+		{
+			build_response({res, static_cast<u8>(status::success)});
+		}
+		return;
+	}
+	default:
+		// MIFARE Classic Auth B (0x61), Value Block ops (0xC0/0xC1/0xC2/0xB0), INC_CNT (0xA5), and other unsupported opcodes
+		break;
+	}
+
+	fail_ul_ev1_or_timeout();
+}
+
+void nfc_reader::handle_fake_classic_exchange(u8 res, std::span<const u8> data_out, bool is_raw_thru, std::vector<u8>& card, bool rty_enabled, bool type_a_mi_replay_read)
+{
+	const bool is_raw_2b_auth = is_raw_thru && data_out.size() == 2 && is_mifare_auth_op(data_out[0]);
+	const bool is_raw_crc_err = is_raw_thru && (is_mifare_classic_raw_2b_crc_cmd(data_out) ||
+		(data_out.size() == 2 && data_out[0] == static_cast<u8>(mifare_cmd::read_16_bytes)));
+	const auto fail_exchange = [&](status st, bool force_reset = false, bool halt_on_exchange = false)
+	{
+		const bool was_authenticated = (m_authenticated_sector >= 0);
+		if (is_raw_thru || force_reset)
+		{
+			reset_card_session();
+		}
+		if (halt_on_exchange && !is_raw_thru)
+		{
+			m_classic_card_halted = true;
+		}
+		// RC-S620/S: 0x42/0xA0 2B frames on MIFARE Classic (except 0x50 HLTA -> 0x01) return 0x02 (crc_error),
+		// except authenticated 2B 0x60/0x61 which return 0x03 (parity_error); 0x40/0x42 time out to 0x01 when MaxRtyCOM > 0.
+		const status raw_st = is_raw_2b_auth
+			? (was_authenticated ? status::parity_error : status::crc_error)
+			: (is_raw_crc_err ? status::crc_error : status::timeout);
+		build_status_response(res, map_retried_error(is_raw_thru ? raw_st : st, rty_enabled));
+	};
+
+	const auto mifare_check = type_a_mi_replay_read ? mifare_frame_check::ok : validate_mifare_in_data_exchange(data_out);
+	const u8 cmd = type_a_mi_replay_read ? static_cast<u8>(mifare_cmd::read_16_bytes) : (data_out.empty() ? u8{0} : data_out[0]);
+	const bool len_relaxed = !is_raw_thru && !type_a_mi_replay_read &&
+		(cmd == static_cast<u8>(mifare_cmd::read_16_bytes) || is_mifare_value_op(cmd));
+	if (mifare_check != mifare_frame_check::ok && !(mifare_check == mifare_frame_check::invalid_length && len_relaxed))
+	{
+		if (is_raw_thru)
+		{
+			fail_exchange(status::timeout);
+			return;
+		}
+		build_response(); // PN533 UM0801-03 §8.4.8: Syntax error on unknown MIFARE Cmd or invalid length
+		return;
+	}
+
+	const u8 block = (cmd == static_cast<u8>(mifare_cmd::read_16_bytes))
+		? resolve_type_a_read_block(data_out, type_a_mi_replay_read)
+		: ((data_out.size() >= 2) ? data_out[1] : u8{0});
+	const usz total_blocks = is_4k_card(card) ? mifare_4k_blocks : mifare_1k_blocks;
+
+	if (m_classic_card_halted && !is_raw_thru)
+	{
+		// RC-S620/S: halted card rejects auth with 0x14 (clearing the 0x40 0x41 replay slot) and other ops with 0x01 (timeout)
+		const bool is_auth_cmd = is_mifare_auth_op(cmd);
+		if (is_auth_cmd)
+		{
+			clear_type_a_last_read();
+		}
+		build_status_response(res, is_auth_cmd ? status::mifare_auth_error : status::timeout);
+		return;
+	}
+
+	// PN533 UM0801-03 §8.4.9: InCommunicateThru sends single raw frames without 2-phase MIFARE write/value protocol handling
+	if (is_raw_thru && (cmd == static_cast<u8>(mifare_cmd::write_16_bytes) || is_mifare_value_op(cmd)))
+	{
+		fail_exchange(status::timeout);
+		return;
+	}
+
+	switch (cmd)
+	{
+	case static_cast<u8>(mifare_cmd::auth_key_a):
+	case static_cast<u8>(mifare_cmd::auth_key_b):
+	{
+		// PN533 UM0801-03 §8.4.9: InCommunicateThru does not perform Crypto1 authentication
+		if (is_raw_thru)
+		{
+			fail_exchange(status::timeout);
+			return;
+		}
+
+		if (block >= total_blocks)
+		{
+			fail_classic_halted(res, status::mifare_auth_error);
+			return;
+		}
+
+		const auto info = get_mifare_block_info(block);
+		const auto trailer = get_block_span(card, info.trailer_block);
+
+		// MF1S503x Section 8.6.2: Corrupt access bits lock the entire sector
+		if (!are_sector_access_bits_valid(trailer))
+		{
+			fail_classic_halted(res, status::mifare_auth_error);
+			return;
+		}
+
+		const auto card_uid = get_card_uid(card);
+		if (!card_uid || !std::equal(card_uid->begin(), card_uid->end(), data_out.begin() + 8))
+		{
+			fail_classic_halted(res, status::mifare_auth_error);
+			return;
+		}
+
+		const bool is_key_a = (cmd == static_cast<u8>(mifare_cmd::auth_key_a));
+		const u8 c_trailer = get_access_bits(trailer, 3).code();
+		// Table 6: In configurations 000, 001, 010, Key B is readable as data and cannot authenticate
+		const bool key_can_auth = is_key_a || (c_trailer != 0 && c_trailer != 1 && c_trailer != 2);
+		const usz key_off = is_key_a ? 0 : 10;
+
+		if (key_can_auth && std::memcmp(data_out.data() + 2, trailer.data() + key_off, 6) == 0)
+		{
+			m_authenticated_sector = info.sector;
+			m_authenticated_key = is_key_a ? auth_key::key_a : auth_key::key_b;
+			m_classic_card_halted = false;
+			build_response({res, static_cast<u8>(status::success)});
+			return;
+		}
+		fail_classic_halted(res, status::mifare_auth_error);
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::read_16_bytes):
+	{
+		const auto check = check_mifare_block_access(card, block, true, true);
+		if (!check.ok())
+		{
+			// RC-S620/S: unauth/cross-sector/OOR 0x30 read halts card and returns 0x13 (0x01 when MaxRtyCOM > 0)
+			fail_exchange(status::format_error, true, true);
+			return;
+		}
+
+		if (!check.info.is_trailer)
+		{
+			if (!is_mifare_data_access_allowed(cmd, check.c, m_authenticated_key))
+			{
+				// RC-S620/S: access-denied 0x30 read halts card and returns 0x13 (0x01 when MaxRtyCOM > 0)
+				fail_exchange(status::format_error, true, true);
+				return;
+			}
+
+			build_prefixed_response(std::array<u8, 2>{res, static_cast<u8>(status::success)}, std::span<const u8>(card.data() + check.offset, mifare_block_size));
+		}
+		else
+		{
+			// Sector Trailer: Table 6 access conditions
+			// Key A: NEVER readable
+			// Access Bits: readable by Key A or Key B in all valid states
+			// Key B: readable by Key A or Key B only if C in {0, 1, 2}
+			const auto trailer = get_block_span(card, check.info.trailer_block);
+			m_exec_response.resize(2 + mifare_block_size);
+			m_exec_response[0] = res;
+			m_exec_response[1] = static_cast<u8>(status::success);
+
+			std::fill_n(m_exec_response.data() + 2, 6, u8{0x00});
+			std::memcpy(m_exec_response.data() + 8, trailer.data() + 6, 4);
+
+			if (check.c <= 2)
+			{
+				std::memcpy(m_exec_response.data() + 12, trailer.data() + 10, 6);
+			}
+			else
+			{
+				std::fill_n(m_exec_response.data() + 12, 6, u8{0x00});
+			}
+
+			build_response(m_exec_response);
+		}
+		if (!is_raw_thru)
+		{
+			m_type_a_has_last_read = true;
+			m_type_a_last_read_page = block;
+		}
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::write_16_bytes):
+	{
+		const auto check = check_mifare_block_access(card, block, true, true);
+		if (!check.ok())
+		{
+			// RC-S620/S: unauth/cross-sector/OOR 0xA0 write returns 0x01 (timeout) and halts card
+			fail_classic_halted(res, status::timeout);
+			return;
+		}
+
+		if (!check.info.is_trailer)
+		{
+			if (!is_mifare_data_access_allowed(cmd, check.c, m_authenticated_key))
+			{
+				// RC-S620/S: access-denied 0xA0 write returns 0x01 (timeout) and halts card
+				fail_exchange(status::timeout, true, true);
+				return;
+			}
+
+			std::memcpy(card.data() + check.offset, data_out.data() + 2, mifare_block_size);
+			build_response({res, static_cast<u8>(status::success)});
+		}
+		else
+		{
+			// Table 6 Sector trailer write:
+			// Key A write: C in {0, 1} with Key A; C in {3, 4} with Key B
+			// Access bits write: C in {3, 5} with Key B; C == 1 with Key A
+			// Key B write: C in {0, 1} with Key A; C in {3, 4} with Key B
+			bool can_write_key_a = false;
+			bool can_write_access = false;
+			bool can_write_key_b = false;
+
+			if (m_authenticated_key == auth_key::key_a)
+			{
+				can_write_key_a = (check.c == 0 || check.c == 1);
+				can_write_access = (check.c == 1);
+				can_write_key_b = (check.c == 0 || check.c == 1);
+			}
+			else if (m_authenticated_key == auth_key::key_b)
+			{
+				can_write_key_a = (check.c == 3 || check.c == 4);
+				can_write_access = (check.c == 3 || check.c == 5);
+				can_write_key_b = (check.c == 3 || check.c == 4);
+			}
+
+			if (!can_write_key_a && !can_write_access && !can_write_key_b)
+			{
+				// RC-S620/S: access-denied trailer 0xA0 write returns 0x01 (timeout) and halts card
+				fail_exchange(status::timeout, true, true);
+				return;
+			}
+
+			if (can_write_key_a)
+			{
+				std::memcpy(card.data() + check.offset, data_out.data() + 2, 6);
+			}
+			if (can_write_access)
+			{
+				std::memcpy(card.data() + check.offset + 6, data_out.data() + 8, 4);
+
+				// Sector corruption simulation: MIFARE Classic writes invalid access bits into EEPROM (write succeeds),
+				// but all blocks become permanently inaccessible and the active auth session is immediately lost.
+				if (!are_sector_access_bits_valid(get_block_span(card, check.info.trailer_block)))
+				{
+					reset_card_session();
+				}
+			}
+			if (can_write_key_b)
+			{
+				std::memcpy(card.data() + check.offset + 10, data_out.data() + 12, 6);
+			}
+
+			build_response({res, static_cast<u8>(status::success)});
+		}
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::write_4_bytes):
+	{
+		// MIFARE Classic does not support 4-byte WRITE (0xA2) -> timeout (0x01), reset session, and halt on 0x40
+		fail_exchange(status::timeout, true, true);
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::increment):
+	case static_cast<u8>(mifare_cmd::decrement):
+	case static_cast<u8>(mifare_cmd::restore):
+	{
+		if (mifare_check != mifare_frame_check::ok)
+		{
+			fail_classic_value_op(res);
+			return;
+		}
+		const auto check = check_mifare_block_access(card, block, false, false);
+		if (!check.ok() || !is_mifare_data_access_allowed(cmd, check.c, m_authenticated_key))
+		{
+			// RC-S620/S: invalid/unauth/Block0/Trailer/OOR value ops return D5 41 00 and halt card (next op 0x01)
+			fail_classic_value_op(res);
+			return;
+		}
+		const auto stage_res = stage_mifare_transfer_buffer(cmd, block, std::span<const u8>(card.data() + check.offset, mifare_block_size), data_out);
+		finish_mifare_stage_response(res, stage_res, rty_enabled);
+		return;
+	}
+	case static_cast<u8>(mifare_cmd::transfer):
+	{
+		if (mifare_check != mifare_frame_check::ok || !m_transfer_buffer_valid)
+		{
+			// RC-S620/S: malformed Transfer or Transfer without staged buffer returns D5 41 00 and halts card (next op 0x01)
+			fail_classic_value_op(res);
+			return;
+		}
+
+		const auto check = check_mifare_block_access(card, block, false, false);
+		if (!check.ok() || !is_mifare_data_access_allowed(cmd, check.c, m_authenticated_key))
+		{
+			// RC-S620/S: invalid/unauth/Block0/Trailer/OOR Transfer returns D5 41 00 and halts card (next op 0x01)
+			fail_classic_value_op(res);
+			return;
+		}
+
+		std::memcpy(card.data() + check.offset, m_transfer_buffer.data(), mifare_block_size);
+
+		// In MIFARE Classic hardware (MF1S503x §8.6.2.1), the transfer buffer retains its content
+		// until overwritten by another Increment, Decrement or Restore command.
+		build_response({res, static_cast<u8>(status::success)});
+		return;
+	}
+	default:
+		build_response();
+		return;
+	}
 }
 
 nfc_reader::mifare_check_result nfc_reader::check_mifare_block_access(std::span<const u8> card, u8 block, bool allow_trailer, bool allow_block_0) const
 {
+	const auto info = get_mifare_block_info(block);
+
+	// Check sector authentication before OOR bounds check; callers map failures to RC-S620/S status codes (0x13/0x01/0x00)
+	if (m_authenticated_sector != info.sector || m_authenticated_key == auth_key::none)
+	{
+		return {.error = status::mifare_auth_error};
+	}
+
 	const usz total_blocks = is_4k_card(card) ? mifare_4k_blocks : mifare_1k_blocks;
 	if (block >= total_blocks)
 	{
 		return {.error = status::timeout};
-	}
-
-	const auto info = get_mifare_block_info(block);
-
-	// Must be authenticated to the target block's sector
-	if (m_authenticated_sector != info.sector || m_authenticated_key == auth_key::none)
-	{
-		return {.error = status::mifare_auth_error};
 	}
 
 	// Block 0 (Manufacturer Block) is read-only
@@ -951,124 +2380,726 @@ nfc_reader::mifare_check_result nfc_reader::check_mifare_block_access(std::span<
 		return {.error = status::mifare_auth_error};
 	}
 
-	const auto trailer = get_block_data(card, info.trailer_block);
-	// In MIFARE Classic (MF1S503x Section 8.6.2), if access bits for any block are corrupt, the entire sector is irreversibly locked
-	for (u8 cond_idx = 0; cond_idx < 4; ++cond_idx)
+	const auto block_data = get_block_span(card, block);
+	if (block_data.empty())
 	{
-		if (!get_access_bits(trailer, cond_idx).valid)
-		{
-			return {.error = status::mifare_auth_error};
-		}
+		return {.error = status::mifare_auth_error};
+	}
+
+	const auto trailer = get_block_span(card, info.trailer_block);
+	// In MIFARE Classic (MF1S503x Section 8.6.2), if access bits for any block are corrupt, the entire sector is irreversibly locked
+	if (!are_sector_access_bits_valid(trailer))
+	{
+		return {.error = status::mifare_auth_error};
 	}
 
 	const auto bits = get_access_bits(trailer, info.cond_index);
-	if (!bits.valid)
-	{
-		return {.error = status::mifare_auth_error};
-	}
-
 	const usz offset = static_cast<usz>(block) * mifare_block_size;
-	if (!allow_block_0 && (offset + mifare_block_size > card.size()))
-	{
-		return {.error = status::mifare_auth_error};
-	}
-
-	const u8 c = (bits.c1 << 2) | (bits.c2 << 1) | bits.c3;
-	return {info, bits, c, offset, status::success};
+	return {info, bits.code(), offset, status::success};
 }
 
-void nfc_reader::process_request(const std::vector<u8>& in, std::span<u8> card)
+void nfc_reader::ensure_worker_started_locked()
 {
-	const std::span<const u8> frame = find_frame(in);
-
-	if (!verify_request(frame))
+	if (m_worker_running.load() && !m_worker_stop.load())
 	{
 		return;
 	}
 
-	// In case NACK is received, the pending response should be retransmitted.
-	// So only clear the pending response buffer when a new legitimate request or ACK is received.
-	if (std::equal(nack_frame.begin(), nack_frame.end(), frame.begin()))
+	if (m_worker_thread)
 	{
-		m_send_response = true; // Only retransmit the actual response; do not retransmit ACK
+		m_worker_thread.reset();
+	}
+
+	m_worker_stop.release(false);
+	m_worker_running.release(true);
+	m_worker_thread = std::make_unique<named_thread<std::function<void()>>>("NFC Reader Worker Thread", [this]()
+	{
+		worker_loop();
+	});
+}
+
+std::vector<u8> nfc_reader::alloc_task_frame_locked(std::span<const u8> frame)
+{
+	std::vector<u8> buf;
+	if (!m_free_task_frames.empty())
+	{
+		buf = std::move(m_free_task_frames.back());
+		m_free_task_frames.pop_back();
+	}
+	else
+	{
+		buf.reserve(std::max<usz>(frame.size(), 300));
+	}
+	buf.assign(frame.begin(), frame.end());
+	return buf;
+}
+
+void nfc_reader::recycle_task_frame_locked(std::vector<u8>& frame)
+{
+	frame.clear();
+	if (frame.capacity() > 0 && frame.capacity() <= 4096 &&
+		!m_worker_stop.load() &&
+		m_free_task_frames.size() < max_pooled_task_frames)
+	{
+		if (m_free_task_frames.empty())
+		{
+			m_free_task_frames.reserve(max_pooled_task_frames);
+		}
+		m_free_task_frames.push_back(std::move(frame));
+	}
+}
+
+void nfc_reader::clear_task_queue_locked()
+{
+	for (auto& queued : m_task_queue)
+	{
+		recycle_task_frame_locked(queued.frame);
+	}
+	m_task_queue.clear();
+}
+
+void nfc_reader::cancel_pending_io()
+{
+	std::shared_ptr<pcsc_driver> active_pcsc;
+	std::shared_ptr<pcsc_driver> opening_pcsc;
+	std::shared_ptr<pcsc_driver> active_closing;
+	{
+		std::lock_guard dev_lock(m_device_mutex);
+		active_pcsc = m_pcsc;
+		opening_pcsc = m_opening_pcsc;
+	}
+	{
+		std::lock_guard task_lock(m_task_mutex);
+		active_closing = m_active_closing_pcsc;
+	}
+	for (const auto& pc : {active_pcsc, opening_pcsc, active_closing})
+	{
+		if (pc)
+		{
+			pc->cancel_io();
+		}
+	}
+}
+
+void nfc_reader::stop_worker()
+{
+	std::lock_guard lifecycle_lock(m_worker_lifecycle_mutex);
+	if (!m_worker_running.load() && !m_worker_thread)
+	{
 		return;
 	}
 
-	m_response.clear();
-	m_send_ack = false;
-	m_send_response = false;
-
-	const bool card_tapped = !card.empty();
-
-	if (!card_tapped)
+	std::vector<std::shared_ptr<pcsc_driver>> pending_close;
 	{
+		std::lock_guard lock(m_task_mutex);
+		m_worker_stop.release(true);
+		clear_task_queue_locked();
+		while (!m_closing_pcsc_queue.empty())
+		{
+			pending_close.push_back(std::move(m_closing_pcsc_queue.front()));
+			m_closing_pcsc_queue.pop_front();
+		}
+		m_task_seq.release(0);
+		m_task_cv.notify_all();
+	}
+
+	if (m_worker_thread)
+	{
+		cancel_pending_io();
+		for (const auto& pc : pending_close)
+		{
+			if (pc)
+			{
+				pc->cancel_io();
+			}
+		}
+		m_worker_thread.reset();
+	}
+
+	{
+		std::lock_guard lock(m_task_mutex);
+		m_worker_task_busy = false;
+		m_free_task_frames.clear();
+	}
+
+	{
+		std::lock_guard buffer_lock(m_buffer_mutex);
+		reset_sequence_tracking_locked();
+	}
+
+	for (const auto& pc : pending_close)
+	{
+		if (pc)
+		{
+			pc->close();
+		}
+	}
+
+	m_worker_running.release(false);
+}
+
+void nfc_reader::prune_superseded_tasks_locked()
+{
+	// Remove obsolete or ACK-aborted tasks anywhere in the queue when superseded by newer commands.
+	// Never prune ACK-aborted activation commands (so cleanup_aborted_activation still runs),
+	// internal apply_reset tasks, non-ACKed RF data exchanges, or register/config mutations.
+	if (m_task_queue.empty())
+	{
+		return;
+	}
+
+	const u64 current_seq = m_task_seq.load();
+	const u64 aborted_act_id = m_aborted_activation_id.load();
+	const u64 aborted_tsk_id = m_aborted_task_id.load();
+
+	bool has_later_teardown = false;
+	bool has_later_activation = false;
+	bool has_later_select_or_deselect = false;
+
+	const auto should_prune = [&](const worker_task& t, bool is_last) noexcept -> bool
+	{
+		if (t.kind != worker_task_kind::command)
+		{
+			return false;
+		}
+		const u8 cmd = extract_cmd_byte(t.frame);
+		if (is_abortable_rf_exchange(cmd) && t.id <= aborted_tsk_id)
+		{
+			return true;
+		}
+		if (is_last || t.id >= current_seq)
+		{
+			return false;
+		}
+		if (is_activation_command(cmd))
+		{
+			return t.id > aborted_act_id && (has_later_teardown || has_later_activation);
+		}
+		if (cmd == static_cast<u8>(command_code::in_select))
+		{
+			return has_later_teardown || has_later_activation || has_later_select_or_deselect;
+		}
+		if (cmd == static_cast<u8>(command_code::in_deselect))
+		{
+			return has_later_teardown || has_later_activation;
+		}
+		return cmd == static_cast<u8>(command_code::get_general_status) ||
+		       cmd == static_cast<u8>(command_code::diagnose);
+	};
+
+	const auto update_later_flags = [&](const worker_task& t) noexcept
+	{
+		if (t.kind == worker_task_kind::apply_reset)
+		{
+			has_later_teardown = true;
+			return;
+		}
+		const std::span<const u8> payload = extract_frame_payload(t.frame);
+		const u8 cmd = payload.empty() ? 0 : payload[0];
+		if (cmd == static_cast<u8>(command_code::reset) ||
+			cmd == static_cast<u8>(command_code::in_release) ||
+			cmd == static_cast<u8>(command_code::power_down) ||
+			is_rf_off_rfconfig(payload))
+		{
+			has_later_teardown = true;
+		}
+		if (is_activation_command(cmd))
+		{
+			has_later_activation = true;
+		}
+		if (cmd == static_cast<u8>(command_code::in_select) ||
+			cmd == static_cast<u8>(command_code::in_deselect))
+		{
+			has_later_select_or_deselect = true;
+		}
+	};
+
+	// Reverse pass marks obsolete entries by zeroing and clearing frame buffers in-place (zero heap allocs)
+	usz pruned_count = 0;
+	for (usz i = m_task_queue.size(); i-- > 0;)
+	{
+		auto& t = m_task_queue[i];
+		if (should_prune(t, i + 1 == m_task_queue.size()))
+		{
+			recycle_task_frame_locked(t.frame);
+			++pruned_count;
+		}
+		else
+		{
+			update_later_flags(t);
+		}
+	}
+
+	if (pruned_count == 0)
+	{
+		return;
+	}
+
+	usz write_idx = 0;
+	for (usz read_idx = 0; read_idx < m_task_queue.size(); ++read_idx)
+	{
+		if (m_task_queue[read_idx].kind == worker_task_kind::apply_reset || !m_task_queue[read_idx].frame.empty())
+		{
+			if (write_idx != read_idx)
+			{
+				m_task_queue[write_idx] = std::move(m_task_queue[read_idx]);
+			}
+			++write_idx;
+		}
+	}
+	m_task_queue.resize(write_idx);
+}
+
+void nfc_reader::ensure_worker_pcsc_ready()
+{
+	if (m_device_switch_pending.load() ||
+		(m_pcsc_mode.load() && !m_pcsc_active.load() &&
+		 steady_clock::now() - m_last_device_open_attempt >= device_open_retry_interval))
+	{
+		apply_requested_device();
+	}
+}
+
+void nfc_reader::execute_worker_command_locked(worker_task& task, std::vector<u8>& dummy_card)
+{
+	const u8 task_cmd = extract_cmd_byte(task.frame);
+	const bool task_is_activation = is_activation_command(task_cmd);
+
+	bool already_aborted_activation = false;
+	bool already_aborted_exchange = false;
+	if (task_is_activation)
+	{
+		already_aborted_activation = (task.id <= m_aborted_activation_id.load());
+	}
+	else if (is_abortable_rf_exchange(task_cmd))
+	{
+		already_aborted_exchange = (task.id <= m_aborted_task_id.load());
+	}
+
+	bool pending_reset = false;
+	if (!already_aborted_activation && !already_aborted_exchange)
+	{
+		m_active_exec_task_id.store(task.id);
+		pending_reset = execute_command(task.frame, dummy_card, false);
+		m_active_exec_task_id.release(0);
+	}
+	task.frame.clear();
+
+	bool cleanup_aborted_activation = false;
+	{
+		std::lock_guard buffer_lock(m_buffer_mutex);
+		const u64 latest_aborted = m_aborted_activation_id.load();
+		// Check m_task_seq while holding m_buffer_mutex so process_request cannot clear/increment between check and write
+		const bool task_is_current = !already_aborted_activation && !already_aborted_exchange &&
+			(task.id == m_task_seq.load());
+		if (task_is_current && !m_exec_response.empty())
+		{
+			clear_power_down_tracking_locked();
+			append_response_to_tx_locked(m_exec_response);
+			if (task.id == m_pending_worker_task_id)
+			{
+				m_pending_worker_task_id = 0;
+			}
+			if (task.id == m_pending_activation_id)
+			{
+				m_pending_activation_id = 0;
+			}
+			set_pending_ack_locked(task.id, pending_reset);
+		}
+		else if (task_is_current && task.id == m_pending_power_down_task_id)
+		{
+			// RC-S620/S §8.2.3: PowerDown enters soft power-down after ACK and defers D5 17 00 until WakeUpEnable triggers
+			if (task.id == m_pending_worker_task_id)
+			{
+				m_pending_worker_task_id = 0;
+			}
+			clear_pending_ack_locked();
+			if (m_power_down_wakeup_seen && (m_power_down_wakeup_flags & 0x10) != 0)
+			{
+				append_deferred_power_down_response_locked();
+				clear_power_down_tracking_locked();
+			}
+			else
+			{
+				m_power_down_awaiting_wakeup = true;
+			}
+		}
+		else
+		{
+			if (task.id == m_pending_power_down_task_id)
+			{
+				clear_power_down_tracking_locked();
+			}
+			if (task.id == m_pending_worker_task_id)
+			{
+				m_pending_worker_task_id = 0;
+			}
+			if (task.id == m_pending_activation_id)
+			{
+				m_pending_activation_id = 0;
+			}
+			if (task_is_activation && task.id <= latest_aborted)
+			{
+				// Host ACK aborted this activation command before its response was committed (RC-S620/S §3.2.2 / PN533 UM0801-03 §3.1.2.7 & §7.1.2.1)
+				cleanup_aborted_activation = true;
+				if (latest_aborted == task.id)
+				{
+					m_aborted_activation_id.store(0);
+				}
+			}
+		}
+		m_exec_response.clear();
+	}
+
+	if (cleanup_aborted_activation)
+	{
+		const bool had_active_session =
+			(m_initiator_state.load() != initiator_target_state::released) ||
+			(m_authenticated_sector >= 0);
 		reset_target_state();
+		const auto pcsc = m_pcsc_active.load() ? get_pcsc() : nullptr;
+		const bool has_live_card = pcsc && pcsc->is_open() && pcsc->has_card_handle();
+		enter_standby_mode((had_active_session || has_live_card) ? pcsc : nullptr);
+	}
+}
+
+void nfc_reader::worker_loop()
+{
+	std::vector<u8> dummy_card;
+	worker_task task;
+
+	while (true)
+	{
+		std::shared_ptr<pcsc_driver> close_pcsc;
+		bool need_device_open = false;
+		{
+			std::unique_lock lock(m_task_mutex);
+			m_worker_task_busy = false;
+			if (task.frame.capacity() > 0)
+			{
+				recycle_task_frame_locked(task.frame);
+			}
+			task = {};
+
+			while (true)
+			{
+				if (!m_closing_pcsc_queue.empty())
+				{
+					close_pcsc = std::move(m_closing_pcsc_queue.front());
+					m_closing_pcsc_queue.pop_front();
+					m_active_closing_pcsc = close_pcsc;
+					break;
+				}
+				if (m_worker_stop.load() && m_task_queue.empty())
+				{
+					// Mark stopped while holding m_task_mutex so switch_to_fake_mode() cannot defer close to an exiting worker
+					m_worker_running.release(false);
+					return;
+				}
+				if (!m_task_queue.empty())
+				{
+					prune_superseded_tasks_locked();
+					task = std::move(m_task_queue.front());
+					m_task_queue.pop_front();
+					m_worker_task_busy = true;
+					break;
+				}
+				if (m_device_switch_pending.load())
+				{
+					need_device_open = true;
+					break;
+				}
+				m_task_cv.wait(lock);
+			}
+		}
+
+		if (close_pcsc)
+		{
+			close_pcsc->close();
+			close_pcsc.reset();
+			std::lock_guard lock(m_task_mutex);
+			m_active_closing_pcsc.reset();
+			continue;
+		}
+
+		if (need_device_open)
+		{
+			ensure_worker_pcsc_ready();
+			continue;
+		}
+
+		if (task.kind == worker_task_kind::command)
+		{
+			dummy_card.clear();
+		}
+		ensure_worker_pcsc_ready();
+
+		std::lock_guard exec_lock(m_exec_mutex);
+		if (!m_pcsc_mode.load() ||
+			task.id <= m_min_worker_task_id.load())
+		{
+			task.frame.clear();
+		}
+		else if (task.kind == worker_task_kind::apply_reset)
+		{
+			apply_reset_state();
+		}
+		else
+		{
+			execute_worker_command_locked(task, dummy_card);
+		}
+	}
+}
+
+bool nfc_reader::commit_sync_response(std::vector<u8>& response_buf, bool pending_reset, std::optional<u8> power_down_wakeup)
+{
+	std::lock_guard lock(m_buffer_mutex);
+	clear_power_down_tracking_locked();
+	const bool aborted_activation = mark_inflight_aborted_locked();
+	const u64 seq = ++m_task_seq;
+	set_pending_ack_locked(seq, pending_reset);
+	reset_tx_buffer_locked();
+	append_ack_to_tx();
+	if (!response_buf.empty())
+	{
+		m_response_offset = m_tx_buffer.size();
+		m_tx_buffer.insert(m_tx_buffer.end(), response_buf.begin(), response_buf.end());
+		response_buf.clear();
+	}
+	if (power_down_wakeup.has_value())
+	{
+		m_power_down_awaiting_wakeup = true;
+		m_power_down_wakeup_flags = *power_down_wakeup;
+	}
+	return aborted_activation;
+}
+
+void nfc_reader::append_response_to_tx_locked(std::vector<u8>& response_buf)
+{
+	if (m_response_offset == no_response_offset && m_tx_read_pos == m_tx_buffer.size())
+	{
+		// Host already consumed ACK; hand off buffer without copying or losing capacity
+		m_tx_buffer.clear();
+		m_tx_buffer.swap(response_buf);
+		m_tx_read_pos = 0;
+		m_response_offset = 0;
+	}
+	else
+	{
+		m_response_offset = m_tx_buffer.size();
+		m_tx_buffer.insert(m_tx_buffer.end(), response_buf.begin(), response_buf.end());
+		response_buf.clear();
+	}
+}
+
+void nfc_reader::append_deferred_power_down_response_locked()
+{
+	build_response(m_power_down_tx_scratch, {response_code(command_code::power_down), static_cast<u8>(status::success)});
+	append_response_to_tx_locked(m_power_down_tx_scratch);
+}
+
+bool nfc_reader::can_prune_queue_for_inline_locked(bool allow_deferred_reset_bypass)
+{
+	const u64 aborted_act_id = m_aborted_activation_id.load();
+	const u64 aborted_tsk_id = m_aborted_task_id.load();
+	bool preserve_deferred_cleanup = false;
+	for (const auto& t : m_task_queue)
+	{
+		if (t.kind == worker_task_kind::apply_reset)
+		{
+			if (!allow_deferred_reset_bypass)
+			{
+				return false;
+			}
+			preserve_deferred_cleanup = true;
+			continue;
+		}
+		const u8 cmd = extract_cmd_byte(t.frame);
+		if (t.id <= aborted_act_id)
+		{
+			if (!allow_deferred_reset_bypass)
+			{
+				return false;
+			}
+			preserve_deferred_cleanup = true;
+			continue;
+		}
+		if (is_abortable_rf_exchange(cmd) && t.id <= aborted_tsk_id)
+		{
+			// ACK-aborted RF data exchanges skip execution with no hardware cleanup and can always be pruned
+			preserve_deferred_cleanup = true;
+			continue;
+		}
+		if (cmd != static_cast<u8>(command_code::in_list_passive_target) &&
+			cmd != static_cast<u8>(command_code::in_select) &&
+			cmd != static_cast<u8>(command_code::get_general_status))
+		{
+			return false;
+		}
+	}
+	if (!preserve_deferred_cleanup)
+	{
+		clear_task_queue_locked();
+	}
+	else
+	{
+		prune_superseded_tasks_locked();
+	}
+	return true;
+}
+
+bool nfc_reader::try_execute_sw_command_locked(
+	std::span<const u8> payload, bool is_pcsc, const std::shared_ptr<pcsc_driver>& pcsc,
+	std::vector<u8>& out, bool& out_pending_reset, bool prune_queue_if_inline)
+{
+	out_pending_reset = false;
+	const auto rf_off_now = [&]() -> bool
+	{
+		return is_rf_field_off_state(is_pcsc, pcsc);
+	};
+
+	const bool oversized = payload.empty() || payload.size() > max_host_payload_size;
+	const auto command = oversized ? command_code::diagnose : static_cast<command_code>(payload[0]);
+	bool can_handle_inline = oversized;
+	bool queue_independent = oversized;
+	if (!oversized)
+	{
+		const auto init_state = m_initiator_state.load();
+		switch (command)
+		{
+		case command_code::diagnose:
+		{
+			// RC-S620/S: NumTst 0x04 polls 212k/424k FeliCa in Mode 0; NumTst 0x06 depends on active T=CL state in Mode 6.
+			const bool is_d04_pcsc = is_pcsc && payload.size() == 3 && payload[1] == 0x04 &&
+				(payload[2] == 0x01 || payload[2] == 0x02) && m_mode.load() == operating_mode::idle;
+			const bool is_d06_tcl = is_pcsc && payload.size() == 2 && payload[1] == 0x06 &&
+				m_mode.load() == operating_mode::initiator && init_state != initiator_target_state::released &&
+				auto_rats_enabled();
+			can_handle_inline = !is_d04_pcsc && !is_d06_tcl;
+			queue_independent = (payload.size() < 2 || (payload[1] != 0x06 && payload[1] != 0x04));
+			break;
+		}
+		case command_code::get_general_status:
+			can_handle_inline = payload.size() != 1 || !is_pcsc ||
+			                    rf_off_now() || init_state != initiator_target_state::selected;
+			break;
+		case command_code::rf_configuration:
+		{
+			// CfgItem 0x01 in PC/SC mode requires worker m_exec_mutex for unpower_card()/set_rf_field(true);
+			// CfgItem 0x04 retry-enable transitions sync Identiv Escape 0xA7 on the worker without holding m_sw_state_mutex.
+			// Other items (except 0x82, which requires Mode 0) do not depend on deferred Reset teardown.
+			const bool is_pcsc_active_mode = m_pcsc_mode.load() || is_pcsc;
+			const bool is_cfg_01 = payload.size() >= 2 && payload[1] == 0x01;
+			const bool is_pcsc_cfg_04_toggle = is_pcsc_active_mode && payload.size() == 3 && payload[1] == 0x04 &&
+			                                   ((payload[2] != 0) != (m_max_rty_com != 0));
+			can_handle_inline = !is_cfg_01 && (!prune_queue_if_inline || !is_pcsc_cfg_04_toggle);
+			queue_independent = (payload.size() < 2) || (!is_cfg_01 && !is_pcsc_cfg_04_toggle && payload[1] != 0x82);
+			break;
+		}
+		case command_code::in_deselect:
+			// Route valid non-deselected InDeselect (Fake and PC/SC) through execute_command so reset_card_session() runs under m_exec_mutex
+			can_handle_inline = m_mode.load() != operating_mode::initiator ||
+			                    payload.size() != 3 || payload[1] != 0x01 || payload[2] != 0x01 ||
+			                    rf_off_now() ||
+			                    init_state == initiator_target_state::released ||
+			                    init_state == initiator_target_state::deselected;
+			break;
+		case command_code::in_select:
+			// Re-selecting a deselected or timed-out PC/SC target with RF ON requires worker presence/UID probing
+			can_handle_inline = m_mode.load() != operating_mode::initiator ||
+			                    payload.size() != 2 || payload[1] != 0x01 ||
+			                    rf_off_now() || !is_pcsc ||
+			                    (init_state != initiator_target_state::deselected &&
+			                     init_state != initiator_target_state::card_lost);
+			break;
+		case command_code::write_register:
+			// Writes touching CIU_TxControl (0x6304) in PC/SC mode sync RF state inside execute_command;
+			// CIU-register writes remain ordered behind any queued Reset or aborted activation cleanup.
+			can_handle_inline = !prune_queue_if_inline || !((m_pcsc_mode.load() || is_pcsc) && has_write_reg_addr_in_range(payload, 0x6304, 0x6304));
+			queue_independent = !has_write_reg_addr_in_range(payload, 0x6100, 0x63FF);
+			break;
+		case command_code::get_firmware_version:
+		case command_code::read_register:
+		case command_code::read_gpio:
+		case command_code::write_gpio:
+		case command_code::set_serial_baud_rate: // AN10682 §5.3 / PN532 §7.2.8: arming only until host ACK arrives
+		case command_code::sam_configuration:
+		case command_code::reset: // RC-S620/S §8.2.5: arming only until host ACK arrives
+		case command_code::rf_regulation_test:
+			can_handle_inline = true;
+			queue_independent = true;
+			break;
+		case command_code::set_parameters:
+			can_handle_inline = true;
+			// Do not bypass pending apply_reset / aborted cleanup in the worker queue
+			queue_independent = false;
+			break;
+		case command_code::tg_get_data:
+		case command_code::tg_get_initiator_command:
+		case command_code::tg_get_target_status:
+		case command_code::tg_set_data:
+		case command_code::tg_response_to_initiator:
+		case command_code::tg_set_general_bytes:
+		case command_code::tg_set_meta_data:
+		case command_code::tg_set_data_secure:
+		case command_code::tg_set_meta_data_secure:
+			can_handle_inline = true;
+			break;
+		default:
+			can_handle_inline = false;
+			break;
+		}
 	}
 
-	// Do not respond to ACK
-	if (std::equal(ack_frame.begin(), ack_frame.end(), frame.begin()))
-		return;
+	if (!can_handle_inline)
+	{
+		return false;
+	}
 
-	const bool is_extended = is_extended_frame(frame);
-	const usz data_offset = is_extended ? sizeof(extended_frame_header) : sizeof(frame_header);
-	const usz data_len = (is_extended ? static_cast<usz>(read_from_ptr<extended_frame_header>(frame).len) : static_cast<usz>(read_from_ptr<frame_header>(frame).len)) - 1; // Excluding TFI
-	const std::span<const u8> payload = frame.subspan(data_offset, data_len); // data_offset + data_len boundary check is done in verify_request()
+	if (prune_queue_if_inline)
+	{
+		std::lock_guard task_lock(m_task_mutex);
+		if (((command == command_code::in_select || command == command_code::in_deselect) && m_worker_task_busy) ||
+			!can_prune_queue_for_inline_locked(queue_independent))
+		{
+			return false;
+		}
+	}
 
-	const auto command = static_cast<command_code>(::at32(payload, 0));
+	out.clear();
+
+	// RC-S620/S §5.2.2: Any packet received while in Mode 1 cancels TgInitTarget and returns to Mode 0
+	if (m_mode.load() == operating_mode::target_init)
+	{
+		m_mode.release(operating_mode::idle);
+	}
+
+	if (oversized)
+	{
+		build_error_response(out);
+		return true;
+	}
+
 	const u8 res = response_code(command);
-
 	switch (command)
 	{
 	case command_code::diagnose:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.1 Diagnose (0x00)
-		// Performs internal self-diagnosis and communication testing routines.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: >= 2 bytes
-		//   Data:   [0] 0x00 (Command Code)
-		//           [1] NumTst (1 byte):
-		//                 0x00: Communication Line Test
-		//                 0x01: ROM Test
-		//                 0x02: RAM Test
-		//                 0x04: Polling Test to Target
-		//                 0x05: Echo Back Test
-		//                 0x06: Attention Request Test / Card Presence Detection
-		//                 0x07: Antenna Test
-		//           [2..n] InParam: Test-specific parameters
-		//
-		// Expected Response Frame Parameters:
-		//   Length: Variable (1 to 263 bytes payload; no response for NumTst=0x05)
-		//   Data:   [0] 0x01 (Response Code)
-		//           [1..m] OutParam: Test-specific result bytes:
-		//                 0x00: Echoes NumTst + InParam (m = InParam.size() + 1)
-		//                 0x01, 0x02: 0x00 (OK) or 0xFF (NG) (1 byte)
-		//                 0x04: Number of polling fails (1 byte, 0..128)
-		//                 0x05: Infinite loop, no response frame returned
-		//                 0x06: 0x00 (Target present) or non-zero (NG) (1 byte)
-		//                 0x07: 0x00 (Antenna detected) or non-zero (NG) (1 byte)
-		// -------------------------------------------------------------------------
+		// PN533 UM0801-03 §8.2.1 Diagnose (0x00)
 		if (payload.size() < 2)
 		{
-			build_response(); // Syntax error: missing NumTst
+			build_error_response(out);
 			break;
 		}
 
 		const u8 num_tst = payload[1];
 		switch (num_tst)
 		{
-		case 0x00: // Communication Line Test: Echo back NumTst + InParam
+		case 0x00: // Communication Line Test
 		{
-			if (payload.size() > 264)
-			{
-				build_response(); // Syntax error: InParam exceeds 262 bytes (UM0701-02 §7.2.1)
-				break;
-			}
-
-			std::vector<u8> resp = {res};
-			resp.insert(resp.end(), payload.begin() + 1, payload.end());
-			build_response(resp);
+			// RC-S620/S: omits NumTst (0x00) echo from response (00 00 <data> -> D5 01 <data>)
+			const std::array<u8, 1> prefix{res};
+			build_prefixed_response(out, prefix, payload.subspan(2));
 			break;
 		}
 		case 0x01: // ROM Test: 0x00 = OK
@@ -1076,1628 +3107,2148 @@ void nfc_reader::process_request(const std::vector<u8>& in, std::span<u8> card)
 		{
 			if (payload.size() != 2)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-			build_response({res, 0x00});
+			build_response(out, {res, 0x00});
 			break;
 		}
-		case 0x04:
+		case 0x04: // Polling Test to Target (0x01 = 212k, 0x02 = 424k)
 		{
-			// Continuous RF polling test to target (212k or 424k)
-			// UM0701-02 Section 7.2.1: Parameter Length: 1 (0x01 = 212 kbps, 0x02 = 424 kbps)
-			if (payload.size() != 3 || (payload[2] != 0x01 && payload[2] != 0x02))
+			// RC-S620/S: Mode 0 returns D5 01 00 if FeliCa responds or D5 01 80 if not; Mode 6 returns 7F
+			if (m_mode.load() != operating_mode::idle || payload.size() != 3 || (payload[2] != 0x01 && payload[2] != 0x02))
 			{
-				build_response(); // Syntax error: missing or invalid baud rate parameter
+				build_error_response(out);
 				break;
 			}
-
-			// Returns number of transmission/reception failures (0x00 = 0 failures out of 128)
-			build_response({res, 0x00});
+			// RC-S620/S: NumTst 0x04 enables RF (6304: 80->83) and leaves RF ON
+			write_register_value(0x6304, static_cast<u8>(read_register_value(0x6304) | 0x03));
+			build_response(out, {res, 0x80});
 			break;
 		}
-		case 0x05:
+		case 0x05: // Echo Back Test (no response frame)
 		{
-			// Continuous RF target echo-back test (UM0701-02 Section 7.2.1: 3 parameters)
-			// Requires further hardware implementation
 			if (payload.size() != 5)
 			{
-				build_response(); // Syntax error: requires ReplyDelay, CIU_TxMode, CIU_RxMode
+				build_error_response(out);
 				break;
 			}
-
 			write_register_value(0x6302, payload[3]);
 			write_register_value(0x6303, payload[4]);
-			// Runs infinitely until next host command; no response frame is sent
-			m_send_response = false;
+			out.clear();
 			break;
 		}
-		case 0x06:
+		case 0x06: // Attention/Presence check
 		{
-			// UM0701-02 Section 7.2.1: Tests if a previously activated target is still present.
-			if (payload.size() != 2)
+			// RC-S620/S: returns 7F in Mode 0 and D5 01 27 in Mode 6 without overwriting m_last_error
+			if (payload.size() != 2 || m_mode.load() != operating_mode::initiator)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-			// For DEP targets: sends ATN (Attention Request) and expects the same response.
-			// For ISO/IEC 14443-4 cards: sends R(NACK) and checks for a valid reply.
-			// Returns 0x00 if the target is present; otherwise, returns an error code.
-			const bool target_active = card_tapped && (m_initiator_state != initiator_target_state::released);
-			build_response({res, static_cast<u8>(target_active ? status::success : status::timeout)});
+			build_response(out, {res, static_cast<u8>(status::context_error)});
 			break;
 		}
-		case 0x07: // Antenna Test: 0x00 = Antenna OK
+		case 0x07: // Antenna Test
 		{
-			// UM0701-02 Section 7.2.1: Threshold used for antenna detection applied in Andet_Control (@610C)
 			if (payload.size() != 3)
 			{
-				build_response(); // Syntax error: requires exactly 1 threshold parameter
+				build_error_response(out);
 				break;
 			}
-
 			write_register_value(0x610C, payload[2]);
-			build_response({res, 0x00});
+			build_response(out, {res, 0x00});
 			break;
 		}
 		default:
-		{
-			build_response(); // Unknown test number -> syntax error
+			build_error_response(out);
 			break;
-		}
 		}
 		break;
 	}
 	case command_code::get_firmware_version:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.2 GetFirmwareVersion (0x02)
-		// Retrieves the IC model, embedded firmware version, and supported standards.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x02 (Command Code)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 5 bytes
-		//   Data:   [0] 0x03 (Response Code)
-		//           [1] IC (0x32 for PN532)
-		//           [2] Ver (Firmware major version, e.g. 0x01)
-		//           [3] Rev (Firmware minor revision, e.g. 0x06 for v1.6)
-		//           [4] Support bitmask (0x07: bit 0=ISO14443A, bit 1=ISO14443B, bit 2=ISO18092)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 1)
-		{
-			build_response();
-			break;
-		}
-
-		build_response(to_bytes(get_firmware_version_response{}));
+		// RC-S620/S §8.2.1 / PN533 UM0801-03 §8.2.2 GetFirmwareVersion (0x02) -> IC=0x33 v1.30 (Support: ISO14443A/B + ISO18092)
+		// RC-S620/S: ignores extra payload bytes
+		build_response(out, {res, 0x33, 0x01, 0x30, 0x07});
 		break;
 	}
 	case command_code::get_general_status:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.3 GetGeneralStatus (0x04)
-		// Inspects current situation of the PN532: last error, RF field, targets, SAM.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x04 (Command Code)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 5 bytes (0 targets) to 13 bytes (2 targets)
-		//   Data:   [0] 0x05 (Response Code)
-		//           [1] Err (Latest error code, cleared after reading)
-		//           [2] Field (0x01 if external RF field present, else 0x00)
-		//           [3] NbTg (Number of targets currently controlled: 0, 1, or 2)
-		//           For each target (4 bytes each):
-		//             [+0] Tg (Logical target number: 1 or 2)
-		//             [+1] BrRx (Rx bit rate: 0x00=106k, 0x01=212k, 0x02=424k)
-		//             [+2] BrTx (Tx bit rate: 0x00=106k, 0x01=212k, 0x02=424k)
-		//             [+3] Type (Modulation: 0x00=Mifare/ISO14443A, 0x10=FeliCa, etc.)
-		//           [Last] SAM status (Status of SAM connection and CLAD line)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 1)
-		{
-			build_response();
-			break;
-		}
-
-		const u8 last_err = m_last_error;
-		m_last_error = 0x00; // Cleared after reading per UM0701-02 §7.2.3
-
-		if (card_tapped && m_initiator_state != initiator_target_state::released)
-		{
-			const auto card_t = get_card_type(card);
-			u8 br_rx = 0x00; // 106 kbps
-			u8 br_tx = 0x00; // 106 kbps
-			u8 type = 0x00;  // Mifare / ISO14443-3A / ISO14443-4
-
-			if (card_t == card_type::felica)
-			{
-				br_rx = 0x01; // 212 kbps default for FeliCa
-				br_tx = 0x01; // 212 kbps default for FeliCa
-				type = 0x10;  // FeliCa / ISO18092 passive 212/424 kbps
-			}
-			else if (card_t == card_type::jewel)
-			{
-				type = 0x02; // Innovision Jewel tag
-			}
-
-			build_response({
-				res,
-				last_err, // Err: Latest error detected, cleared after reading
-				0x00,     // Field: No external RF field detected per UM0701-02 §7.2.3 (initiator passive mode)
-				0x01,     // NbTg: 1 target present
-				0x01,     // Tg 1: Target logical number 1
-				br_rx,    // BrRx 1
-				br_tx,    // BrTx 1
-				type,     // Type 1
-				0x00      // SAM status
-			});
-		}
-		else
-		{
-			// No targets present, no external RF field
-			build_response({
-				res,
-				last_err, // Err: Latest error detected, cleared after reading
-				0x00,     // Field: No external RF field
-				0x00,     // NbTg: 0 targets
-				0x00      // SAM status
-			});
-		}
+		// RC-S620/S: ignores extra payload bytes
+		const u8 last_err = m_last_error.exchange(0x00);
+		const bool has_target = (m_initiator_state.load() != initiator_target_state::released);
+		const u8 br = m_tg1_br.load();
+		build_general_status_response(out, res, last_err, has_target, br, br, m_tg1_type.load());
 		break;
 	}
 	case command_code::read_register:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.4 ReadRegister (0x06)
-		// Reads internal registers (SFRs: 0xFF00-0xFFFF, CIU: 0x6300-0x633F).
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 + 2*n bytes (n >= 1)
-		//   Data:   [0] 0x06 (Command Code)
-		//           [1..2*n] ADR_H ADR_L pairs (16-bit big-endian addresses)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 + n bytes
-		//   Data:   [0] 0x07 (Response Code)
-		//           [1..n] VAL1..VALn (Register values)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 3 || ((payload.size() - 1) % 2 != 0))
+		// RC-S620/S: ReadRegister (0x06) allows 0..64 big-endian addresses -> VAL1..VALn (no Status byte, 65 -> 7F)
+		if ((payload.size() - 1) % 2 != 0)
 		{
-			build_response(); // Syntax error: invalid length or incomplete address pair
+			build_error_response(out);
 			break;
 		}
 
 		const usz num_addrs = (payload.size() - 1) / 2;
-
-		// UM0701-02 §7.2.4: Unknown SFR address results in a syntax error.
-		bool syntax_error = false;
-		for (usz i = 0; i < num_addrs; ++i)
+		if (num_addrs > 64 || !has_valid_reg_addrs(payload.subspan(1), 2))
 		{
-			const u16 addr = (static_cast<u16>(payload[1 + 2 * i]) << 8) | payload[2 + 2 * i];
-			if (!is_valid_register_address(addr))
-			{
-				syntax_error = true;
-				break;
-			}
-		}
-
-		if (syntax_error)
-		{
-			build_response(); // Syntax error: unknown SFR address
+			build_error_response(out);
 			break;
 		}
 
-		std::vector<u8> resp = {res};
-		resp.reserve(1 + num_addrs);
-
+		out.clear();
+		out.reserve(1 + num_addrs);
+		out.push_back(res);
 		for (usz i = 0; i < num_addrs; ++i)
 		{
-			const u16 addr = (static_cast<u16>(payload[1 + 2 * i]) << 8) | payload[2 + 2 * i];
-			resp.push_back(read_register_value(addr));
+			const u16 addr = read_from_ptr<be_t<u16>>(payload, 1 + 2 * i);
+			out.push_back(read_register_value(addr));
 		}
-
-		build_response(resp);
+		build_response(out, out);
 		break;
 	}
 	case command_code::write_register:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.5 WriteRegister (0x08)
-		// Overwrites internal SFR or CIU registers.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 + 3*n bytes (n >= 1)
-		//   Data:   [0] 0x08 (Command Code)
-		//           [1..3*n] ADR_H ADR_L VAL triplets (16-bit address and 8-bit value)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x09 (Response Code)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 4 || ((payload.size() - 1) % 3 != 0))
+		// RC-S620/S: WriteRegister (0x08) accepts 0..64 (ADR_H, ADR_L, VAL) triplets.
+		// Length errors (mod 3 != 0 or > 64) return 7F without overwriting m_last_error.
+		if ((payload.size() - 1) % 3 != 0)
 		{
-			build_response(); // Syntax error: invalid length or incomplete triplet
+			build_error_response(out);
 			break;
 		}
 
 		const usz num_triplets = (payload.size() - 1) / 3;
-
-		// UM0701-02 §7.2.5: Unknown SFR address results in a syntax error.
-		// Validate all register addresses before applying any writes (atomic rejection).
-		bool syntax_error = false;
-		for (usz i = 0; i < num_triplets; ++i)
+		if (num_triplets > 64)
 		{
-			const u16 addr = (static_cast<u16>(payload[1 + 3 * i]) << 8) | payload[2 + 3 * i];
-			if (!is_valid_register_address(addr))
-			{
-				syntax_error = true;
-				break;
-			}
+			build_error_response(out);
+			break;
 		}
 
-		if (syntax_error)
+		// RC-S620/S: clears Mode 6 RF error after length check even on invalid address (7F),
+		// while preserving Mode 0 timeout error (0x01 from 0x46/0x56).
+		if (m_mode.load() == operating_mode::initiator)
 		{
-			build_response(); // Syntax error: unknown SFR address
+			m_last_error.release(static_cast<u8>(status::success));
+		}
+		if (!has_valid_reg_addrs(payload.subspan(1), 3))
+		{
+			build_error_response(out);
 			break;
 		}
 
 		for (usz i = 0; i < num_triplets; ++i)
 		{
-			const u16 addr = (static_cast<u16>(payload[1 + 3 * i]) << 8) | payload[2 + 3 * i];
+			const u16 addr = read_from_ptr<be_t<u16>>(payload, 1 + 3 * i);
 			const u8 val = payload[3 + 3 * i];
 			write_register_value(addr, val);
 		}
-
-		// Different from what PN532 manual indicates, the application expects an extra byte of 0x00 following the response code,
-		// and RC-S620/S Commend Reference Manual also indicates the same (the response should be D5 09 00).
-		build_response({res, static_cast<u8>(status::success)});
+		// RC-S620/S: returns D5 09 followed by one 0x00 status byte per triplet (0 triplets -> D5 09)
+		out.assign(1 + num_triplets, static_cast<u8>(status::success));
+		out[0] = res;
+		build_response(out, out);
 		break;
 	}
 	case command_code::read_gpio:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.6 ReadGPIO (0x0C)
-		// Reads current port state of P3, P7, and interface mode lines I0/I1.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x0C (Command Code)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 4 bytes
-		//   Data:   [0] 0x0D (Response Code)
-		//           [1] P3: Port 3 GPIO status (bits 0..5: P30..P35)
-		//           [2] P7: Port 7 GPIO status (bit 1: P71, bit 2: P72)
-		//           [3] I0I1: Interface selection lines (bit 0: I0, bit 1: I1)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 1)
-		{
-			build_response();
-			break;
-		}
-
-		read_gpio_response resp{};
-		resp.p3 = m_gpio_p3;
-		resp.p7 = m_gpio_p7;
-		resp.i0i1 = m_gpio_i0i1;
-		build_response(to_bytes(resp));
+		// PN533 UM0801-03 §8.2.6 ReadGPIO (0x0C): returns P3 (P35..P30), P7 (P72..P71), I0/I1 (0x00)
+		// RC-S620/S: ignores extra payload bytes
+		build_response(out, {res, static_cast<u8>(m_gpio_p3 & 0x3F), static_cast<u8>(m_gpio_p7 & 0x06), 0x00});
 		break;
 	}
 	case command_code::write_gpio:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.7 WriteGPIO (0x0E)
-		// Applies output values to general-purpose ports P3 and P7 simultaneously.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 3 bytes
-		//   Data:   [0] 0x0E (Command Code)
-		//           [1] P3 (Bit 7: Val=1 validates, bits 0..5: P30..P35 output value)
-		//           [2] P7 (Bit 7: Val=1 validates, bit 1: P71, bit 2: P72 output value)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x0F (Response Code)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 3)
+		// PN533 UM0801-03 §8.2.7 WriteGPIO (0x0E); P3=0x08 multiplexes vendor buzzer control (ignored without buzzer)
+		// RC-S620/S: accepts any payload length and returns D5 0F
+		if (payload.size() == 3)
 		{
-			build_response();
-			break;
+			const u8 p3_in = payload[1];
+			const u8 p7_in = payload[2];
+			if (p3_in != 0x08)
+			{
+				if (p3_in & 0x80)
+				{
+					write_register_value(0xFFB0, static_cast<u8>((m_gpio_p3 & ~0x34) | (p3_in & 0x34)));
+				}
+				if (p7_in & 0x80)
+				{
+					write_register_value(0xFFF7, p7_in & 0x06);
+				}
+			}
 		}
-
-		const u8 p3_in = payload[1];
-		const u8 p7_in = payload[2];
-
-		if (p3_in & 0x80) // Bit 7: Val validates P30..P35
-		{
-			write_register_value(0xFFB0, p3_in & 0x3F);
-		}
-
-		if (p7_in & 0x80) // Bit 7: Val validates P71, P72
-		{
-			write_register_value(0xFFF7, p7_in & 0x06);
-		}
-
-		build_response({res});
+		build_response(out, {res});
 		break;
 	}
 	case command_code::set_serial_baud_rate:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.8 SetSerialBaudRate (0x10)
-		// Configures HSU (High Speed UART) interface baud rate.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x10 (Command Code)
-		//           [1] BR (0x00: 9600, 0x01: 19200, 0x02: 38400, 0x03: 57600,
-		//                   0x04: 115200 (default), 0x05: 230400, 0x06: 460800,
-		//                   0x07: 921600, 0x08: 1288000)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x11 (Response Code)
-		//   Note: The ACK and response frame are returned at the current baud rate
-		//         before the baud rate switch takes effect.
-		// -------------------------------------------------------------------------
+		// AN10682 §5.3 / PN532 UM0701-02 §7.2.8 SetSerialBaudRate (0x10): BR in 0x00..0x08 (software mock)
 		if (payload.size() != 2 || payload[1] > 0x08)
 		{
-			build_response();
+			build_error_response(out);
 			break;
 		}
-
-		build_response({res});
+		build_response(out, {res});
 		break;
 	}
 	case command_code::set_parameters:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.9 SetParameters (0x12)
-		// Configures internal firmware flags and behavior.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x12 (Command Code)
-		//           [1] Flags bitmask:
-		//                 Bit 0: fNADUsed (Use NAD in DEP / ISO14443-4 PCD)
-		//                 Bit 1: fDIDUsed (Use DID/CID in DEP / ISO14443-4 PCD)
-		//                 Bit 2: fAutomaticATR_RES (Auto-generate ATR_RES in Target mode)
-		//                 Bit 3: RFU (Must be set to 0 for PN532; Must be set to 1 for RC-S620/S)
-		//                 Bit 4: fAutomaticRATS (Auto-generate RATS in ISO14443-4 PCD mode)
-		//                 Bit 5: fISO14443-4_PICC (Enable ISO14443-4 PICC emulation)
-		//                 Bit 6: fRemovePrePostAmble (Suppress Preamble and Postamble)
-		//                 Bit 7: RFU (Must be set to 0)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x13 (Response Code)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 2)
+		// RC-S620/S §8.2.2 / PN533 UM0801-03 §8.2.8 SetParameters (0x12): Mode 0 only.
+		// Lock b3=1 and preserve host-specified b4 (fAutomaticRATS) and b2 (fAutomaticATR_RES);
+		// b7, b6 (pre/postamble strip), b5, b1, b0 are fixed 0.
+		if (payload.size() != 2 || m_mode.load() != operating_mode::idle)
 		{
-			build_response();
+			build_error_response(out);
 			break;
 		}
-
-		const u8 flags = payload[1];
-		m_parameters_flags = flags;
-		m_remove_pre_and_postamble = (flags & (1 << 6)) != 0;
-		build_response({res});
+		m_parameters_flags.release(static_cast<u8>((payload[1] & 0x14) | 0x08));
+		build_response(out, {res});
 		break;
 	}
 	case command_code::sam_configuration:
 	{
-		// -------------------------------------------------------------------------
-		// 7.2.10 SAMConfiguration (0x14)
-		// Configures the internal data flow switch for SAM (Security Access Module).
-		//
-		// Requires further hardware implementation (Physical SAM interface and secure element communication)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 to 4 bytes
-		//   Data:   [0] 0x14 (Command Code)
-		//           [1] Mode:
-		//                 0x01: Normal Mode (SAM not used, default)
-		//                 0x02: Virtual Card (PN532+SAM seen as one contactless card)
-		//                 0x03: Wired Card (Host controller accesses SAM directly)
-		//                 0x04: Dual Card (PN532 Target and SAM both visible)
-		//           [2] Timeout (optional for Modes 1/3/4; mandatory for Mode 2):
-		//                 Timeout value in units of 50ms (0x00 = no timeout, max 12.75s)
-		//           [3] IRQ (optional):
-		//                 0x00: P70_IRQ pin remains High
-		//                 0x01: P70_IRQ pin driven by PN532 (default)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x15 (Response Code)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 2 || payload.size() > 4)
+		// AN10682 §12.3.7 / PN532 UM0701-02 §7.2.10 SAMConfiguration (0x14):
+		// [0x14][Mode][Timeout?][IRQ?]; Timeout is mandatory in Virtual Card mode (0x02).
+		const u8 mode_val = (payload.size() >= 2) ? payload[1] : u8{0};
+		const auto mode = static_cast<sam_mode>(mode_val);
+		const u8 irq = (payload.size() == 4) ? payload[3] : u8{0x01};
+		if (payload.size() < 2 || payload.size() > 4 ||
+			mode_val < static_cast<u8>(sam_mode::normal) || mode_val > static_cast<u8>(sam_mode::dual_card) ||
+			(mode == sam_mode::virtual_card && payload.size() < 3) ||
+			irq > 0x01)
 		{
-			build_response(); // Syntax error: command length out of range (2..4)
+			build_error_response(out);
 			break;
 		}
-
-		// UM0701-02 §7.2.10: Mode must be 0x01..0x04; Timeout is mandatory for Virtual Card mode (0x02)
-		if (payload[1] < 0x01 || payload[1] > 0x04)
-		{
-			build_response(); // Syntax error: incorrect Mode value
-			break;
-		}
-
-		if (payload[1] == 0x02 && payload.size() < 3)
-		{
-			build_response(); // Syntax error: Timeout parameter missing in Virtual Card mode
-			break;
-		}
-
-		if (payload.size() >= 4 && payload[3] > 0x01)
-		{
-			build_response(); // Syntax error: IRQ parameter must be 0x00 or 0x01
-			break;
-		}
-
-		m_sam_mode = payload[1];
-		build_response({res});
-		break;
-	}
-	case command_code::power_down:
-	{
-		// -------------------------------------------------------------------------
-		// 7.2.11 PowerDown (0x16)
-		// Puts the PN532 and RF frontend into power-down mode to save energy.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 to 3 bytes
-		//   Data:   [0] 0x16 (Command Code)
-		//           [1] WakeUpEnable bitmask:
-		//                 Bit 0: INT0 (P32), Bit 1: INT1 (P33)
-		//                 Bit 3: RFLevelDetector
-		//                 Bit 4: HSU (5th rising edge)
-		//                 Bit 5: SPI (NSS low)
-		//                 Bit 6: GPIO
-		//                 Bit 7: I2C (address match)
-		//           [2] GenerateIRQ (optional): 0x01 asserts P70_IRQ on RF wake up
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x17 (Response Code)
-		//           [1] Status (0x00 = Success)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 2 || payload.size() > 3 || (payload[1] & 0x04) != 0 || (payload.size() == 3 && payload[2] > 0x01))
-		{
-			build_response(); // Syntax error: length != 2..3, RFU bit 2 set, or GenerateIRQ > 1
-			break;
-		}
-
-		reset_target_state();
-		build_response({res, static_cast<u8>(status::success)});
+		m_sam_mode.release(mode);
+		build_response(out, {res});
 		break;
 	}
 	case command_code::reset:
 	{
-		// -------------------------------------------------------------------------
-		// 8.2.5 Reset (0x18) - Sony RC-S620/S Specification
-		// Transitions operating mode back to Mode 0 (Idle / Standby) and clears target context.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x18 (Command Code)
-		//           [1] Function (0x01 fixed for RC-S620/S)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x19 (Response Code)
-		// -------------------------------------------------------------------------
+		// RC-S620/S §8.2.5 Reset (0x18): defer Mode 0 / Standby transition until host sends ACK
 		if (payload.size() != 2 || payload[1] != 0x01)
 		{
-			build_response(); // RC-S620/S §8.2.5: Function must be 0x01 and length 2
+			build_error_response(out);
 			break;
 		}
-
-		reset_target_state();
-		build_response({res});
+		out_pending_reset = true;
+		build_response(out, {res});
 		break;
 	}
 	case command_code::rf_configuration:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.1 RFConfiguration (0x32)
-		// Configures RF analog registers, timeouts, retries, and field status.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: Variable (2 to 13 bytes)
-		//   Data:   [0] 0x32 (Command Code)
-		//           [1] CfgItem (Configuration Item ID):
-		//                 0x01: RF Field (1B: AutoRFCA, RF on/off)
-		//                 0x02: Various timings (3B: RFU, fATR_RES_Timeout, fRetryTimeout)
-		//                 0x04: MaxRtyCOM (1B: Max retry count in non-DEP communications)
-		//                 0x05: MaxRetries (3B: MxRtyATR, MxRtyPSL, MxRtyPassiveActivation)
-		//                 0x0A: Analog 106k Type A (11B CIU register values)
-		//                 0x0B: Analog 212/424k (8B CIU register values)
-		//                 0x0C: Analog Type B (3B CIU register values)
-		//                 0x0D: Analog 212/424/848k ISO14443-4 (9B CIU register values)
-		//                 0x81: Additional wait time for Target ID acquisition (Sony RC-S620/S extension, 1B)
-		//                 0x82: DEP timeout parameters (Sony RC-S620/S extension, 3B: gbyAtrResTo, gbyRtox, gbyTargetStoTo)
-		//           [2..n] ConfigurationData: Specific to CfgItem
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x33 (Response Code)
-		// -------------------------------------------------------------------------
+		// RC-S620/S §8.2.4 & PN533 UM0801-03 §8.4.1 RFConfiguration (0x32)
 		if (payload.size() < 2)
 		{
-			build_response();
+			build_error_response(out);
 			break;
 		}
 
 		const u8 cfg_item = payload[1];
 		switch (cfg_item)
 		{
-		case 0x01: // RF field on/off & AutoRFCA (1 byte)
+		case 0x01: // Handled under m_exec_mutex in execute_command so Fake and PC/SC share RF/session logic
+			return false;
+		case 0x02:
+		{
+			if (payload.size() != 5 || payload[3] > 0x10 || payload[4] > 0x10)
+			{
+				build_error_response(out);
+				break;
+			}
+			build_response(out, {res});
+			break;
+		}
+		case 0x04:
 		{
 			if (payload.size() != 3)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-
-			const u8 rf_field = payload[2];
-			// Bit 0: RF on/off -> controls CIU_TxControl (0x6304) Tx1RFEn and Tx2RFEn (bits 1:0)
-			if (rf_field & 0x01)
-			{
-				write_register_value(0x6304, read_register_value(0x6304) | 0x03);
-			}
-			else
-			{
-				write_register_value(0x6304, read_register_value(0x6304) & ~0x03);
-			}
-
-			// Bit 1: AutoRFCA -> controls CIU_TxAuto (0x6305) CAOn and InitialRFOn (bits 3:2)
-			if (rf_field & 0x02)
-			{
-				write_register_value(0x6305, read_register_value(0x6305) | 0x0C);
-			}
-			else
-			{
-				write_register_value(0x6305, read_register_value(0x6305) & ~0x0C);
-			}
-
-			build_response({res});
-			break;
-		}
-		case 0x02: // Various timings (3 bytes: RFU, fATR_RES_Timeout, fRetryTimeout)
-		{
-			if (payload.size() != 5)
-			{
-				build_response();
-				break;
-			}
-
-			// UM0701-02 Section 7.3.1: Syntax error if timing value > 0x10
-			if (payload[3] > 0x10 || payload[4] > 0x10)
-			{
-				build_response();
-				break;
-			}
-
-			m_atr_res_timeout = payload[3];
-			m_retry_timeout = payload[4];
-			build_response({res});
-			break;
-		}
-		case 0x04: // MaxRtyCOM (1 byte)
-		{
-			if (payload.size() != 3)
-			{
-				build_response();
-				break;
-			}
-
 			m_max_rty_com = payload[2];
-			build_response({res});
+			build_response(out, {res});
 			break;
 		}
-		case 0x05: // MaxRetries (3 bytes: MxRtyATR, MxRtyPSL, MxRtyPassiveActivation)
+		case 0x81:
+		{
+			if (payload.size() != 3)
+			{
+				build_error_response(out);
+				break;
+			}
+			// RC-S620/S §8.2.4 CfgItem 0x81: RF-ON wait time
+			build_response(out, {res});
+			break;
+		}
+		case 0x05:
 		{
 			if (payload.size() != 5)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-
-			m_mx_rty_atr = payload[2];
-			m_mx_rty_psl = payload[3];
-			m_mx_rty_passive_activation = payload[4];
-			build_response({res});
+			m_max_passive_retries = payload[4];
+			build_response(out, {res});
 			break;
 		}
-		case 0x0A: // Analog 106k Type A (11 bytes)
+		case 0x0A:
+		case 0x0B:
 		{
-			if (payload.size() != 13)
+			const bool is_106k = (cfg_item == 0x0A);
+			const usz count = is_106k ? 11 : 8;
+			if (payload.size() != 2 + count)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-
-			// Table 19: 11 bytes of analog settings for 106 kbps type A
-			write_register_value(0x6316, payload[2]);  // CIU_RFCfg
-			write_register_value(0x6317, payload[3]);  // CIU_GsNOn
-			write_register_value(0x6318, payload[4]);  // CIU_CWGsP
-			write_register_value(0x6319, payload[5]);  // CIU_ModGsP
-			write_register_value(0x6309, payload[6]);  // CIU_Demod (when own RF is On)
-			write_register_value(0x6308, payload[7]);  // CIU_RxThreshold
-			write_register_value(0x6313, payload[9]);  // CIU_GsNOff
-			write_register_value(0x6314, payload[10]); // CIU_ModWidth
-			write_register_value(0x630C, payload[11]); // CIU_MifNFC
-			write_register_value(0x6315, payload[12]); // CIU_TxBitPhase
-
-			// Also synchronize to XRAM 106 kbps analog configuration table (0xA010..0xA01A)
-			// Note: payload[8] (Table 19 Byte 7, "CIU_Demod when own RF is Off") is NOT written
-			// to CIU register 0x6309 here — the physical register holds the RF-On value from
-			// payload[6]. The RF-Off value is only cached in XRAM (0xA016) via this loop and
-			// applied at runtime by PN532 firmware when the RF field is switched off.
-			for (usz i = 0; i < 11; ++i)
+			struct analog_ciu_entry
 			{
-				write_register_value(::narrow<u16>(0xA010 + i), payload[2 + i]);
+				u16 reg;
+				usz off;
+			};
+			static constexpr std::array<analog_ciu_entry, 7> common_analog_ciu = {{
+				{0x6316, 0}, {0x6317, 1}, {0x6318, 2}, {0x6319, 3}, {0x6309, 4}, {0x6308, 5}, {0x6313, 7},
+			}};
+			for (const auto [reg, off] : common_analog_ciu)
+			{
+				write_register_value(reg, payload[2 + off]);
 			}
-
-			build_response({res});
+			if (is_106k)
+			{
+				write_register_value(0x6314, payload[10]);
+				write_register_value(0x630C, payload[11]);
+				write_register_value(0x6315, payload[12]);
+			}
+			build_response(out, {res});
 			break;
 		}
-		case 0x0B: // Analog 212/424 kbps (8 bytes)
-		{
-			if (payload.size() != 10)
-			{
-				build_response();
-				break;
-			}
-
-			// Table 20: 8 bytes of analog settings for 212/424 kbps
-			write_register_value(0x6316, payload[2]);  // CIU_RFCfg
-			write_register_value(0x6317, payload[3]);  // CIU_GsNOn
-			write_register_value(0x6318, payload[4]);  // CIU_CWGsP
-			write_register_value(0x6319, payload[5]);  // CIU_ModGsP
-			write_register_value(0x6309, payload[6]);  // CIU_Demod (when own RF is On)
-			write_register_value(0x6308, payload[7]);  // CIU_RxThreshold
-			write_register_value(0x6313, payload[9]);  // CIU_GsNOff
-
-			// Synchronize to XRAM 212/424 kbps analog configuration table (0xA01B..0xA022)
-			// Note: payload[8] (Table 20 Byte 7, "CIU_Demod when own RF is Off") is NOT written
-			// to CIU register 0x6309 here — the physical register holds the RF-On value from
-			// payload[6]. The RF-Off value is only cached in XRAM (0xA022) via this loop and
-			// applied at runtime by PN532 firmware when the RF field is switched off.
-			for (usz i = 0; i < 8; ++i)
-			{
-				write_register_value(::narrow<u16>(0xA01B + i), payload[2 + i]);
-			}
-
-			// Synchronize shared 424 kbps driver conductance cache (0xA0CB..0xA0CE)
-			write_register_value(0xA0CB, payload[3]); // CIU_GsNOn
-			write_register_value(0xA0CC, payload[4]); // CIU_CWGsP
-			write_register_value(0xA0CD, payload[5]); // CIU_ModGsP
-			write_register_value(0xA0CE, payload[9]); // CIU_GsNOff
-
-			build_response({res});
-			break;
-		}
-		case 0x0C: // Analog Type B (3 bytes)
+		case 0x0C:
 		{
 			if (payload.size() != 5)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-
-			// Table 21: 3 bytes of analog settings for Type B
-			write_register_value(0x6317, payload[2]); // CIU_GsNOn
-			write_register_value(0x6319, payload[3]); // CIU_ModGsP
-			write_register_value(0x6308, payload[4]); // CIU_RxThreshold
-
-			build_response({res});
+			write_register_value(0x6317, payload[2]);
+			write_register_value(0x6319, payload[3]);
+			write_register_value(0x6308, payload[4]);
+			build_response(out, {res});
 			break;
 		}
-		case 0x0D: // Analog 212/424/848 kbps ISO/IEC14443-4 (9 bytes)
+		case 0x0D:
 		{
 			if (payload.size() != 11)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-
-			// Table 22: 9 bytes of analog settings (RxThreshold, ModWidth, MifNFC for 212k, 424k, 848k)
-			// Apply the 212 kbps active settings to current CIU registers
-			write_register_value(0x6308, payload[2]); // CIU_RxThreshold (212k)
-			write_register_value(0x6314, payload[3]); // CIU_ModWidth (212k)
-			write_register_value(0x630C, payload[4]); // CIU_MifNFC (212k)
-
-			build_response({res});
+			std::copy_n(payload.begin() + 2, m_rf_analog_14443_4.size(), m_rf_analog_14443_4.begin());
+			write_register_value(0x6308, payload[2]);
+			write_register_value(0x6314, payload[3]);
+			write_register_value(0x630C, payload[4]);
+			build_response(out, {res});
 			break;
 		}
-		case 0x81: // Additional wait time for Target ID acquisition (Sony RC-S620/S extension, 1 byte)
+		case 0x82:
 		{
-			if (payload.size() != 3)
+			if (payload.size() != 5 || m_mode.load() != operating_mode::idle ||
+				payload[2] > 0x0E || payload[3] < 0x01 || payload[3] > 0x3B || payload[4] > 0x0E)
 			{
-				build_response();
+				build_error_response(out);
 				break;
 			}
-
-			// Extra wait time after RF On before sending Target ID acquisition command (e.g. Polling)
-			// Wait time = 0.1 * ConfigurationData + 5.7 ms
-			m_rf_on_wait_time = payload[2];
-			build_response({res});
+			build_response(out, {res});
 			break;
 		}
-		case 0x82: // DEP timeout parameters (Sony RC-S620/S extension, 3 bytes)
+		case 0x83:
 		{
-			if (payload.size() != 5)
-			{
-				build_response();
-				break;
-			}
-
-			// Byte 1: gbyAtrResTo (0x00..0x0E), Byte 2: gbyRtox (0x01..0x3B), Byte 3: gbyTargetStoTo (0x00..0x0E)
-			if (payload[2] > 0x0E || payload[3] < 0x01 || payload[3] > 0x3B || payload[4] > 0x0E)
-			{
-				build_response();
-				break;
-			}
-
-			m_dep_atr_res_to = payload[2];
-			m_dep_rtox = payload[3];
-			m_dep_target_sto_to = payload[4];
-			build_response({res});
-			break;
-		}
-		default:
-		{
-			build_response(); // Syntax error: invalid CfgItem
-			break;
-		}
-		}
-		break;
-	}
-	case command_code::in_data_exchange:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.8 InDataExchange (0x40)
-		// Supports high-level protocol data exchanges with activated targets.
-		// Handles Mifare Classic 1K / 4K authentication (Key A / Key B), Access Condition checking,
-		// and read/write operations with asymmetric sector support (4-block / 16-block sectors).
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 to 264 bytes
-		//   Data:   [0] 0x40 (Command Code)
-		//           [1] Tg: Target logical number (Bit 6 is MI = More Information for chaining)
-		//           [2..n] DataOut: Command payload formatted by card type:
-		//                   - MIFARE: [Cmd] [Addr] [Data0..15]
-		//                       0x60/0x61: Authenticate with Key A/B (6B Key + 4B UID)
-		//                       0x30: Read 16 bytes
-		//                       0xA0: Write 16 bytes
-		//                       0xA2: Write 4 bytes
-		//                       0xC1: Incrementation
-		//                       0xC0: Decrementation
-		//                       0xB0: Transfer
-		//                       0xC2: Restore
-		//                   - ISO/IEC 14443-4: C-APDU (up to 261 bytes)
-		//                   - FeliCa: [Len] [Cmd] [Data...]
-		//                   - Jewel: [Cmd] [Addr] [Data1..8]
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 to 264 bytes
-		//   Data:   [0] 0x41 (Response Code)
-		//           [1] Status: Bit 7=NAD present, Bit 6=MI (chaining), Bits 0..5=Error code:
-		//                 0x00: Success
-		//                 0x01: Timeout
-		//                 0x14: Mifare authentication error
-		//                 0x27: Target not active / invalid context
-		//           [2..m] DataIn: Received response payload (e.g. 16B Mifare block, R-APDU)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 2 || payload.size() > 264)
-		{
-			build_response(); // Syntax error: missing Tg parameter or exceeds max frame length (UM0701-02 §7.3.8)
-			break;
-		}
-
-		// Validate Tg (bits 0..5): PN532 only holds target 1 in this emulation session.
-		// If target is invalid / not active, return Context Error (0x27)
-		if ((payload[1] & 0x3F) != 0x01)
-		{
-			build_response({res, static_cast<u8>(status::context_error)});
-			break;
-		}
-
-		if (!card_tapped || m_initiator_state == initiator_target_state::released)
-		{
-			reset_target_state();
-			m_last_error = static_cast<u8>(status::context_error);
-			build_response({res, static_cast<u8>(status::context_error)});
-			break;
-		}
-
-		if (m_initiator_state == initiator_target_state::deselected)
-		{
-			// UM0701-02 §7.3.8: Automatically re-select deselected target before data exchange
-			m_initiator_state = initiator_target_state::selected;
-		}
-
-		const auto card_t = get_card_type(card);
-
-		if (card_t == card_type::iso14443_4 || card_t == card_type::iso14443_3b)
-		{
-			// UM0701-02 §7.3.8: ISO/IEC 14443-4 / ISO/IEC 14443-3B C-APDU exchange -> R-APDU response
-			build_response({res, static_cast<u8>(status::success), 0x90, 0x00});
-			break;
-		}
-
-		if (card_t == card_type::felica)
-		{
-			// UM0701-02 §7.3.8: FeliCa data exchange
-			build_response({res, static_cast<u8>(status::success)});
-			break;
-		}
-
-		if (card_t == card_type::nfcip_dep)
-		{
-			// UM0701-02 §7.3.8: DEP data exchange
-			build_response({res, static_cast<u8>(status::success)});
-			break;
-		}
-
-		if (card_t == card_type::jewel)
-		{
-			// UM0701-02 §7.3.8: Jewel tag data exchange
-			build_response({res, static_cast<u8>(status::success)});
-			break;
-		}
-
-		if (payload.size() < sizeof(in_data_exchange_request))
-		{
-			build_response(); // Syntax error: frame too short for Mifare command and block (UM0701-02 §7.3.8)
-			break;
-		}
-
-		const auto req = read_from_ptr<in_data_exchange_request>(payload);
-		const usz total_blocks = is_4k_card(card) ? mifare_4k_blocks : mifare_1k_blocks;
-
-		switch (static_cast<u8>(req.mifare))
-		{
-		case static_cast<u8>(mifare_cmd::auth_key_a):
-		case static_cast<u8>(mifare_cmd::auth_key_b):
-		{
-			if (payload.size() != sizeof(mifare_auth_request))
-			{
-				build_response(); // Syntax error: invalid auth request frame size
-				break;
-			}
-
-			if (get_card_type(card) == card_type::mifare_ultralight)
-			{
-				// MIFARE Ultralight (MF0ICU1) does not support Crypto1 authentication commands (0x60 / 0x61).
-				// Card remains mute, leading to RF transmission timeout.
-				build_response({res, static_cast<u8>(status::timeout)});
-				break;
-			}
-
-			const auto auth_req = read_from_ptr<mifare_auth_request>(payload);
-			const u8 block = auth_req.block;
-
-			// Verify block boundary for 1K (64 blocks) or 4K (256 blocks)
-			if (block >= total_blocks)
-			{
-				reset_card_session();
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			const auto info = get_mifare_block_info(block);
-			const auto trailer = get_block_data(card, info.trailer_block);
-
-			// Verify Access Bits integrity across all 4 condition blocks in Sector Trailer (MF1S503x Section 8.6.2)
-			bool access_bits_valid = true;
-			for (u8 cond_idx = 0; cond_idx < 4; ++cond_idx)
-			{
-				if (!get_access_bits(trailer, cond_idx).valid)
-				{
-					access_bits_valid = false;
-					break;
-				}
-			}
-
-			if (!access_bits_valid)
-			{
-				reset_card_session();
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			const auto trailer_bits = get_access_bits(trailer, 3); // Condition index 3 for Sector Trailer
-
-			// Verify Card UID
-			const auto card_uid = get_card_uid(card);
-			if (auth_req.uid != card_uid)
-			{
-				reset_card_session();
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			bool auth_success = false;
-			if (auth_req.mifare == mifare_cmd::auth_key_a)
-			{
-				// Key A is stored in bytes 0..5 of the sector trailer
-				std::array<u8, 6> expected_key_a{};
-				std::memcpy(expected_key_a.data(), trailer.data(), 6);
-
-				// If trailer Key A is all zeros (e.g. uninitialized emulator card), allow factory default FF..FF as well
-				const bool is_zero_key = std::all_of(expected_key_a.begin(), expected_key_a.end(), [](u8 b) { return b == 0x00; });
-				constexpr std::array<u8, 6> default_transport_key{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-
-				if (auth_req.key == expected_key_a || (is_zero_key && auth_req.key == default_transport_key))
-				{
-					auth_success = true;
-					m_authenticated_sector = info.sector;
-					m_authenticated_key = auth_key::key_a;
-				}
-			}
-			else // mifare_cmd::auth_key_b
-			{
-				// Table 6: In configurations 000, 010, 001, Key B is readable as data
-				// and cannot be used for authentication.
-				const u8 c_trailer = (trailer_bits.c1 << 2) | (trailer_bits.c2 << 1) | trailer_bits.c3;
-				const bool key_b_can_auth = (c_trailer != 0 && c_trailer != 1 && c_trailer != 2);
-
-				if (key_b_can_auth)
-				{
-					// Key B is stored in bytes 10..15 of the sector trailer
-					std::array<u8, 6> expected_key_b{};
-					std::memcpy(expected_key_b.data(), trailer.data() + 10, 6);
-
-					const bool is_zero_key = std::all_of(expected_key_b.begin(), expected_key_b.end(), [](u8 b) { return b == 0x00; });
-					constexpr std::array<u8, 6> default_transport_key{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-
-					if (auth_req.key == expected_key_b || (is_zero_key && auth_req.key == default_transport_key))
-					{
-						auth_success = true;
-						m_authenticated_sector = info.sector;
-						m_authenticated_key = auth_key::key_b;
-					}
-				}
-			}
-
-			if (auth_success)
-			{
-				build_response({res, static_cast<u8>(status::success)});
-			}
-			else
-			{
-				reset_card_session();
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-			}
-			break;
-		}
-		case static_cast<u8>(mifare_cmd::read_16_bytes):
-		{
-			if (payload.size() != sizeof(in_data_exchange_request))
-			{
-				build_response(); // Syntax error: invalid read request frame size
-				break;
-			}
-
-			// MIFARE Ultralight (MF0ICU1 §8.5.1): unauthenticated read of 4 pages (16 bytes) with page roll-over
-			if (get_card_type(card) == card_type::mifare_ultralight)
-			{
-				const u8 page = req.block;
-				if (page >= 16 || card.size() < 64)
-				{
-					build_response({res, static_cast<u8>(status::timeout)});
-					break;
-				}
-
-				in_data_exchange_response resp{};
-				resp.status = static_cast<u8>(status::success);
-				for (usz i = 0; i < 4; ++i)
-				{
-					const usz src_page = (page + i) % 16;
-					std::memcpy(resp.block.data() + i * 4, card.data() + src_page * 4, 4);
-				}
-				build_response(to_bytes(resp));
-				break;
-			}
-
-			const auto check = check_mifare_block_access(card, req.block, true, true);
-			if (!check.ok())
-			{
-				build_response({res, static_cast<u8>(check.error)});
-				break;
-			}
-
-			if (!check.info.is_trailer)
-			{
-				// Data Block: Table 7 access conditions
-				// Key A: can read if C in {0, 1, 2, 4, 6}
-				// Key B: can read if C in {0, 1, 2, 3, 4, 5, 6} (Never if C == 7)
-				bool can_read = false;
-				if (m_authenticated_key == auth_key::key_a)
-				{
-					can_read = (check.c == 0 || check.c == 1 || check.c == 2 || check.c == 4 || check.c == 6);
-				}
-				else if (m_authenticated_key == auth_key::key_b)
-				{
-					can_read = (check.c != 7);
-				}
-
-				if (!can_read)
-				{
-					build_response({res, static_cast<u8>(status::mifare_auth_error)});
-					break;
-				}
-
-				const auto block_data = get_block_data(card, req.block);
-				in_data_exchange_response resp{};
-				resp.status = static_cast<u8>(status::success);
-				std::memcpy(resp.block.data(), block_data.data(), mifare_block_size);
-				build_response(to_bytes(resp));
-			}
-			else
-			{
-				// Sector Trailer: Table 6 access conditions
-				// Key A: NEVER readable
-				// Access Bits: readable by Key A or Key B in all valid states
-				// Key B: readable by Key A or Key B only if C in {0, 1, 2}
-				const auto trailer = get_block_data(card, check.info.trailer_block);
-				in_data_exchange_response resp{};
-				resp.status = static_cast<u8>(status::success);
-
-				// Key A is always blanked out (zeros)
-				std::fill_n(resp.block.begin(), 6, 0x00);
-
-				// Access bits (bytes 6..9)
-				std::memcpy(resp.block.data() + 6, trailer.data() + 6, 4);
-
-				// Key B (bytes 10..15): readable only if C in {0, 1, 2}
-				if (check.c <= 2)
-				{
-					std::memcpy(resp.block.data() + 10, trailer.data() + 10, 6);
-				}
-				else
-				{
-					std::fill_n(resp.block.begin() + 10, 6, 0x00);
-				}
-
-				build_response(to_bytes(resp));
-			}
-			break;
-		}
-		case static_cast<u8>(mifare_cmd::write_16_bytes):
-		{
-			if (payload.size() != 4 + mifare_block_size)
-			{
-				build_response(); // Syntax error: invalid write 16 bytes frame size
-				break;
-			}
-
-			// MIFARE Ultralight Compatibility Write (MF0ICU1 §8.5.2):
-			// Unauthenticated write of 16 bytes, but only the first 4 bytes are written to the page.
-			// The remaining 12 bytes are ignored. Pages 0 and 1 are read-only.
-			if (get_card_type(card) == card_type::mifare_ultralight)
-			{
-				const u8 page = req.block;
-				const usz page_offset = static_cast<usz>(page) * 4;
-				if (page < 2 || page >= 16 || page_offset + 4 > card.size())
-				{
-					build_response({res, static_cast<u8>(status::timeout)});
-					break;
-				}
-
-				std::memcpy(card.data() + page_offset, payload.data() + 4, 4);
-				build_response({res, static_cast<u8>(status::success)});
-				break;
-			}
-
-			const auto check = check_mifare_block_access(card, req.block, true, false);
-			if (!check.ok())
-			{
-				build_response({res, static_cast<u8>(check.error)});
-				break;
-			}
-
-			if (!check.info.is_trailer)
-			{
-				// Table 7 Data block write:
-				// C=0 (000): Key A | B
-				// C=3 (011): Key B
-				// C=4 (100): Key B
-				// C=6 (110): Key B
-				// C=1, 2, 5, 7: Never
-				bool can_write = false;
-				if (m_authenticated_key == auth_key::key_a)
-				{
-					can_write = (check.c == 0);
-				}
-				else if (m_authenticated_key == auth_key::key_b)
-				{
-					can_write = (check.c == 0 || check.c == 3 || check.c == 4 || check.c == 6);
-				}
-
-				if (!can_write)
-				{
-					build_response({res, static_cast<u8>(status::mifare_auth_error)});
-					break;
-				}
-
-				std::memcpy(card.data() + check.offset, payload.data() + 4, mifare_block_size);
-				build_response({res, static_cast<u8>(status::success)});
-			}
-			else
-			{
-				// Table 6 Sector trailer write:
-				// Key A write: C in {0, 1} with Key A; C in {3, 4} with Key B
-				// Access bits write: C in {3, 5} with Key B; C == 1 with Key A
-				// Key B write: C in {0, 1} with Key A; C in {3, 4} with Key B
-				bool can_write_key_a = false;
-				bool can_write_access = false;
-				bool can_write_key_b = false;
-
-				if (m_authenticated_key == auth_key::key_a)
-				{
-					can_write_key_a = (check.c == 0 || check.c == 1);
-					can_write_access = (check.c == 1);
-					can_write_key_b = (check.c == 0 || check.c == 1);
-				}
-				else if (m_authenticated_key == auth_key::key_b)
-				{
-					can_write_key_a = (check.c == 3 || check.c == 4);
-					can_write_access = (check.c == 3 || check.c == 5);
-					can_write_key_b = (check.c == 3 || check.c == 4);
-				}
-
-				if (!can_write_key_a && !can_write_access && !can_write_key_b)
-				{
-					build_response({res, static_cast<u8>(status::mifare_auth_error)});
-					break;
-				}
-
-				if (can_write_key_a)
-				{
-					std::memcpy(card.data() + check.offset, payload.data() + 4, 6);
-				}
-				if (can_write_access)
-				{
-					std::memcpy(card.data() + check.offset + 6, payload.data() + 10, 4);
-
-					// Sector corruption simulation:
-					// MIFARE Classic chips lack access bits bit-inversion redundancy verification during write,
-					// so invalid access bits (violating Cx != ~Cx) are written directly into EEPROM and the write succeeds.
-					// However, once corrupted, all blocks in the sector become permanently inaccessible,
-					// and the current active authentication session is immediately lost.
-					const auto updated_trailer = get_block_data(card, check.info.trailer_block);
-					bool access_corrupted = false;
-					for (u8 cond_idx = 0; cond_idx < 4; ++cond_idx)
-					{
-						if (!get_access_bits(updated_trailer, cond_idx).valid)
-						{
-							access_corrupted = true;
-							break;
-						}
-					}
-
-					if (access_corrupted)
-					{
-						reset_card_session();
-					}
-				}
-				if (can_write_key_b)
-				{
-					std::memcpy(card.data() + check.offset + 10, payload.data() + 14, 6);
-				}
-
-				build_response({res, static_cast<u8>(status::success)});
-			}
-			break;
-		}
-		case static_cast<u8>(mifare_cmd::write_4_bytes):
-		{
-			// -------------------------------------------------------------------------
-			// Write 4 bytes (0xA2): Exclusive to MIFARE Ultralight (MF0ICU1).
-			// MIFARE Classic (1K/4K) does not support command 0xA2.
-			// Sending 0xA2 to a MIFARE Classic card returns an error (NACK / timeout).
-			// -------------------------------------------------------------------------
-			if (payload.size() != 8)
-			{
-				build_response(); // Syntax error: invalid write 4 bytes frame size
-				break;
-			}
-
-			if (get_card_type(card) != card_type::mifare_ultralight)
-			{
-				build_response({res, static_cast<u8>(status::timeout)});
-				break;
-			}
-
-			const u8 page = req.block; // In Ultralight, req.block is the page number
-			const usz page_offset = static_cast<usz>(page) * 4;
-
-			// Pages 0 and 1 are read-only (serial number and internal); upper bound is 16 pages
-			if (page < 2 || page >= 16 || page_offset + 4 > card.size())
-			{
-				build_response({res, static_cast<u8>(status::timeout)});
-				break;
-			}
-
-			std::memcpy(card.data() + page_offset, payload.data() + 4, 4);
-			build_response({res, static_cast<u8>(status::success)});
-			break;
-		}
-		case static_cast<u8>(mifare_cmd::increment):
-		case static_cast<u8>(mifare_cmd::decrement):
-		{
-			if (payload.size() != 8)
-			{
-				build_response(); // Syntax error: invalid increment/decrement frame size
-				break;
-			}
-
-			const auto check = check_mifare_block_access(card, req.block, false, false);
-			if (!check.ok())
-			{
-				build_response({res, static_cast<u8>(check.error)});
-				break;
-			}
-
-			const u8 cmd_byte = payload[2];
-			bool can_do = false;
-			if (cmd_byte == 0xC1)
-			{
-				if (m_authenticated_key == auth_key::key_a)
-					can_do = (check.c == 0);
-				else if (m_authenticated_key == auth_key::key_b)
-					can_do = (check.c == 0 || check.c == 6);
-			}
-			else // 0xC0 (Decrement): Key A allowed if C in {0, 1, 6}; Key B allowed if C in {0, 1, 6}
-			{
-				if (m_authenticated_key == auth_key::key_a)
-					can_do = (check.c == 0 || check.c == 1 || check.c == 6);
-				else if (m_authenticated_key == auth_key::key_b)
-					can_do = (check.c == 0 || check.c == 1 || check.c == 6);
-			}
-
-			if (!can_do)
-			{
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			s32 current_val = 0;
-			u8 current_addr = 0;
-			if (!get_value_from_block(std::span<const u8>(card.data() + check.offset, mifare_block_size), current_val, current_addr))
-			{
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			const s32 operand = read_from_ptr<le_t<s32>>(payload, 4);
-			const s32 new_val = static_cast<s32>((cmd_byte == 0xC1)
-				? (static_cast<u32>(current_val) + static_cast<u32>(operand))
-				: (static_cast<u32>(current_val) - static_cast<u32>(operand)));
-
-			m_transfer_buffer = format_value_block(new_val, current_addr);
-			m_transfer_buffer_valid = true;
-
-			build_response({res, static_cast<u8>(status::success)});
-			break;
-		}
-		case static_cast<u8>(mifare_cmd::restore):
-		{
-			// Accepts 4 bytes (no operand) or 8 bytes (with 4 zero operand bytes, libnfc compatibility)
-			if (payload.size() != 4 && payload.size() != 8)
-			{
-				build_response(); // Syntax error: invalid restore frame size
-				break;
-			}
-
-			const auto check = check_mifare_block_access(card, req.block, false, false);
-			if (!check.ok())
-			{
-				build_response({res, static_cast<u8>(check.error)});
-				break;
-			}
-
-			// Table 7: Restore allowed by Key A if C in {0, 1, 6}, by Key B if C in {0, 1, 6}
-			bool can_restore = false;
-			if (m_authenticated_key == auth_key::key_a)
-				can_restore = (check.c == 0 || check.c == 1 || check.c == 6);
-			else if (m_authenticated_key == auth_key::key_b)
-				can_restore = (check.c == 0 || check.c == 1 || check.c == 6);
-			if (!can_restore)
-			{
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			s32 current_val = 0;
-			u8 current_addr = 0;
-			if (!get_value_from_block(std::span<const u8>(card.data() + check.offset, mifare_block_size), current_val, current_addr))
-			{
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			std::memcpy(m_transfer_buffer.data(), card.data() + check.offset, mifare_block_size);
-			m_transfer_buffer_valid = true;
-
-			build_response({res, static_cast<u8>(status::success)});
-			break;
-		}
-		case static_cast<u8>(mifare_cmd::transfer):
-		{
+			// RC-S620/S: CfgItem 0x83 accepts a 2-byte config payload
 			if (payload.size() != 4)
 			{
-				build_response(); // Syntax error: invalid transfer frame size
+				build_error_response(out);
 				break;
 			}
-
-			if (!m_transfer_buffer_valid)
-			{
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			const auto check = check_mifare_block_access(card, req.block, false, false);
-			if (!check.ok())
-			{
-				build_response({res, static_cast<u8>(check.error)});
-				break;
-			}
-
-			// Access rules (Table 7): Transfer allowed by Key A if C in {0, 1, 6}, by Key B if C in {0, 1, 6}
-			bool can_transfer = false;
-			if (m_authenticated_key == auth_key::key_a)
-				can_transfer = (check.c == 0 || check.c == 1 || check.c == 6);
-			else if (m_authenticated_key == auth_key::key_b)
-				can_transfer = (check.c == 0 || check.c == 1 || check.c == 6);
-			if (!can_transfer)
-			{
-				build_response({res, static_cast<u8>(status::mifare_auth_error)});
-				break;
-			}
-
-			std::memcpy(card.data() + check.offset, m_transfer_buffer.data(), mifare_block_size);
-
-			// In MIFARE Classic hardware (MF1S503x §8.6.2.1), the transfer buffer retains its content
-			// until overwritten by another Increment, Decrement or Restore command.
-			build_response({res, static_cast<u8>(status::success)});
+			build_response(out, {res});
 			break;
 		}
 		default:
-		{
-			// UM0701-02 §7.3.8: If Cmd value is incorrect, the PN532 returns a Syntax Error.
-			build_response();
+			build_error_response(out);
 			break;
-		}
-		}
-		break;
-	}
-	case command_code::in_communicate_thru:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.9 InCommunicateThru (0x42)
-		// Direct RF raw transceiver data exchange without high-level protocol handling.
-		// PN532 automatically calculates CRC for transmission and validates CRC on reception.
-		//
-		// Requires further hardware implementation (Raw RF contactless data transmit/receive)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 to 265 bytes
-		//   Data:   [0] 0x42 (Command Code)
-		//           [1..n] DataOut: Raw RF payload (max 264 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 to 265 bytes
-		//   Data:   [0] 0x43 (Response Code)
-		//           [1] Status: RF transaction status (0x00 = Success, 0x01 = Timeout)
-		//           [2..m] DataIn: Raw data received from target (CRC stripped)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 1 || payload.size() > 265)
-		{
-			build_response(); // Syntax error: DataOut exceeds maximum 264 bytes
-			break;
-		}
-
-		if (!card_tapped)
-		{
-			build_response({res, static_cast<u8>(status::timeout)});
-		}
-		else
-		{
-			build_response({res, static_cast<u8>(status::success)});
 		}
 		break;
 	}
 	case command_code::in_deselect:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.10 InDeselect (0x44)
-		// Deselects target(s) while retaining target context in PN532 internal memory.
-		// Sends SLP_REQ / DSL_REQ / S(DESELECT) over the RF field.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x44 (Command Code)
-		//           [1] Tg: Target logical number (0x00 = all targets, 0x01..0x02 = specific)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x45 (Response Code)
-		//           [1] Status: 0x00 = Success, 0x27 = Unknown target
-		// -------------------------------------------------------------------------
-		if (payload.size() != 2 || payload[1] > 0x02)
+		// RC-S620/S: Mode 6 only, strictly 3B [0x44][0x01][Tg] -> 4B [D5][45][01][Status]
+		if (m_mode.load() != operating_mode::initiator || payload.size() != 3 || payload[1] != 0x01)
 		{
-			build_response(); // Syntax error: incorrect length or invalid Tg
+			build_error_response(out);
 			break;
 		}
+		const auto init_state = m_initiator_state.load();
+		if (payload[2] != 0x01 || init_state == initiator_target_state::released)
+		{
+			m_last_error.release(static_cast<u8>(status::context_error));
+			build_response(out, {res, 0x01, static_cast<u8>(status::context_error)});
+			break;
+		}
+		if (init_state != initiator_target_state::deselected)
+		{
+			m_initiator_state.release(initiator_target_state::deselected);
+		}
+		build_response(out, {res, 0x01, static_cast<u8>(status::success)});
+		break;
+	}
+	case command_code::in_select:
+	{
+		// RC-S620/S: Mode 6 only (returns 7F in Mode 0); any Tg != 0x01 returns 0x27 (context_error)
+		if (m_mode.load() != operating_mode::initiator || payload.size() != 2)
+		{
+			build_error_response(out);
+			break;
+		}
+		const auto init_state = m_initiator_state.load();
+		if (payload[1] != 0x01 || init_state == initiator_target_state::released)
+		{
+			build_status_response(out, res, status::context_error);
+			break;
+		}
+		if (rf_off_now() || init_state == initiator_target_state::card_lost)
+		{
+			build_status_response(out, res, status::timeout);
+			break;
+		}
+		m_initiator_state.release(initiator_target_state::selected);
+		build_response(out, {res, static_cast<u8>(status::success)});
+		break;
+	}
+	case command_code::rf_regulation_test:
+	{
+		if (payload.size() != 2 || (payload[1] & 0x8D) != 0 || ((payload[1] >> 4) & 0x07) > 3)
+		{
+			build_error_response(out);
+			break;
+		}
+		out.clear();
+		break;
+	}
+	case command_code::tg_get_data:
+	case command_code::tg_set_data:
+	case command_code::tg_set_general_bytes:
+	{
+		// Mode 2/3/4 (ATR/DEP Target) is never active without an external RF Initiator
+		build_error_response(out);
+		break;
+	}
+	case command_code::tg_get_target_status:
+	{
+		// PN533-only command (returns 7F on RC-S620/S)
+		if (payload.size() != 1)
+		{
+			build_error_response(out);
+			break;
+		}
+		build_response(out, {res, 0x00, 0x00});
+		break;
+	}
+	case command_code::tg_get_initiator_command:
+	case command_code::tg_response_to_initiator:
+	case command_code::tg_set_meta_data:
+	case command_code::tg_set_data_secure:
+	case command_code::tg_set_meta_data_secure:
+	{
+		// PN533-only commands (return 7F on RC-S620/S)
+		const usz max_len = (command == command_code::tg_get_initiator_command) ? 1 : 263;
+		if (payload.size() > max_len || m_mode.load() == operating_mode::initiator)
+		{
+			build_error_response(out);
+			break;
+		}
+		build_status_response(out, res, status::invalid_state);
+		break;
+	}
+	default:
+		return false;
+	}
+	return true;
+}
 
-		if (!card_tapped || m_initiator_state == initiator_target_state::released)
+void nfc_reader::process_request(std::span<const u8> in, std::string_view device_name, std::vector<u8>& card, bool card_tapped)
+{
+	const std::string_view target_name = device_name.empty() ? pcsc_driver::fake_reader_name : device_name;
+	const std::span<const u8> frame = extract_verified_frame(in);
+	const bool has_wakeup_edges = is_wakeup_sequence(in);
+	const bool wakeup_seq = frame.empty() && has_wakeup_edges;
+
+	{
+		std::lock_guard lock(m_buffer_mutex);
+		if (m_power_down_awaiting_wakeup || m_pending_power_down_task_id != 0)
+		{
+			// RC-S620/S: a valid command frame wakes PowerDown and emits D5 17 00 (no ACK)
+			if (!has_wakeup_edges || (m_power_down_wakeup_flags & 0x10) == 0)
+			{
+				// RC-S620/S §8.2.3: While in Soft PowerDown, ignore UART frames and disabled wakeup edges
+				return;
+			}
+			const bool woke_by_frame = !frame.empty();
+			if (m_power_down_awaiting_wakeup)
+			{
+				append_deferred_power_down_response_locked();
+				clear_power_down_tracking_locked();
+			}
+			else
+			{
+				m_power_down_wakeup_seen = true;
+			}
+			if (woke_by_frame)
+			{
+				return;
+			}
+		}
+	}
+
+	if (frame.empty())
+	{
+		// RC-S620/S §1.1.1 / §8.2.3: Trigger initial PC/SC device open and/or release PowerDown sleep on UART wakeup (>= 5 rising edges)
+		if (wakeup_seq)
+		{
+			if (target_name == pcsc_driver::fake_reader_name)
+			{
+				if (m_pcsc_mode.load())
+				{
+					switch_to_fake_mode();
+				}
+			}
+			else
+			{
+				request_pcsc_device(target_name, true);
+			}
+		}
+		return;
+	}
+
+	// In case NACK is received, the pending response should be retransmitted.
+	// So only clear the pending response buffer when a new legitimate request or ACK is received.
+	if (std::equal(nack_frame.begin(), nack_frame.end(), frame.begin()))
+	{
+		std::lock_guard lock(m_buffer_mutex);
+		if (m_response_offset < m_tx_buffer.size())
+		{
+			m_tx_read_pos = m_response_offset; // Only retransmit the actual response; do not retransmit ACK
+		}
+		else
+		{
+			reset_tx_buffer_locked();
+		}
+		return;
+	}
+
+	// Host ACK confirms pending deferred Reset (0x18 per RC-S620/S §8.2.5) or aborts any in-flight command
+	// (RC-S620/S §3.2.2 / PN533 UM0801-03 §7.1.2.1-§7.1.2.2)
+	if (std::equal(ack_frame.begin(), ack_frame.end(), frame.begin()))
+	{
+		bool aborted_activation = false;
+		bool response_was_pending = false;
+		bool pending_reset = false;
+		u64 ack_seq = 0;
+		{
+			std::lock_guard lock(m_buffer_mutex);
+			response_was_pending = (m_response_offset != no_response_offset);
+			const u64 current_seq = m_task_seq.observe();
+			if (response_was_pending && (m_pending_ack_seq != 0) && (m_pending_ack_seq == current_seq))
+			{
+				pending_reset = m_pending_reset_ack;
+			}
+			clear_pending_ack_locked();
+
+			if (!response_was_pending)
+			{
+				aborted_activation = mark_inflight_aborted_locked();
+			}
+			clear_power_down_tracking_locked();
+			ack_seq = ++m_task_seq;
+			reset_tx_buffer_locked();
+		}
+
+		const auto pcsc = aborted_activation ? get_pcsc() : nullptr;
+		if (aborted_activation && pcsc)
+		{
+			pcsc->abort_active_wait();
+		}
+
+		if (pending_reset)
+		{
+			if (!m_pcsc_mode.load())
+			{
+				std::lock_guard exec_lock(m_exec_mutex);
+				apply_reset_state();
+			}
+			else
+			{
+				bool handled_inline = false;
+				{
+					std::unique_lock exec_lock(m_exec_mutex, std::try_to_lock);
+					if (exec_lock.owns_lock())
+					{
+						std::lock_guard task_lock(m_task_mutex);
+						if (m_task_queue.empty())
+						{
+							handled_inline = true;
+						}
+					}
+					if (handled_inline)
+					{
+						apply_reset_state();
+					}
+				}
+				if (!handled_inline)
+				{
+					std::lock_guard lifecycle_lock(m_worker_lifecycle_mutex);
+					ensure_worker_started_locked();
+					std::lock_guard task_lock(m_task_mutex);
+					m_task_queue.push_back({ack_seq, {}, worker_task_kind::apply_reset});
+					m_task_cv.notify_one();
+				}
+			}
+		}
+		else if (!response_was_pending && m_pcsc_mode.load())
+		{
+			std::lock_guard task_lock(m_task_mutex);
+			prune_superseded_tasks_locked();
+		}
+		return;
+	}
+
+	// RC-S620/S: LEN=1 (TFI-only) replays only GetFirmwareVersion (0x02) or GetGeneralStatus (0x04);
+	// both ignore trailing bytes, so a fixed 1-byte command frame suffices.
+	std::array<u8, sizeof(frame_header) + 1 + sizeof(frame_footer)> len1_replay_buf{};
+	bool replayed_len1 = false;
+	std::span<const u8> exec_frame = frame;
+	{
+		const auto hdr_info = parse_frame_header_info(frame);
+		if (hdr_info.hdr_len == 1 && hdr_info.tfi == frame_identifier::to_device)
+		{
+			u8 replay_cmd = 0;
+			{
+				std::lock_guard lock(m_buffer_mutex);
+				replay_cmd = m_last_replayable_cmd;
+			}
+			if (replay_cmd != 0)
+			{
+				constexpr u8 tfi = static_cast<u8>(frame_identifier::to_device);
+				len1_replay_buf = {
+					start_code[0], start_code[1], 0x02, 0xFE, tfi, replay_cmd,
+					static_cast<u8>(0u - (tfi + replay_cmd))
+				};
+				exec_frame = len1_replay_buf;
+				replayed_len1 = true;
+			}
+		}
+	}
+
+	if (!is_valid_host_command_frame(exec_frame))
+	{
+		bool aborted_activation = false;
+		{
+			std::lock_guard sw_lock(m_sw_state_mutex);
+			build_error_response(m_sw_response);
+			aborted_activation = commit_sync_response(m_sw_response);
+		}
+		if (aborted_activation)
+		{
+			if (const auto pcsc = get_pcsc())
+			{
+				pcsc->abort_active_wait();
+			}
+		}
+		return;
+	}
+
+	const std::span<const u8> payload = extract_frame_payload(exec_frame);
+	if (!replayed_len1)
+	{
+		// Other commands clear the replay slot so a subsequent LEN=1 frame returns 7F.
+		const u8 next_replay = (!payload.empty() &&
+			(payload[0] == static_cast<u8>(command_code::get_firmware_version) ||
+			 payload[0] == static_cast<u8>(command_code::get_general_status)))
+			? payload[0]
+			: u8{0};
+		std::lock_guard lock(m_buffer_mutex);
+		m_last_replayable_cmd = next_replay;
+	}
+
+	if (target_name == pcsc_driver::fake_reader_name)
+	{
+		if (m_pcsc_mode.load())
+		{
+			switch_to_fake_mode();
+		}
+
+		std::lock_guard exec_lock(m_exec_mutex);
+
+		const bool is_valid_power_down = is_valid_power_down_payload(payload);
+
+		const bool pending_reset = execute_command(exec_frame, card, card_tapped);
+		const std::optional<u8> power_down_wakeup =
+			(is_valid_power_down && m_exec_response.empty()) ? std::optional<u8>(payload[1]) : std::nullopt;
+		commit_sync_response(m_exec_response, pending_reset, power_down_wakeup);
+		return;
+	}
+
+	request_pcsc_device(target_name, false);
+
+	const bool sw_candidate = payload.empty() || payload.size() > max_host_payload_size || is_sw_fast_path_command(payload[0]);
+
+	// Fast path: execute pure software/register/reset-arm/target-SW/idle InSelect commands under m_sw_state_mutex
+	// without acquiring or stalling behind blocking PC/SC RF I/O (m_exec_mutex).
+	if (sw_candidate && !(m_pcsc_active.load() && m_device_switch_pending.load()))
+	{
+		const auto pcsc = get_pcsc();
+		const bool is_pcsc = pcsc && pcsc->is_open();
+
+		std::lock_guard sw_lock(m_sw_state_mutex);
+		bool pending_reset = false;
+		if (try_execute_sw_command_locked(payload, is_pcsc, pcsc, m_sw_response, pending_reset, true))
+		{
+			if (commit_sync_response(m_sw_response, pending_reset) && pcsc)
+			{
+				pcsc->abort_active_wait();
+			}
+			if (m_device_switch_pending.load() &&
+				m_worker_running.load())
+			{
+				std::lock_guard task_lock(m_task_mutex);
+				m_task_cv.notify_one();
+			}
+			return;
+		}
+	}
+
+	// Real hardware PC/SC reader queue path:
+	// 1. Immediately acknowledge the verified frame to the host (host will read ACK first without delay)
+	// 2. Asynchronously open/switch the configured PC/SC reader and execute the command on the worker thread
+	const u8 cmd = payload.empty() ? 0 : payload[0];
+	const bool is_valid_power_down = is_valid_power_down_payload(payload);
+	// Allocate task_id while holding m_buffer_mutex so superseded checks cannot race with buffer reset
+	bool aborted_activation = false;
+	u64 task_id = 0;
+	{
+		std::lock_guard lock(m_buffer_mutex);
+		clear_power_down_tracking_locked();
+		aborted_activation = mark_inflight_aborted_locked();
+		task_id = ++m_task_seq;
+		clear_pending_ack_locked(); // Discard unacknowledged Reset if another command arrives first
+		m_pending_worker_task_id = task_id;
+		m_pending_activation_id = is_activation_command(cmd) ? task_id : 0;
+		if (is_valid_power_down)
+		{
+			m_pending_power_down_task_id = task_id;
+			m_power_down_wakeup_flags = payload[1];
+		}
+		reset_tx_buffer_locked();
+		append_ack_to_tx();
+	}
+	if (aborted_activation)
+	{
+		if (const auto pcsc = get_pcsc())
+		{
+			pcsc->abort_active_wait();
+		}
+	}
+	{
+		std::lock_guard lifecycle_lock(m_worker_lifecycle_mutex);
+		ensure_worker_started_locked();
+		std::lock_guard lock(m_task_mutex);
+		m_task_queue.push_back({task_id, alloc_task_frame_locked(exec_frame), worker_task_kind::command});
+		prune_superseded_tasks_locked();
+		m_task_cv.notify_one();
+	}
+}
+
+bool nfc_reader::execute_command(std::span<const u8> frame, std::vector<u8>& card, bool card_tapped)
+{
+	m_exec_response.clear();
+
+	const auto pcsc = get_pcsc();
+	const bool is_pcsc = pcsc && pcsc->is_open();
+
+	if (!m_pcsc_mode.load() && !is_pcsc)
+	{
+		if (card_tapped)
+		{
+			ensure_card_initialized(card);
+		}
+		else
+		{
+			reset_target_state();
+		}
+	}
+
+	const std::span<const u8> payload = extract_frame_payload(frame);
+	const bool check_rf_reg_sync = (payload.size() >= 4 &&
+		static_cast<command_code>(payload[0]) == command_code::write_register &&
+		has_write_reg_addr_in_range(payload, 0x6304, 0x6304));
+	const bool check_rf_retry_sync = is_pcsc && (payload.size() == 3 &&
+		static_cast<command_code>(payload[0]) == command_code::rf_configuration &&
+		payload[1] == 0x04);
+
+	u8 max_rty_com = 0;
+	u8 max_passive_retries = 0xFF;
+	bool sync_rf_off = false;
+	bool sync_rf_on = false;
+	std::optional<bool> sync_rf_retries;
+	bool sw_handled = false;
+	bool sw_pending_reset = false;
+	{
+		std::lock_guard sw_lock(m_sw_state_mutex);
+		const u8 old_r04 = check_rf_reg_sync ? read_register_value(0x6304) : 0;
+		const bool old_retries = check_rf_retry_sync ? (m_max_rty_com != 0) : false;
+		sw_handled = try_execute_sw_command_locked(payload, is_pcsc, pcsc, m_exec_response, sw_pending_reset, false);
+		if (sw_handled)
+		{
+			if (check_rf_reg_sync)
+			{
+				const u8 new_r04 = read_register_value(0x6304);
+				sync_rf_off = ((old_r04 & 0x03) != 0) && ((new_r04 & 0x03) == 0);
+				sync_rf_on = ((old_r04 & 0x03) == 0) && ((new_r04 & 0x03) != 0);
+			}
+			else if (check_rf_retry_sync)
+			{
+				const bool new_retries = (m_max_rty_com != 0);
+				if (new_retries != old_retries)
+				{
+					sync_rf_retries = new_retries;
+				}
+			}
+			else
+			{
+				return sw_pending_reset;
+			}
+		}
+		else
+		{
+			max_rty_com = m_max_rty_com;
+			max_passive_retries = m_max_passive_retries;
+			// RC-S620/S §5.2.2: Any packet received while in Mode 1 cancels TgInitTarget and returns to Mode 0
+			if (m_mode.load() == operating_mode::target_init)
+			{
+				m_mode.release(operating_mode::idle);
+			}
+		}
+	}
+
+	const auto activation_abort_token = [&]() noexcept -> pcsc_driver::abort_token
+	{
+		return is_pcsc ? pcsc_driver::abort_token{&m_aborted_activation_id, m_active_exec_task_id.load()}
+		               : pcsc_driver::abort_token{};
+	};
+	const auto ensure_rf_active = [&]()
+	{
+		if ((m_ciu_txcontrol.load() & 0x03) != 0x03)
+		{
+			std::lock_guard sw_lock(m_sw_state_mutex);
+			const u8 r04 = read_register_value(0x6304);
+			if ((r04 & 0x03) != 0x03)
+			{
+				write_register_value(0x6304, static_cast<u8>(r04 | 0x03));
+			}
+		}
+		if (is_pcsc && pcsc->is_rf_field_off())
+		{
+			// PN533 UM0801-03 §3.1.2.7: Activation commands automatically clear logical RF-OFF (and recover hardware RF-OFF if set)
+			pcsc->set_rf_field(true);
+		}
+	};
+
+	if (sw_handled)
+	{
+		if (sync_rf_off)
+		{
+			// RC-S620/S: clearing CIU_TxControl (0x6304) RF bits powers down RF/card while preserving operating Mode and NbTg
+			clear_target_session();
+			if (is_pcsc)
+			{
+				pcsc->unpower_card();
+			}
+		}
+		else if (sync_rf_on)
+		{
+			ensure_rf_active();
+		}
+		else if (sync_rf_retries.has_value() && is_pcsc)
+		{
+			pcsc->set_rf_retries(*sync_rf_retries);
+		}
+		return sw_pending_reset;
+	}
+
+	const auto command = static_cast<command_code>(payload[0]);
+	const u8 res = response_code(command);
+
+	const auto is_rf_field_off = [&]() noexcept -> bool
+	{
+		return is_rf_field_off_state(is_pcsc, pcsc);
+	};
+	const auto is_active_pcsc_target_present = [&]() -> bool
+	{
+		return !m_exec_card_info.uid.empty()
+			? pcsc->verify_active_target_uid(m_exec_card_info.uid)
+			: pcsc->get_card_status(true).present;
+	};
+	const auto retry_exchange = [&](auto&& fn) -> bool
+	{
+		// PN533 UM0801-03 §8.4.1/§8.4.8/§8.4.9: MaxRtyCOM retries (capped at 3) for retryable RF errors while the same target remains present
+		const u8 max_extra_retries = std::min<u8>(max_rty_com, 3);
+		for (u8 attempt = 0; attempt <= max_extra_retries; ++attempt)
+		{
+			bool retryable = true;
+			if (fn(retryable))
+			{
+				return true;
+			}
+			if (!retryable || attempt == max_extra_retries || !is_active_pcsc_target_present())
+			{
+				break;
+			}
+		}
+		return false;
+	};
+	const auto send_passthru_response = [&](bool ok)
+	{
+		if (ok)
+		{
+			const std::array<u8, 2> prefix{res, static_cast<u8>(status::success)};
+			// RC-S620/S: 0x42/0xA0 passthrough responses cap card payload at 255B (258B EXT body)
+			const usz resp_len = (command == command_code::in_communicate_thru || command == command_code::communicate_thru_ex)
+				? std::min<usz>(m_exec_response.size(), 255)
+				: m_exec_response.size();
+			build_prefixed_response(prefix, std::span<const u8>(m_exec_response.data(), resp_len));
+		}
+		else
+		{
+			build_status_response(res, status::timeout);
+		}
+	};
+	const auto finish_part3_fail = [&]()
+	{
+		if (is_pcsc && (pcsc->consume_session_uid_changed() || !pcsc->get_card_status(false).present))
+		{
+			finish_target_timeout(res, pcsc);
+		}
+		else
+		{
+			reset_pcsc_session(pcsc);
+			build_status_response(res, status::timeout);
+		}
+	};
+	const auto send_part3_raw = [&](std::span<const u8> raw_out, bool allow_retries = true)
+	{
+		const bool ok = allow_retries
+			? retry_exchange([&](bool& retryable) { return pcsc->part3_pass_thru(raw_out, m_exec_response, &retryable); })
+			: pcsc->part3_pass_thru(raw_out, m_exec_response);
+		if (ok)
+		{
+			send_passthru_response(true);
+		}
+		else
+		{
+			finish_part3_fail();
+		}
+	};
+	const auto finish_felica_response = [&](bool ok)
+	{
+		if (ok)
+		{
+			send_passthru_response(true);
+		}
+		else if (is_pcsc && !pcsc->get_card_status(false).present)
+		{
+			finish_target_timeout(res, pcsc);
+		}
+		else
+		{
+			build_status_response(res, status::timeout);
+		}
+	};
+	const auto send_felica_passthru = [&](std::span<const u8> raw_out)
+	{
+		finish_felica_response(retry_exchange([&](bool& retryable)
+		{
+			return pcsc->felica_pass_thru(raw_out, m_exec_response, &retryable);
+		}));
+	};
+	const auto read_pcsc_mifare_to_resp = [&](u8 block) -> bool
+	{
+		m_exec_response.resize(2 + mifare_block_size);
+		if (!pcsc->mifare_read_block(block, std::span<u8, mifare_block_size>(m_exec_response.data() + 2, mifare_block_size)))
+		{
+			return false;
+		}
+		m_exec_response[0] = res;
+		m_exec_response[1] = static_cast<u8>(status::success);
+		build_response(m_exec_response);
+		return true;
+	};
+	const auto is_pcsc_target_lost = [&]() -> bool
+	{
+		return pcsc->consume_session_uid_changed() || !pcsc->get_card_status(false).present || !pcsc->is_card_present();
+	};
+	const auto exec_pcsc_mifare_write = [&](u8 block, std::span<const u8> write_bytes, bool is_ul, bool* out_reader_unsupported = nullptr, bool fallback_comp_write = false) -> bool
+	{
+		if (!is_ul && get_mifare_block_info(block).is_trailer)
+		{
+			m_cached_trailer_sector = -1;
+		}
+		bool unsupported = false;
+		bool* unsupported_ptr = out_reader_unsupported ? out_reader_unsupported : (fallback_comp_write ? &unsupported : nullptr);
+		bool ok = pcsc->mifare_write(block, write_bytes, unsupported_ptr);
+		if (!ok && fallback_comp_write && is_ul && unsupported_ptr && *unsupported_ptr)
+		{
+			ok = pcsc->ultralight_comp_write(block, write_bytes);
+		}
+		if (!ok)
+		{
+			return false;
+		}
+		if (!is_ul && block == 0 &&
+			(m_exec_card_info.uid.size() == 4 || m_exec_card_info.uid.size() == 7) &&
+			write_bytes.size() >= m_exec_card_info.uid.size())
+		{
+			// Keep session UID in sync after writable Block 0 updates
+			std::memcpy(m_exec_card_info.uid.data(), write_bytes.data(), m_exec_card_info.uid.size());
+		}
+		if (!is_ul && m_transfer_buffer_valid && block == m_transfer_src_block)
+		{
+			// Direct WRITE updated the card block without touching the PICC transfer buffer;
+			// clear m_transfer_op so a following Transfer writes m_transfer_buffer instead of re-applying delta
+			m_transfer_op = 0;
+			m_transfer_operand = 0;
+		}
+		return true;
+	};
+	const auto prepare_raw_rf_exchange = [&](std::span<const u8> data_out, bool allow_retries) -> bool
+	{
+		// Empty DataOut while RF off leaves 6304=80; on non-FeliCa, 1st call returns 0x02 (0x01 on 0x42 when MaxRtyCOM > 0) and 2nd returns 0x01
+		if (data_out.empty())
+		{
+			const bool emit_crc_err = is_rf_field_off() && std::exchange(m_rfoff_42_len1_pending, false);
+			const status empty_st = emit_crc_err
+				? map_retried_error(status::crc_error, allow_retries && max_rty_com != 0)
+				: status::timeout;
+			build_status_response(res, empty_st);
+			return false;
+		}
+		m_rfoff_42_len1_pending = false;
+		if (is_rf_field_off())
+		{
+			reset_card_session();
+			// RC-S620/S auto-enables RF (6304: 80->83), times out (0x01) on the first call, and succeeds on the next.
+			// Return 0x01 explicitly because PC/SC settles RF activation synchronously inside set_rf_field(true).
+			ensure_rf_active();
+			build_status_response(res, status::timeout);
+			return false;
+		}
+		return true;
+	};
+
+	const auto exec_raw_rf_exchange = [&](std::span<const u8> data_out, bool allow_retries, bool timeout_zero)
+	{
+		const auto init_state = m_initiator_state.load();
+		const u8 tg1_type = m_tg1_type.load();
+		// RC-S620/S: FeliCa 0x42/0xA0 stay usable after InDeselect and InRelease (Mode=6, NbTg=0);
+		// non-FeliCa targets (MIFARE Classic / Ultralight / NTAG) require an activated, selected target.
+		if (tg1_type != 0x10 && (init_state == initiator_target_state::released ||
+			                     init_state == initiator_target_state::card_lost ||
+			                     init_state == initiator_target_state::deselected))
+		{
+			build_status_response(res, status::timeout);
+			return;
+		}
+
+		if (is_pcsc)
+		{
+			const auto card_info = pcsc->get_card_status(false);
+			if (!card_info.present)
+			{
+				build_status_response(res, status::timeout);
+				return;
+			}
+
+			if (timeout_zero)
+			{
+				if (card_info.is_felica && tg1_type == 0x10)
+				{
+					// RC-S620/S §8.2.11: FeliCa Timeout == 0x0000 still transmits DataOut without awaiting reply and returns 0x01
+					pcsc->felica_pass_thru(data_out, m_exec_response);
+					finish_felica_response(false);
+				}
+				else
+				{
+					// RC-S620/S: non-FeliCa Timeout == 0x0000 returns 0x01 while preserving Crypto1 / card state
+					build_status_response(res, status::timeout);
+				}
+				return;
+			}
+
+			const bool rty_enabled = allow_retries && (max_rty_com != 0);
+			const bool is_ul = card_info.is_ultralight();
+			if (is_ul && m_ul_pending_comp_write.has_value())
+			{
+				// RC-S620/S: Phase 2 of two-phase 0x42/0xA0 COMP_WRITE (0xA0 <pg> -> 0x02, then <16B> -> 0x02)
+				const u8 cw_page = *std::exchange(m_ul_pending_comp_write, std::nullopt);
+				if (m_ul_card_halted)
+				{
+					build_status_response(res, status::timeout);
+				}
+				else if (data_out.size() != 16)
+				{
+					fail_ul_halted(res, status::timeout);
+				}
+				else
+				{
+					if (!exec_pcsc_mifare_write(cw_page, data_out, true, nullptr, true))
+					{
+						fail_ul_halted(res, map_retried_error(status::crc_error, rty_enabled));
+					}
+					else
+					{
+						build_status_response(res, status::crc_error);
+					}
+				}
+			}
+			else if (is_ul && m_ul_card_halted)
+			{
+				build_status_response(res, status::timeout);
+			}
+			else if (is_ul && data_out[0] == static_cast<u8>(mifare_cmd::write_16_bytes))
+			{
+				bool p1_got_nak = false;
+				const bool p1_ok = (data_out.size() == 2) && !rty_enabled && pcsc->ultralight_comp_write_check(data_out[1], &p1_got_nak);
+				begin_ul_comp_write(res, data_out, rty_enabled, p1_ok, p1_got_nak);
+			}
+			else if (card_info.is_mifare && !is_ul &&
+			         (is_mifare_classic_raw_2b_crc_cmd(data_out) ||
+			          (data_out.size() == 2 && is_mifare_auth_op(data_out[0]))))
+			{
+				// RC-S620/S: MIFARE Classic 0x42/0xA0 2B frames (0xA0/0xA2/0xC2/0xB0/0x1A/0x99 -> 0x02;
+				// 0x60/0x61 -> 0x03 parity_error if authenticated, 0x02 crc_error if unauthenticated; 0x42 times out to 0x01 when MaxRtyCOM > 0).
+				const bool was_authed = (m_authenticated_sector >= 0);
+				const bool is_auth_2b = is_mifare_auth_op(data_out[0]);
+				reset_pcsc_session(pcsc);
+				build_status_response(res, map_retried_error((is_auth_2b && was_authed) ? status::parity_error : status::crc_error, rty_enabled));
+			}
+			else if (card_info.is_mifare && !is_ul &&
+					 (m_authenticated_sector < 0 || is_mifare_auth_op(data_out[0]) ||
+					  data_out[0] == static_cast<u8>(mifare_cmd::write_4_bytes) ||
+					  data_out[0] == static_cast<u8>(mifare_cmd::write_16_bytes) ||
+					  is_mifare_value_op(data_out[0])))
+			{
+				const bool is_crc_err_2b_read = (data_out.size() == 2 && data_out[0] == static_cast<u8>(mifare_cmd::read_16_bytes));
+				reset_pcsc_session(pcsc);
+				// RC-S620/S: unauth 2B 0x30 returns 0x02 (0x01 on 0x42 when MaxRtyCOM > 0)
+				build_status_response(res, map_retried_error(is_crc_err_2b_read ? status::crc_error : status::timeout, rty_enabled));
+			}
+			else if (card_info.is_felica)
+			{
+				// PN533 UM0801-03 §8.4.9: InCommunicateThru uses the baud rate and modulation initialized by a prior target activation
+				if (tg1_type != 0x10)
+				{
+					build_status_response(res, status::timeout);
+				}
+				else if (allow_retries)
+				{
+					send_felica_passthru(data_out);
+				}
+				else
+				{
+					// RC-S620/S §8.2.11: CommunicateThruEX executes a single RF transaction (not governed by PN533 MaxRtyCOM)
+					finish_felica_response(pcsc->felica_pass_thru(data_out, m_exec_response));
+				}
+			}
+			else if (!pcsc->is_identiv() && card_info.is_iso14443_4)
+			{
+				send_passthru_response(pcsc->tcl_pass_thru(data_out, m_exec_response));
+			}
+			else if (card_info.is_mifare)
+			{
+				const u8 cmd = data_out[0];
+				const bool can_read = (cmd == static_cast<u8>(mifare_cmd::read_16_bytes) && data_out.size() == 2);
+				const bool can_write = (is_ul && cmd == static_cast<u8>(mifare_cmd::write_4_bytes) && data_out.size() == 6);
+				if (!can_read && !can_write)
+				{
+					if (is_ul)
+					{
+						bool got_nak = false;
+						const bool ok = allow_retries
+							? retry_exchange([&](bool& retryable) { return pcsc->part3_pass_thru(data_out, m_exec_response, &retryable, &got_nak); })
+							: pcsc->part3_pass_thru(data_out, m_exec_response, nullptr, &got_nak);
+						if (ok)
+						{
+							send_passthru_response(true);
+						}
+						else if (is_pcsc_target_lost())
+						{
+							finish_target_timeout(res, pcsc);
+						}
+						else
+						{
+							// RC-S620/S: 4-bit NAK yields 0x02 (0x01 on 0x42 when MaxRtyCOM > 0) and halts card; silent timeout yields 0x01
+							fail_ul_halted(res, map_retried_error(got_nak ? status::crc_error : status::timeout, rty_enabled));
+						}
+					}
+					else
+					{
+						send_part3_raw(data_out, allow_retries);
+					}
+				}
+				else if (!is_ul && get_mifare_block_info(data_out[1]).sector != m_authenticated_sector)
+				{
+					reset_pcsc_session(pcsc);
+					// RC-S620/S: cross-sector 2B 0x30 read via 0x42/0xA0 returns 0x02 (0x01 on 0x42 when MaxRtyCOM > 0)
+					build_status_response(res, map_retried_error(status::crc_error, rty_enabled));
+				}
+				else
+				{
+					bool rw_unsupported = false;
+					const bool ok = can_read
+						? read_pcsc_mifare_to_resp(data_out[1])
+						: exec_pcsc_mifare_write(data_out[1], data_out.subspan(2), is_ul, &rw_unsupported);
+					if (ok)
+					{
+						if (can_write)
+						{
+							// RC-S620/S: UL 0x42/0xA0 0xA2 success receives a 4-bit ACK (no CRC) -> 0x02 without retry even when MaxRtyCOM > 0
+							build_status_response(res, status::crc_error);
+						}
+					}
+					else if (is_ul && ((can_read && !pcsc->is_identiv()) || (can_write && rw_unsupported)) && pcsc->part3_pass_thru(data_out, m_exec_response))
+					{
+						if (can_write)
+						{
+							build_status_response(res, status::crc_error);
+						}
+						else
+						{
+							send_passthru_response(true);
+						}
+					}
+					else if (is_ul)
+					{
+						if (is_pcsc_target_lost())
+						{
+							finish_target_timeout(res, pcsc);
+						}
+						else
+						{
+							// RC-S620/S: UL 0x42/0xA0 0x30 OOR and 0xA2 UID/locked/OOR return 0x02 (0x01 on 0x42 when MaxRtyCOM > 0) and halt card
+							fail_ul_halted(res, map_retried_error(status::crc_error, rty_enabled));
+						}
+					}
+					else
+					{
+						finish_part3_fail();
+					}
+				}
+			}
+			else
+			{
+				send_part3_raw(data_out, allow_retries);
+			}
+			return;
+		}
+
+		if (timeout_zero)
+		{
+			build_status_response(res, status::timeout);
+			return;
+		}
+
+		const auto card_t = get_card_type(card);
+		if (card_t == card_type::mifare_ultralight)
+		{
+			handle_ultralight_exchange(res, data_out, card, false, allow_retries && max_rty_com != 0);
+		}
+		else if (card_t == card_type::mifare_classic)
+		{
+			handle_fake_classic_exchange(res, data_out, true, card, allow_retries && max_rty_com != 0);
+		}
+		else
+		{
+			build_status_response(res, status::timeout);
+		}
+	};
+
+	switch (command)
+	{
+	case command_code::diagnose:
+	{
+		if (payload.size() == 3 && payload[1] == 0x04)
+		{
+			// RC-S620/S: NumTst 0x04 polls 212k/424k FeliCa in Mode 0 (00=found, 80=not found) without updating m_last_error; Mode 6 returns 7F
+			if (m_mode.load() != operating_mode::idle || (payload[2] != 0x01 && payload[2] != 0x02))
+			{
+				build_response();
+			}
+			else
+			{
+				// RC-S620/S: NumTst 0x04 enables RF (6304: 80->83) to poll 212k/424k FeliCa and leaves RF ON
+				ensure_rf_active();
+				const bool felica_present = is_pcsc && pcsc->get_card_status(false).is_felica;
+				build_response({res, static_cast<u8>(felica_present ? 0x00 : 0x80)});
+			}
+			break;
+		}
+		// RC-S620/S: NumTst 0x06 returns 7F in Mode 0, D5 01 02 on active T=CL targets, and D5 01 27 otherwise (preserves m_last_error)
+		if (m_mode.load() != operating_mode::initiator)
+		{
+			build_response();
+		}
+		else if (is_pcsc && m_initiator_state.load() != initiator_target_state::released &&
+		         is_tcl_active(pcsc->get_card_status(false)))
+		{
+			build_response({res, static_cast<u8>(status::crc_error)});
+		}
+		else
 		{
 			build_response({res, static_cast<u8>(status::context_error)});
+		}
+		break;
+	}
+	case command_code::get_general_status:
+	{
+		// Only reachable here when PC/SC target is active/selected with RF ON (verifies live card + UID before snapshotting)
+		const auto info = is_active_pcsc_target_present() ? pcsc->get_card_status(false) : pcsc_driver::card_status{};
+		const u8 last_err = m_last_error.exchange(0x00);
+		std::lock_guard sw_lock(m_sw_state_mutex);
+		bool has_target = (m_initiator_state.load() != initiator_target_state::released);
+		u8 br_rx = m_tg1_br.load();
+		u8 br_tx = br_rx;
+		u8 type = m_tg1_type.load();
+
+		if (has_target && info.present)
+		{
+			const u8 card_type_code = info.is_felica ? 0x10 : 0x00;
+			if (type != card_type_code)
+			{
+				type = card_type_code;
+				br_rx = info.is_felica ? ((info.felica_speed == 2) ? 0x02 : 0x01) : 0x00;
+				br_tx = br_rx;
+				m_tg1_br.release(br_rx);
+				m_tg1_type.release(type);
+			}
+		}
+		else
+		{
+			has_target = false;
+		}
+
+		build_general_status_response(m_exec_response, res, last_err, has_target, br_rx, br_tx, type);
+		break;
+	}
+	case command_code::power_down:
+	{
+		// RC-S620/S §8.2.3 PowerDown (0x16): soft power-down disables RF (SCARD_UNPOWER_CARD in PC/SC mode)
+		// and defers D5 17 00 until an enabled WakeUpEnable trigger fires
+		// RC-S620/S: WakeUpEnable accepts mask 0x1B (bits 4, 3, 1, 0)
+		if (payload.size() != 2 || (payload[1] & ~0x1B) != 0)
+		{
+			build_response();
 			break;
 		}
 
 		reset_card_session();
-		m_initiator_state = initiator_target_state::deselected;
-		build_response({res, static_cast<u8>(status::success)});
+		{
+			std::lock_guard sw_lock(m_sw_state_mutex);
+			clear_rf_field_reg_locked();
+		}
+		if (is_pcsc)
+		{
+			pcsc->set_rf_field(false);
+		}
+		m_exec_response.clear();
+		break;
+	}
+	case command_code::rf_configuration:
+	{
+		// CfgItem 0x01 falls through here in both Fake and PC/SC modes for shared RF/session handling
+		// RC-S620/S: reserved bits in CfgItem 0x01 are accepted (only length == 3 is checked)
+		if (payload.size() != 3 || payload[1] != 0x01)
+		{
+			build_response();
+			break;
+		}
+
+		const u8 rf_field = payload[2];
+		{
+			std::lock_guard sw_lock(m_sw_state_mutex);
+			apply_rf_field_registers_locked(rf_field);
+		}
+
+		if ((rf_field & 0x01) == 0)
+		{
+			// RC-S620/S: CfgItem 0x01 0x00 clears target state (NbTg=0) and powers down card/RF
+			// while retaining operating Mode (0x06) and last RF protocol (m_tg1_type) for subsequent 0x42/0xA0.
+			clear_target_session();
+			m_rfoff_42_len1_pending = (m_tg1_type.load() != 0x10);
+			release_target_preserving_type(pcsc, is_pcsc);
+		}
+		else
+		{
+			ensure_rf_active();
+		}
+
+		build_response({res});
+		break;
+	}
+	case command_code::in_quartet_byte_exchange:
+	{
+		// PN533-only command (returns 7F on RC-S620/S)
+		// PN533 UM0801-03 §8.4.10 InQuartetByteExchange (0x38): HW quartet/RFA exchange unimplemented -> timeout
+		if (payload.size() < 3)
+		{
+			build_response();
+			break;
+		}
+
+		const u8 qtype = payload[2];
+		if (qtype != 0x01 && qtype != 0x02 && qtype != 0x04 &&
+			qtype != 0x11 && qtype != 0x12 && qtype != 0x14)
+		{
+			build_response();
+			break;
+		}
+
+		if (payload[1] != 0x01 || m_initiator_state.load() == initiator_target_state::released)
+		{
+			build_status_response(res, status::context_error);
+			break;
+		}
+
+		build_status_response(res, status::timeout);
+		break;
+	}
+	case command_code::in_data_exchange:
+	{
+		// RC-S620/S: returns 7F in Mode 0 (requires Mode 6)
+		if (m_mode.load() != operating_mode::initiator || payload.size() < 2) // Max 264B (262B DataOut) is enforced at frame dispatch
+		{
+			build_response();
+			break;
+		}
+
+		// RC-S620/S: validates Tg bits 7 and 5; MI bit 0x41 returns 7F (2B) or 0x13 (>2B) on MIFARE Classic,
+		// and all FeliCa 0x40 requests (including 0x40 0x01 / 0x40 0x41) return 7F.
+		const auto init_state = m_initiator_state.load();
+		if ((payload[1] & 0xBF) != 0x01 || init_state == initiator_target_state::released)
+		{
+			build_status_response(res, status::context_error);
+			break;
+		}
+		if (is_rf_field_off())
+		{
+			// RC-S620/S: InDataExchange (0x40) with RF off does not enable RF and returns 0x27 (context_error)
+			reset_card_session();
+			build_status_response(res, status::context_error);
+			break;
+		}
+		if (m_tg1_type.load() == 0x10)
+		{
+			// RC-S620/S: InDataExchange (0x40) does not support FeliCa (all payloads return 7F; PN533 allows passthrough)
+			build_response();
+			break;
+		}
+		bool type_a_mi_replay_read = false;
+		if ((payload[1] & 0x40) != 0)
+		{
+			const pcsc_driver::card_status mi_info = is_pcsc ? pcsc->get_card_status(false) : pcsc_driver::card_status{};
+			const bool is_tcl_mi = is_pcsc && is_tcl_active(mi_info);
+			const auto fake_type = is_pcsc ? card_type::unknown : get_card_type(card);
+			const bool is_layer3_replay = is_pcsc
+				? (mi_info.is_mifare && !is_tcl_mi)
+				: (fake_type == card_type::mifare_ultralight || fake_type == card_type::mifare_classic);
+			if (is_tcl_mi)
+			{
+				// RC-S620/S: on active T=CL targets, empty DataOut (0x40 0x41) returns 0x10 without dropping session;
+				// non-empty 0x40 0x41 <apdu> forwards normally.
+				if (payload.size() == 2)
+				{
+					build_status_response(res, status::sdd_length_exceeded);
+					break;
+				}
+			}
+			else if (is_layer3_replay)
+			{
+				// RC-S620/S: on Type A Layer 3 / MIFARE targets (Classic, UL, dual-interface with RATS=0), 0x40 0x41
+				// returns 7F before any read, replays the last 0x30 read after a prior read, and forwards 0x40 0x41 <data>.
+				if (payload.size() == 2)
+				{
+					if (!m_type_a_has_last_read)
+					{
+						build_response();
+						break;
+					}
+					type_a_mi_replay_read = true;
+				}
+			}
+			else
+			{
+				if (payload.size() == 2)
+				{
+					build_response();
+				}
+				else
+				{
+					build_status_response(res, status::format_error);
+				}
+				break;
+			}
+		}
+
+		if (is_pcsc)
+		{
+			const std::span<const u8> data_out = payload.subspan(2);
+			pcsc_driver::card_status card_info = pcsc->get_card_status(false);
+			if (init_state == initiator_target_state::card_lost && !card_info.present &&
+				m_exec_card_info.present && m_exec_card_info.is_mifare &&
+				!m_exec_card_info.is_ultralight() && !m_exec_card_info.is_iso14443_4 &&
+				validate_mifare_in_data_exchange(data_out) == mifare_frame_check::ok &&
+				!is_mifare_auth_op(data_out[0]))
+			{
+				// After MIFARE Classic card_lost unpower, non-auth data commands stay timed out without cold-connecting a swapped card
+				reset_card_session();
+				build_status_response(res, status::timeout);
+				break;
+			}
+			u8 tg1_type = (card_info.present && card_info.is_felica) ? m_tg1_type.load() : 0;
+			if (!card_info.present ||
+				(init_state == initiator_target_state::deselected && !in_data_exchange_verifies_rf_presence(card_info, tg1_type, data_out)))
+			{
+				// Verify UID matches active target before reconnecting or leaving deselected state to prevent cross-card tearing
+				if (is_active_pcsc_target_present())
+				{
+					card_info = pcsc->get_card_status(false);
+					tg1_type = (card_info.present && card_info.is_felica) ? m_tg1_type.load() : 0;
+				}
+				else
+				{
+					card_info = {};
+				}
+			}
+			if (!card_info.present)
+			{
+				finish_target_timeout(res, pcsc);
+				break;
+			}
+
+			m_initiator_state.release(initiator_target_state::selected);
+
+			const bool tcl_active = is_tcl_active(card_info);
+			if (data_out.empty() && !type_a_mi_replay_read)
+			{
+				if (tcl_active)
+				{
+					// RC-S620/S: empty DataOut on active T=CL returns 0x10 and preserves the active session
+					build_status_response(res, status::sdd_length_exceeded);
+				}
+				else if (card_info.is_mifare || card_info.is_felica)
+				{
+					build_response(); // PN533 §8.4.8 (MIFARE) / RC-S620/S (FeliCa unsupported -> 7F)
+				}
+				else
+				{
+					// Empty DataOut cannot form a valid Type B RF command
+					reset_card_session();
+					build_status_response(res, status::timeout);
+				}
+				break;
+			}
+
+			if (card_info.is_felica)
+			{
+				// RC-S620/S: InDataExchange (0x40) does not support FeliCa (returns 7F; PN533 allows passthrough)
+				build_response();
+				break;
+			}
+
+			if (tcl_active)
+			{
+				// RC-S620/S: with fAutomaticRATS=1 on ISO 14443-4 / dual-interface cards, forward all payloads as T=CL APDUs
+				send_passthru_response(pcsc->tcl_pass_thru(data_out, m_exec_response));
+				break;
+			}
+
+			if (!card_info.is_mifare)
+			{
+				if (is_non_native_mifare_auth(data_out))
+				{
+					reset_card_session();
+					build_status_response(res, (card_info.is_iso14443_4 || card_info.is_type_b) ? status::mifare_auth_error : status::timeout);
+					break;
+				}
+				if (data_out.size() == 2 && data_out[0] == static_cast<u8>(mifare_cmd::read_16_bytes))
+				{
+					reset_card_session();
+					build_status_response(res, status::timeout);
+					break;
+				}
+				send_part3_raw(data_out);
+				break;
+			}
+
+			const u8 cmd = type_a_mi_replay_read ? static_cast<u8>(mifare_cmd::read_16_bytes) : data_out[0];
+			const bool is_ul = card_info.is_ultralight();
+
+			const auto handle_pcsc_rw_fail = [&](status classic_err = status::mifare_auth_error, bool halt_target = false) -> bool
+			{
+				reset_card_session();
+				// Skip redundant SCardGetStatusChange(0) when Block 0 UID check or WinSCard already marked card absent/swapped
+				if (is_pcsc_target_lost())
+				{
+					finish_target_timeout(res, pcsc);
+					return true;
+				}
+				if (halt_target)
+				{
+					if (is_ul)
+					{
+						m_ul_card_halted = true;
+					}
+					else
+					{
+						m_classic_card_halted = true;
+					}
+				}
+				if (!is_ul && classic_err == status::mifare_auth_error)
+				{
+					clear_type_a_last_read();
+				}
+				build_status_response(res, is_ul ? status::timeout : classic_err);
+				return false;
+			};
+			const auto is_classic_unauthenticated = [&](u8 block) -> bool
+			{
+				return !is_ul && card_info.sak_valid &&
+				       (m_authenticated_sector != get_mifare_block_info(block).sector || m_authenticated_key == auth_key::none);
+			};
+
+			const auto mifare_check = type_a_mi_replay_read ? mifare_frame_check::ok : validate_mifare_in_data_exchange(data_out);
+			const bool mifare_len_relaxed = !type_a_mi_replay_read &&
+				(cmd == static_cast<u8>(mifare_cmd::read_16_bytes) || is_mifare_value_op(cmd));
+			if (mifare_check == mifare_frame_check::invalid_length && !mifare_len_relaxed)
+			{
+				if (is_ul)
+				{
+					clear_type_a_last_read();
+				}
+				build_response(); // PN533 UM0801-03 §8.4.8: Syntax error on malformed MIFARE frame
+				break;
+			}
+			if (mifare_check == mifare_frame_check::unsupported_cmd)
+			{
+				if (card_info.is_iso14443_4)
+				{
+					// Dual-interface card (MIFARE + ISO 14443-4 T=CL) receiving a non-MIFARE APDU
+					send_passthru_response(pcsc->tcl_pass_thru(data_out, m_exec_response));
+				}
+				else
+				{
+					if (is_ul)
+					{
+						clear_type_a_last_read();
+					}
+					build_response(); // PN533 UM0801-03 §8.4.8: Unknown MIFARE Cmd -> Syntax error
+				}
+				break;
+			}
+
+			const bool is_auth_cmd = is_mifare_auth_op(cmd);
+
+			if (is_ul && m_ul_card_halted && !is_auth_cmd)
+			{
+				// RC-S620/S: halted UL rejects non-auth ops with 0x01 (timeout); 12B 0x60/0x61 still clears the replay slot and returns 0x14 below
+				build_status_response(res, status::timeout);
+				break;
+			}
+
+			if (is_ul && (is_auth_cmd || is_mifare_value_op(cmd)))
+			{
+				// RC-S620/S: on Ultralight EV1, valid 12B Auth A/B (0x60/0x61) returns 0x14 (mifare_auth_error) and clears the 0x40 0x41 replay slot,
+				// while value ops (0xC0/0xC1/0xC2/0xB0, any length) return 0x01 (timeout) and retain it; both halt the card.
+				if (is_auth_cmd)
+				{
+					clear_type_a_last_read();
+				}
+				fail_ul_halted(res, is_auth_cmd ? status::mifare_auth_error : status::timeout);
+				break;
+			}
+
+			if (!is_ul && m_classic_card_halted)
+			{
+				// RC-S620/S: halted card rejects auth with 0x14 (clearing the 0x40 0x41 replay slot) and other ops with 0x01 (timeout)
+				if (is_auth_cmd)
+				{
+					clear_type_a_last_read();
+				}
+				build_status_response(res, is_auth_cmd ? status::mifare_auth_error : status::timeout);
+				break;
+			}
+
+			if (is_auth_cmd)
+			{
+				// PN533 UM0801-03 §8.4.8 & MF1S50YYX §10.1.3 Table 16: Validate 4-byte Auth UID (CL1 UID0..UID3 or CL2 UID3..UID6)
+				if (!pcsc->check_mifare_auth_uid(data_out.subspan(8)))
+				{
+					fail_classic_halted(res, status::mifare_auth_error);
+					break;
+				}
+
+				const u8 block = data_out[1];
+				const bool is_key_a = (cmd == static_cast<u8>(mifare_cmd::auth_key_a));
+				const std::span<const u8, 6> key(data_out.data() + 2, 6);
+				if (pcsc->mifare_authenticate(block, is_key_a, key))
+				{
+					m_authenticated_sector = get_mifare_block_info(block).sector;
+					m_authenticated_key = is_key_a ? auth_key::key_a : auth_key::key_b;
+					m_classic_card_halted = false;
+					m_cached_trailer_sector = -1;
+					build_response({res, static_cast<u8>(status::success)});
+				}
+				else
+				{
+					handle_pcsc_rw_fail(status::mifare_auth_error, true);
+				}
+				break;
+			}
+			else if (cmd == static_cast<u8>(mifare_cmd::read_16_bytes))
+			{
+				// RC-S620/S: on MIFARE Layer 3 targets, short 0x30 reuses last read block (or 0x00), trailing bytes are ignored
+				const u8 block = resolve_type_a_read_block(data_out, type_a_mi_replay_read);
+				if (is_classic_unauthenticated(block))
+				{
+					// RC-S620/S: unauth/cross-sector/OOR 0x30 read halts card and returns 0x13 (0x01 when MaxRtyCOM > 0)
+					fail_classic_halted(res, map_retried_error(status::format_error, max_rty_com != 0));
+					break;
+				}
+				if (read_pcsc_mifare_to_resp(block))
+				{
+					m_type_a_has_last_read = true;
+					m_type_a_last_read_page = block;
+				}
+				else if (is_ul && !pcsc->is_identiv() && pcsc->part3_pass_thru(std::array<u8, 2>{0x30, block}, m_exec_response))
+				{
+					m_type_a_has_last_read = true;
+					m_type_a_last_read_page = block;
+					send_passthru_response(true);
+				}
+				else if (is_ul)
+				{
+					reset_card_session();
+					if (is_pcsc_target_lost())
+					{
+						finish_target_timeout(res, pcsc);
+					}
+					else
+					{
+						// RC-S620/S: UL 0x30 OOR (>= total_pages) halts the card and returns 0x13 (0x01 when MaxRtyCOM > 0)
+						m_ul_card_halted = true;
+						build_status_response(res, map_retried_error(status::format_error, max_rty_com != 0));
+					}
+				}
+				else
+				{
+					// RC-S620/S: access-denied Classic 0x30 read halts card and returns 0x13 (0x01 when MaxRtyCOM > 0)
+					handle_pcsc_rw_fail(map_retried_error(status::format_error, max_rty_com != 0), true);
+				}
+				break;
+			}
+			else if (cmd == static_cast<u8>(mifare_cmd::write_16_bytes) || cmd == static_cast<u8>(mifare_cmd::write_4_bytes))
+			{
+				// MIFARE Classic does not support 4-byte WRITE (0xA2) -> timeout (0x01) and halts the card
+				if (!is_ul && cmd == static_cast<u8>(mifare_cmd::write_4_bytes))
+				{
+					fail_classic_halted(res, status::timeout);
+					break;
+				}
+
+				const u8 block = data_out[1];
+				if (is_classic_unauthenticated(block))
+				{
+					// RC-S620/S: unauth 0xA0 write returns 0x01 (timeout) and halts the card
+					fail_classic_halted(res, status::timeout);
+					break;
+				}
+				const std::span<const u8> write_bytes = data_out.subspan(2);
+				bool write_unsupported = false;
+				const bool is_write_4b = (cmd == static_cast<u8>(mifare_cmd::write_4_bytes));
+				bool ok = exec_pcsc_mifare_write(block, write_bytes, is_ul, &write_unsupported, !is_write_4b);
+				if (!ok && is_ul && is_write_4b && write_unsupported)
+				{
+					ok = pcsc->part3_pass_thru(data_out, m_exec_response);
+				}
+				if (ok)
+				{
+					build_response({res, static_cast<u8>(status::success)});
+				}
+				else if (is_ul && is_write_4b && !is_pcsc_target_lost())
+				{
+					fail_ul_write_a2_reject(res);
+				}
+				else
+				{
+					// RC-S620/S: access-denied Classic 0xA0 write returns 0x01 (timeout) and halts the card
+					handle_pcsc_rw_fail(status::timeout, true);
+				}
+				break;
+			}
+			else
+			{
+				if (mifare_check != mifare_frame_check::ok)
+				{
+					// RC-S620/S: malformed Classic value op lengths return D5 41 00 and halt card (next op 0x01)
+					fail_classic_value_op(res);
+					break;
+				}
+				const u8 block = data_out[1];
+				const auto info = get_mifare_block_info(block);
+				if (m_authenticated_sector != info.sector || m_authenticated_key == auth_key::none || block == 0 || info.is_trailer)
+				{
+					// RC-S620/S: invalid/unauth/Block0/Trailer value ops return D5 41 00 and halt card (next op 0x01)
+					fail_classic_value_op(res);
+					break;
+				}
+
+				const auto read_trailer_access = [&]() -> std::optional<u8>
+				{
+					if (m_cached_trailer_sector != static_cast<s32>(info.sector))
+					{
+						std::array<u8, mifare_block_size> trailer{};
+						const bool ok = pcsc->mifare_read_block(info.trailer_block, trailer) &&
+						                are_sector_access_bits_valid(trailer);
+						if (ok)
+						{
+							std::memcpy(m_cached_trailer_access.data(), trailer.data() + 6, m_cached_trailer_access.size());
+							m_cached_trailer_sector = static_cast<s32>(info.sector);
+						}
+						else
+						{
+							m_cached_trailer_sector = -1;
+						}
+						if (!ok)
+						{
+							return std::nullopt;
+						}
+					}
+					return get_access_bits_bytes(m_cached_trailer_access, info.cond_index).code();
+				};
+				const auto is_trailer_value_allowed = [&](std::optional<u8> c) -> bool
+				{
+					return !c.has_value() || is_mifare_data_access_allowed(cmd, *c, m_authenticated_key);
+				};
+
+				if (cmd != static_cast<u8>(mifare_cmd::transfer))
+				{
+					if (!is_trailer_value_allowed(read_trailer_access()))
+					{
+						fail_classic_value_op(res);
+						break;
+					}
+
+					std::array<u8, mifare_block_size> blk_data{};
+					if (!pcsc->mifare_read_block(block, blk_data))
+					{
+						handle_pcsc_rw_fail();
+						break;
+					}
+
+					const auto stage_res = stage_mifare_transfer_buffer(cmd, block, blk_data, data_out);
+					finish_mifare_stage_response(res, stage_res, max_rty_com != 0);
+					break;
+				}
+
+				if (!m_transfer_buffer_valid)
+				{
+					fail_classic_value_op(res);
+					break;
+				}
+				const auto trailer_c = read_trailer_access();
+				if (!is_trailer_value_allowed(trailer_c))
+				{
+					fail_classic_value_op(res);
+					break;
+				}
+
+				bool committed = false;
+				if (block == m_transfer_src_block &&
+					is_mifare_value_op(m_transfer_op) &&
+					m_transfer_op != static_cast<u8>(mifare_cmd::transfer))
+				{
+					// Prefer Inc(0) over Dec(0) for Restore when Increment is allowed, since hardware Dec(0) rejects INT32_MIN
+					const bool can_inc = !trailer_c.has_value() || is_mifare_data_access_allowed(static_cast<u8>(mifare_cmd::increment), *trailer_c, m_authenticated_key);
+					const bool is_inc = (m_transfer_op == static_cast<u8>(mifare_cmd::increment)) ||
+					                    (m_transfer_op == static_cast<u8>(mifare_cmd::restore) && can_inc);
+					const s32 op_val = (m_transfer_op == static_cast<u8>(mifare_cmd::restore)) ? 0 : m_transfer_operand;
+					s32 cur_val = 0;
+					u8 cur_addr = 0;
+					if (m_transfer_op == static_cast<u8>(mifare_cmd::restore) && !is_inc &&
+						get_value_from_block(m_transfer_buffer, cur_val, cur_addr) && cur_val == min_v<s32>)
+					{
+						// Restoring INT32_MIN back to its source block is a no-op; avoid reader Dec(0) rejection
+						committed = true;
+					}
+					else
+					{
+						const auto vres = pcsc->mifare_value_op(is_inc, block, op_val);
+						const bool can_sw_write = pcsc->is_identiv() || !trailer_c.has_value() ||
+						                          is_mifare_data_access_allowed(static_cast<u8>(mifare_cmd::write_16_bytes), *trailer_c, m_authenticated_key);
+						committed = (vres == pcsc_driver::mifare_value_result::success) ||
+						            (vres == pcsc_driver::mifare_value_result::unsupported && can_sw_write && pcsc->mifare_write(block, m_transfer_buffer));
+					}
+				}
+				else
+				{
+					if (!trailer_c.has_value() || is_mifare_data_access_allowed(static_cast<u8>(mifare_cmd::write_16_bytes), *trailer_c, m_authenticated_key))
+					{
+						committed = pcsc->mifare_write(block, m_transfer_buffer);
+					}
+					if (!committed)
+					{
+						// Fallback for e-purse blocks (C=001 or C=110 with Key A where Write=never):
+						// skip futile FF D6 (which would HALT the card) and adjust via hardware Inc/Dec if adr matches
+						std::array<u8, mifare_block_size> dst_buf{};
+						s32 dst_val = 0;
+						s32 target_val = 0;
+						u8 dst_addr = 0;
+						u8 target_addr = 0;
+						if (pcsc->mifare_read_block(block, dst_buf) &&
+							get_value_from_block(dst_buf, dst_val, dst_addr) &&
+							get_value_from_block(m_transfer_buffer, target_val, target_addr) &&
+							dst_addr == target_addr)
+						{
+							const s64 diff = static_cast<s64>(target_val) - static_cast<s64>(dst_val);
+							if (diff >= -s64{max_v<s32>} && diff <= s64{max_v<s32>})
+							{
+								const bool is_inc = (diff > 0);
+								const s32 delta = static_cast<s32>(is_inc ? diff : -diff);
+								committed = (pcsc->mifare_value_op(is_inc, block, delta) == pcsc_driver::mifare_value_result::success);
+							}
+						}
+					}
+				}
+
+				if (committed)
+				{
+					// Retain transfer buffer content after Transfer per MF1S50YYX §8.6.2.1
+					m_transfer_op = static_cast<u8>(mifare_cmd::restore);
+					m_transfer_src_block = block;
+					m_transfer_operand = 0;
+					build_response({res, static_cast<u8>(status::success)});
+				}
+				else
+				{
+					handle_pcsc_rw_fail();
+				}
+				break;
+			}
+		}
+
+		if (m_initiator_state.load() == initiator_target_state::deselected)
+		{
+			// PN533 UM0801-03 §8.4.8: Automatically re-select deselected target before data exchange
+			m_initiator_state.release(initiator_target_state::selected);
+		}
+
+		const auto card_t = get_card_type(card);
+		const std::span<const u8> data_out = payload.subspan(2);
+
+		if (card_t == card_type::mifare_ultralight)
+		{
+			handle_ultralight_exchange(res, data_out, card, type_a_mi_replay_read, max_rty_com != 0);
+			break;
+		}
+
+		if (card_t != card_type::mifare_classic)
+		{
+			build_status_response(res, status::timeout);
+			break;
+		}
+
+		handle_fake_classic_exchange(res, data_out, false, card, max_rty_com != 0, type_a_mi_replay_read);
+		break;
+	}
+	case command_code::in_communicate_thru:
+	{
+		// RC-S620/S: Mode 6 only; max 256B payload (255B DataOut); 257..264B returns 7F (>264B silently dropped)
+		if (m_mode.load() != operating_mode::initiator || payload.size() > 256)
+		{
+			build_response();
+			break;
+		}
+		// PN533 UM0801-03 §8.4.9 InCommunicateThru (0x42): raw RF exchange (CRC handled automatically)
+		const std::span<const u8> data_out = payload.subspan(1);
+		if (!prepare_raw_rf_exchange(data_out, true))
+		{
+			break;
+		}
+
+		exec_raw_rf_exchange(data_out, true, false);
+		break;
+	}
+	case command_code::in_deselect:
+	{
+		// Only reachable here for active PC/SC non-deselected targets with RF ON
+		if (is_pcsc && m_tg1_type.load() != 0x10 && !is_rf_field_off())
+		{
+			if (!is_active_pcsc_target_present())
+			{
+				mark_target_lost(pcsc);
+				m_last_error.release(static_cast<u8>(status::timeout));
+				build_response({res, 0x01, static_cast<u8>(status::timeout)});
+				break;
+			}
+			// Preserve PC/SC card handle and cached card info unless Crypto1 auth was active (PN533 UM0801-03 §8.4.11 HLTA drops auth)
+			reset_pcsc_session(pcsc);
+		}
+		else
+		{
+			reset_card_session();
+		}
+
+		// RC-S620/S: InDeselect clears the 0x40 0x41 replay slot
+		clear_type_a_last_read();
+		m_initiator_state.release(initiator_target_state::deselected);
+		// RC-S620/S: returns 4B [D5][45][01][Status]
+		build_response({res, 0x01, static_cast<u8>(status::success)});
 		break;
 	}
 	case command_code::in_jump_for_psl:
+	case command_code::in_jump_for_dep:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.4 InJumpForPSL (0x46)
-		// Activates a target in active or passive mode for subsequent PSL parameter negotiation.
-		//
-		// Requires further hardware implementation (RF P2P PSL Initiator activation)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 4 to 67 bytes
-		//   Data:   [0] 0x46 (Command Code)
-		//           [1] ActPass: 0x00=Passive mode, 0x01=Active mode
-		//           [2] BR: Baud Rate (0x00=106k, 0x01=212k, 0x02=424k)
-		//           [3] Next: Bitmask (Bit 0: PassiveInitiatorData, Bit 1: NFCID3i, Bit 2: Gi)
-		//           [4..n] Optional parameters:
-		//                    PassiveInitiatorData (4B ID or 5B Polling request payload)
-		//                    NFCID3i (10B initiator identifier)
-		//                    Gi (0..48B general bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 18 to 65 bytes (success) or 2 bytes (failure)
-		//   Data:   [0] 0x47 (Response Code)
-		//           [1] Status: 0x00 = Success, 0x01 = Timeout
-		//           [2] Tg: Logical target number (0x01)
-		//           [3..12] NFCID3t: 10 bytes target NFCID3
-		//           [13] DIDt, [14] BSt, [15] BRt, [16] TO, [17] PPt, [18..m] Gt
-		// -------------------------------------------------------------------------
+		// PN533 UM0801-03 §8.4.3/§8.4.4 InJumpForDEP (0x56) / InJumpForPSL (0x46): P2P DEP/PSL activation (HW P2P unimplemented -> timeout)
 		if (payload.size() < 4)
 		{
-			build_response(); // Syntax error: missing parameters
+			build_response();
 			break;
 		}
 
-		const u8 psl_act_pass = payload[1];
-		const u8 psl_br = payload[2];
-		const u8 psl_next = payload[3];
+		const u8 act_pass = payload[1];
+		const u8 br = payload[2];
+		const u8 next = payload[3];
 
-		// UM0701-02 §7.3.4: ActPass <= 1, BR <= 2, Next RFU bits 7..3 must be 0
-		if (psl_act_pass > 0x01 || psl_br > 0x02 || (psl_next & 0xF8) != 0)
+		// RC-S620/S: ignores reserved upper bits of Next (only bits 2:0 affect length checks)
+		if (act_pass > 0x01 || br > 0x02)
 		{
-			build_response(); // Syntax error: invalid ActPass/BR or RFU bits set in Next
+			build_response();
 			break;
 		}
 
-		// In passive 212/424 kbps mode, PassiveInitiatorData is mandatory
-		if (psl_act_pass == 0x00 && psl_br > 0 && !(psl_next & 0x01))
+		// Passive 212/424 kbps requires PassiveInitiatorData (PN533 UM0801-03 §8.4.3/§8.4.4)
+		if (act_pass == 0x00 && br > 0 && !(next & 0x01))
 		{
-			build_response(); // Syntax error: PassiveInitiatorData mandatory in passive 212/424k
+			build_response();
 			break;
 		}
 
-		usz psl_expected_len = 4;
-		if (psl_next & 0x01)
+		usz expected_len = 4;
+		if (next & 0x01)
 		{
-			const usz pid_len = (psl_br == 0) ? 4 : 5;
-			psl_expected_len += pid_len;
+			expected_len += (br == 0) ? 4 : 5;
 
-			if (psl_br > 0)
+			if (br > 0)
 			{
-				if (payload.size() < psl_expected_len)
+				if (payload.size() < expected_len)
 				{
 					build_response();
 					break;
 				}
-				const u8 tsn = payload[8]; // payload[4..8] is PassiveInitiatorData
-				if (tsn != 0x00 && tsn != 0x01 && tsn != 0x03 && tsn != 0x07 && tsn != 0x0F)
+				if (!is_valid_felica_tsn(payload[8])) // payload[4..8] is PassiveInitiatorData
 				{
-					build_response(); // Syntax error: bad TSN
+					build_response();
 					break;
 				}
 			}
 		}
 
-		if (psl_next & 0x02)
+		if (next & 0x02)
 		{
-			psl_expected_len += 10; // NFCID3i
+			expected_len += 10; // NFCID3i
 		}
 
-		if (payload.size() < psl_expected_len || payload.size() > psl_expected_len + 48)
+		const usz max_len = expected_len + ((next & 0x04) ? 48 : 0);
+		if (payload.size() < expected_len || payload.size() > max_len)
 		{
-			build_response(); // Syntax error: incorrect command length
+			build_response();
 			break;
 		}
 
-		if (card_tapped)
+		ensure_rf_active();
+		// RC-S620/S: preserve operating Mode; passive keeps 0x6304=0x83, active clears 0x6304=0x80
+		finish_standby_timeout(res, pcsc, act_pass == 0x00);
+		break;
+	}
+	case command_code::in_activate_deactivate_paypass:
+	{
+		// PN533-only command (returns 7F on RC-S620/S)
+		// PN533 UM0801-03 §8.4.14 InActivateDeactivatePaypass (0x48): Item 0x01..0x04 (HW PayPass unimplemented -> Timeout PayPass Type 0x13)
+		if (payload.size() != 2 || payload[1] < 0x01 || payload[1] > 0x04)
 		{
-			m_initiator_state = initiator_target_state::selected;
-			build_response({
-				res,
-				static_cast<u8>(status::success),
-				0x01,                                                       // Tg
-				0x01, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // NFCID3t (10B)
-				0x00,                                                       // DIDt
-				0x00,                                                       // BSt
-				0x00,                                                       // BRt
-				0x0E,                                                       // TO
-				0x00                                                        // PPt
-			});
+			build_response();
+			break;
+		}
+
+		if (payload[1] == 0x02 || payload[1] == 0x04)
+		{
+			reset_pcsc_session(pcsc);
+			reset_target_state();
 		}
 		else
 		{
-			build_response({res, static_cast<u8>(status::timeout)});
+			ensure_rf_active();
+			reset_target_state();
+			enter_standby_mode(pcsc);
 		}
+
+		m_last_error.release(static_cast<u8>(status::timeout));
+		build_response({res, static_cast<u8>(status::timeout), 0x13});
 		break;
 	}
 	case command_code::in_list_passive_target:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.5 InListPassiveTarget (0x4A)
-		// Detects and activates up to MaxTg passive targets (ISO14443A/B, FeliCa, Jewel).
-		// Emulates Mifare Classic 1K (SAK=0x08, ATQA=0x0004) or 4K (SAK=0x18, ATQA=0x0002).
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 3 to 14 bytes
-		//   Data:   [0] 0x4A (Command Code)
-		//           [1] MaxTg: Maximum number of targets to initialize (1 or 2; Jewel=1)
-		//           [2] BrTy: Baud rate and modulation type (0x00 = 106 kbps Type A)
-		//           [3..n] InitiatorData (optional)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: Variable (2 bytes when NbTg=0, 12 bytes for 1 Type A target)
-		//   Data:   [0] 0x4B (Response Code)
-		//           [1] NbTg: Number of initialized targets (0..2)
-		//           TargetData: Tg(1B) SENS_RES(2B) SEL_RES(1B) NFCIDLen(1B) NFCID1(NFCIDLen)
-		// -------------------------------------------------------------------------
-		if (payload.size() < 3 || payload[1] == 0 || payload[1] > 2 || payload[2] > 4 || (payload[2] == 4 && payload[1] > 1))
+		// RC-S620/S: accepts MaxTg 0x01 or 0x02 (single-target HW still returns NbTg <= 1)
+		if (payload.size() < 3 || (payload[1] != 0x01 && payload[1] != 0x02) || payload[2] == 0x05 || payload[2] > 0x08)
 		{
-			build_response(); // Syntax error: missing parameters, or invalid MaxTg / BrTy value
+			build_response();
 			break;
 		}
 
 		const u8 in_list_br_ty = payload[2];
-		if (in_list_br_ty == 0x01 || in_list_br_ty == 0x02) // FeliCa 212/424 kbps: mandatory 5 bytes InitiatorData
+		const bool is_felica_poll = (in_list_br_ty == 0x01 || in_list_br_ty == 0x02);
+		// BrTy 0x06..0x08 (Type B 212/424/847 kbps) are PN533-only (rejected with 7F on RC-S620/S)
+		const bool is_type_b_poll = (in_list_br_ty == 0x03 || (in_list_br_ty >= 0x06 && in_list_br_ty <= 0x08));
+
+		if (in_list_br_ty == 0x00) // 106 kbps Type A: optional InitiatorData (UID/prefix, max 12B for CL3 incl. CT)
+		{
+			if (payload.size() > 15)
+			{
+				build_response(); // Syntax error: InitiatorData exceeds Cascade Level 3 max
+				break;
+			}
+		}
+		else if (is_felica_poll) // FeliCa 212/424 kbps: mandatory 5 bytes InitiatorData
 		{
 			if (payload.size() != 8)
 			{
 				build_response(); // Syntax error: missing or invalid InitiatorData
 				break;
 			}
-			const u8 tsn = payload[7]; // payload[3..7] is InitiatorData
-			if (tsn != 0x00 && tsn != 0x01 && tsn != 0x03 && tsn != 0x07 && tsn != 0x0F)
+			if (!is_valid_felica_tsn(payload[7])) // payload[3..7] is InitiatorData
 			{
 				build_response(); // Syntax error: bad TSN
 				break;
 			}
 		}
-		else if (in_list_br_ty == 0x03) // ISO14443-3B: mandatory AFI (1B), optional Polling Method (1B)
+		else if (is_type_b_poll) // ISO14443-3B (106/212/424/847 kbps): mandatory AFI (1B), optional Polling Method (1B)
 		{
 			if (payload.size() < 4 || payload.size() > 5)
 			{
@@ -2714,1094 +5265,383 @@ void nfc_reader::process_request(const std::vector<u8>& in, std::span<u8> card)
 			}
 		}
 
-		if (card_tapped)
+		const pcsc_driver::abort_token abort_tok = activation_abort_token();
+		ensure_rf_active();
+		if (in_list_br_ty == 0x04)
 		{
-			const auto card_t = get_card_type(card);
+			finish_no_target_found(res, pcsc);
+			break;
+		}
 
-			if (in_list_br_ty == 0x00) // 106 kbps Type A
+		if (is_pcsc)
+		{
+			if (abort_tok.triggered())
 			{
-				if (card_t != card_type::mifare_classic && card_t != card_type::mifare_ultralight && card_t != card_type::iso14443_4)
+				break;
+			}
+
+			enum class felica_poll_result : u8
+			{
+				matched,
+				missed,
+				aborted,
+			};
+			const auto try_felica_poll = [&]() -> felica_poll_result
+			{
+				const std::array<u8, 6> poll_cmd = {0x06, payload[3], payload[4], payload[5], payload[6], payload[7]};
+				const bool poll_ok = !abort_tok.triggered() &&
+					pcsc->felica_pass_thru(poll_cmd, m_exec_response) &&
+					(m_exec_response.size() == 18 || m_exec_response.size() == 20) &&
+					m_exec_response[1] == 0x01;
+				if (abort_tok.triggered())
 				{
-					// Non-Type A card does not respond to 106 kbps Type A polling
-					build_response({res, 0x00});
-					break;
+					return felica_poll_result::aborted;
 				}
-
-				if (payload.size() > 3)
+				if (poll_ok)
 				{
-					// InitiatorData contains known UID (or partial UID).
-					// According to UM0701-02 §7.3.5, Cascade Level 2/3 UIDs include Cascade Tag CT (0x88) at fixed positions:
-					//   Cascade Level 1: 4B UID
-					//   Cascade Level 2: 1B CT (0x88) + 7B UID (8B total)
-					//   Cascade Level 3: 1B CT (0x88) + 3B UID + 1B CT (0x88) + 7B UID (12B total)
-					const std::span<const u8> init_data = payload.subspan(3);
-					std::vector<u8> req_uid;
+					if (m_exec_card_info.uid.size() != 8 || std::memcmp(m_exec_card_info.uid.data(), m_exec_response.data() + 2, 8) != 0)
+					{
+						m_exec_card_info.uid.assign(m_exec_response.begin() + 2, m_exec_response.begin() + 10);
+					}
+					m_exec_card_info.pmm.assign(m_exec_response.begin() + 10, m_exec_response.begin() + 18);
+					if (m_exec_response.size() >= 20)
+					{
+						m_exec_card_info.system_code = read_from_ptr<be_t<u16>>(m_exec_response, 18);
+					}
+					reset_pcsc_session(pcsc);
+					activate_target_state((in_list_br_ty == 0x02) ? 0x02 : 0x01, 0x10);
+					const std::array<u8, 3> prefix{res, 0x01, 0x01};
+					build_prefixed_response(prefix, m_exec_response);
+					return felica_poll_result::matched;
+				}
+				return felica_poll_result::missed;
+			};
 
-					if (init_data.size() == 8 && init_data[0] == 0x88)
+			if (is_felica_poll && payload[3] == 0x00 && pcsc->has_definitive_felica_poll())
+			{
+				const auto cached = pcsc->get_cached_card_status();
+				if (cached.present && cached.is_felica)
+				{
+					const auto poll_res = try_felica_poll();
+					if (poll_res != felica_poll_result::missed)
 					{
-						// Cascade Level 2: strip leading CT tag (byte 0)
-						req_uid.assign(init_data.begin() + 1, init_data.end());
+						break;
 					}
-					else if (init_data.size() == 12 && init_data[0] == 0x88 && init_data[4] == 0x88)
+					// If the cached handle remained valid, FF 40 genuinely saw SysCode mismatch or card timeout;
+					// otherwise (card removed/swapped/unpowered) fall through to refresh card info.
+					if (pcsc->get_cached_card_status().present)
 					{
-						// Cascade Level 3: strip CT tags at byte 0 and byte 4
-						req_uid.reserve(10);
-						req_uid.insert(req_uid.end(), init_data.begin() + 1, init_data.begin() + 4);
-						req_uid.insert(req_uid.end(), init_data.begin() + 5, init_data.end());
-					}
-					else
-					{
-						// Cascade Level 1 (4-byte UID) or partial UID prefix
-						req_uid.assign(init_data.begin(), init_data.end());
-					}
-
-					const auto card_uid_bytes = get_card_uid_bytes(card);
-					const usz cmp_len = std::min(req_uid.size(), card_uid_bytes.size());
-					if (cmp_len > 0 && std::memcmp(card_uid_bytes.data(), req_uid.data(), cmp_len) != 0)
-					{
-						// Card UID does not match requested UID: no target detected
-						build_response({res, 0x00});
+						finish_no_target_found(res, pcsc);
 						break;
 					}
 				}
-
-				reset_card_session(); // Reset Crypto1/auth state for new card activation (real PN532 resets implicitly during anti-collision)
-				m_initiator_state = initiator_target_state::selected;
-				const auto uid_bytes = get_card_uid_bytes(card);
-
-				if (card_t == card_type::mifare_ultralight)
-				{
-					// MIFARE Ultralight: SENS_RES=0x0044 (wire: 0x44, 0x00), SEL_RES=0x00, UID length=7
-					std::vector<u8> resp = {
-						res,
-						0x01,                             // NbTg: 1 target
-						0x01,                             // Tg: Target 1
-						0x44, 0x00,                       // SENS_RES (ATQA) on wire: 44 00 (double size UID)
-						0x00,                             // SEL_RES (SAK) for Ultralight
-						static_cast<u8>(uid_bytes.size()) // NFCIDLength: 7 bytes
-					};
-					resp.insert(resp.end(), uid_bytes.begin(), uid_bytes.end());
-					build_response(resp);
-				}
-				else if (card_t == card_type::iso14443_4)
-				{
-					// ISO/IEC 14443-4 Type A (e.g. MIFARE DESFire): SENS_RES=0x0344 (wire: 0x44, 0x03), SAK=0x20
-					// Per UM0701-02 §7.3.5 Page 116 & 118, if the target indicates ISO/IEC 14443-4 compliance,
-					// the PN532 performs RATS activation and appends the ATS response frame [ATSLength, ...]
-					// ATS is only appended if fAutomaticRATS (bit 4 of m_parameters_flags) is set (UM0701-02 §7.2.9 p.87)
-					std::vector<u8> resp = {
-						res,
-						0x01,                             // NbTg: 1 target
-						0x01,                             // Tg: Target 1
-						0x44, 0x03,                       // SENS_RES (ATQA) on wire: 44 03
-						0x20,                             // SEL_RES (SAK: ISO/IEC 14443-4 PICC compliant)
-						static_cast<u8>(uid_bytes.size()) // NFCIDLength
-					};
-					resp.insert(resp.end(), uid_bytes.begin(), uid_bytes.end());
-
-					if (m_parameters_flags & (1 << 4))
-					{
-						// ATS response (6 bytes: TL=0x06, T0=0x75, TA1=0x77, TB1=0x81, TC1=0x02, T1=0x80)
-						const std::array<u8, 6> ats = {0x06, 0x75, 0x77, 0x81, 0x02, 0x80};
-						resp.insert(resp.end(), ats.begin(), ats.end());
-					}
-
-					build_response(resp);
-				}
-				else
-				{
-					in_list_passive_target_response resp{};
-					const auto uid = get_card_uid(card);
-					std::memcpy(resp.nfcid.data(), uid.data(), mifare_uid_size);
-
-					if (is_4k_card(card))
-					{
-						resp.sens_res = {0x02, 0x00}; // SENS_RES (ATQA) for Mifare Classic 4K (UM0701-02 §7.3.5 Page 120)
-						resp.sel_res  = 0x18;         // SEL_RES (SAK) for Mifare Classic 4K
-					}
-					else
-					{
-						resp.sens_res = {0x04, 0x00}; // SENS_RES (ATQA) for Mifare Classic 1K (UM0701-02 §7.3.5 Page 120)
-						resp.sel_res  = 0x08;         // SEL_RES (SAK) for Mifare Classic 1K
-					}
-
-					build_response(to_bytes(resp));
-				}
 			}
-			else if (in_list_br_ty == 0x01 || in_list_br_ty == 0x02) // FeliCa 212 / 424 kbps
+
+			const bool was_target_active = (m_initiator_state.load() != initiator_target_state::released) ||
+				(m_authenticated_sector >= 0) || pcsc->is_felica_lite_auth_locked();
+			const bool auto_rats = (m_parameters_flags.observe() & (1 << 4)) != 0;
+			const bool need_ats = is_type_b_poll || (in_list_br_ty == 0x00 && auto_rats);
+			const pcsc_driver::card_tech_filter tech_filter =
+				(in_list_br_ty == 0x00) ? pcsc_driver::card_tech_filter::type_a :
+				is_felica_poll ? pcsc_driver::card_tech_filter::felica :
+				pcsc_driver::card_tech_filter::type_b;
+
+			if (!pcsc->get_card_info(m_exec_card_info, false, need_ats, max_passive_retries, tech_filter, abort_tok))
 			{
-				if (card_t != card_type::felica)
+				if (!abort_tok.triggered())
 				{
-					// Mifare/Type A card cannot respond to FeliCa 212/424 kbps polling
-					build_response({res, 0x00});
+					finish_no_target_found(res, pcsc);
+				}
+				break;
+			}
+			if (abort_tok.triggered())
+			{
+				break;
+			}
+			const auto& card_info = m_exec_card_info;
+
+			if (in_list_br_ty == 0x00) // 106 kbps Type A
+			{
+				const bool protocol_mismatch = card_info.is_felica || card_info.is_type_b;
+				if (protocol_mismatch || card_info.uid.size() < mifare_uid_size ||
+					(payload.size() > 3 && !matches_type_a_uid_filter(payload.subspan(3), card_info.uid)))
+				{
+					// Preserve the warm PC/SC handle across orthogonal modulation mismatches (e.g. Type A poll before FeliCa poll)
+					finish_no_target_found(res, pcsc, !was_target_active && protocol_mismatch);
 					break;
 				}
 
-				reset_card_session();
-				m_initiator_state = initiator_target_state::selected;
-
-				// UM0701-02 §7.3.5 Page 116 & 120: FeliCa POL_RES format (18 or 20 bytes)
-				// TargetData: [Tg(1B)] [POL_RES len(1B)] [0x01] [NFCID2t(8B)] [Pad(8B)] [SystemCode(2B)]
-				std::vector<u8> resp = {
-					res,
-					0x01,       // NbTg: 1 target
-					0x01,       // Tg: Target 1
-					0x14,       // POL_RES length: 20 bytes (2 + 8 + 8 + 2)
-					0x01,       // Response code byte
-					0x01, 0x01, 0x06, 0x01, 0x67, 0x02, 0xA5, 0x15, // NFCID2t (IDm, 8B)
-					0x03, 0x00, 0x4B, 0x02, 0x4F, 0x49, 0x8A, 0x8A, // PMm / Pad (8B)
-					0xFF, 0xFF  // System Code (2B)
-				};
-				build_response(resp);
+				finish_type_a_activation(res, card_info, auto_rats && card_info.is_iso14443_4, pcsc);
 			}
-			else if (in_list_br_ty == 0x04) // Innovision Jewel (106 kbps)
+			else if (is_felica_poll) // FeliCa 212 / 424 kbps
 			{
-				if (card_t != card_type::jewel)
+				if (!card_info.is_felica)
 				{
-					// Non-Jewel card does not respond to Innovision Jewel polling
-					build_response({res, 0x00});
+					finish_no_target_found(res, pcsc, !was_target_active);
+					break;
+				}
+				if (payload[3] != 0x00)
+				{
+					finish_no_target_found(res, pcsc);
 					break;
 				}
 
-				reset_card_session();
-				m_initiator_state = initiator_target_state::selected;
-
-				// UM0701-02 §7.3.5 Page 117 & 120: Jewel response format
-				// TargetData: [Tg(1B)] [SENS_RES(2B)] [JEWELID(4B)]
-				const auto uid = get_card_uid(card);
-				std::vector<u8> resp = {
-					res,
-					0x01,       // NbTg: 1 target
-					0x01,       // Tg: Target 1
-					0x04, 0x00  // SENS_RES (ATQA) for Jewel/Topaz per UM0701-02 §7.3.5 Page 121 Example 4
-				};
-				resp.insert(resp.end(), uid.begin(), uid.end());
-				build_response(resp);
-			}
-			else if (in_list_br_ty == 0x03) // ISO/IEC 14443-3B (106 kbps)
-			{
-				if (card_t != card_type::iso14443_3b)
+				const auto poll_res = try_felica_poll();
+				if (poll_res != felica_poll_result::missed)
 				{
-					// Non-Type B card does not respond to ISO/IEC 14443-3B polling
-					build_response({res, 0x00});
 					break;
 				}
 
-				reset_card_session();
-				m_initiator_state = initiator_target_state::selected;
+				// Synthesize POL_RES only for readers without native FeliCa polling support.
+				if (pcsc->has_definitive_felica_poll() || payload[6] > 0x01)
+				{
+					finish_no_target_found(res, pcsc);
+					break;
+				}
 
-				// UM0701-02 §7.3.5 Page 116 & 121: ISO/IEC 14443-3B TargetData format
-				// TargetData: [Tg(1B)] [ATQB(12B)] [ATTRIB_RES length(1B)] [ATTRIB_RES(1B...)]
-				// ATQB: 50h, 4B PUPI, 4B Application Data, 3B Protocol Info
-				// ATTRIB_RES length: 0x01, ATTRIB_RES: 0x01
-				const auto uid = get_card_uid(card);
-				std::vector<u8> resp = {
-					res,
-					0x01,       // NbTg: 1 target
-					0x01,       // Tg: Target 1
-					0x50        // ATQB header
-				};
-				resp.insert(resp.end(), uid.begin(), uid.end());     // PUPI (4B)
-				resp.insert(resp.end(), {0x00, 0x00, 0x00, 0x00}); // Application Data (4B)
-				resp.insert(resp.end(), {0x00, 0x81, 0x71});       // Protocol Info (3B)
-				resp.push_back(0x01);                              // ATTRIB_RES length (1B)
-				resp.push_back(0x01);                              // ATTRIB_RES (1B)
-				build_response(resp);
+				const u8 sys_msb = payload[4];
+				const u8 sys_lsb = payload[5];
+				const u8 req_code = payload[6];
+				const bool sys_match = (sys_msb == 0xFF && sys_lsb == 0xFF) ||
+					(card_info.system_code != 0xFFFF &&
+					 (sys_msb == 0xFF || sys_msb == static_cast<u8>(card_info.system_code >> 8)) &&
+					 (sys_lsb == 0xFF || sys_lsb == static_cast<u8>(card_info.system_code & 0xFF)));
+				if (!sys_match || card_info.uid.size() < 8)
+				{
+					finish_no_target_found(res, pcsc);
+					break;
+				}
+
+				reset_pcsc_session(pcsc);
+				activate_target_state((in_list_br_ty == 0x02) ? 0x02 : 0x01, 0x10);
+
+				m_exec_response.assign({res, 0x01});
+				const std::span<const u8> pmm = get_felica_pmm(card_info.pmm);
+				const std::optional<u16> sys_code = (req_code != 0x00) ? std::optional<u16>(card_info.system_code) : std::nullopt;
+				append_felica_pol_res(0x01, std::span<const u8>(card_info.uid.data(), 8), pmm, sys_code);
+
+				build_response(m_exec_response);
 			}
-			else
+			else // ISO/IEC 14443-3B (106/212/424/847 kbps)
 			{
-				// Unsupported BrTy
-				build_response({res, 0x00});
+				const u8 type_b_br = (in_list_br_ty == 0x03) ? 0x00 : static_cast<u8>(in_list_br_ty - 0x05);
+				if (!card_info.is_type_b || !finish_type_b_activation(res, card_info, pcsc, type_b_br))
+				{
+					finish_no_target_found(res, pcsc, !was_target_active && !card_info.is_type_b);
+				}
 			}
+			break;
+		}
+
+		if (card_tapped && in_list_br_ty == 0x00)
+		{
+			const auto card_t = get_card_type(card);
+			std::array<u8, 7> uid_buf{};
+			const auto uid_bytes = get_card_uid_bytes(card, uid_buf);
+			if (uid_bytes.empty() || (payload.size() > 3 && !matches_type_a_uid_filter(payload.subspan(3), uid_bytes)))
+			{
+				finish_no_target_found(res, pcsc);
+				break;
+			}
+
+			finish_fake_type_a_activation(res, card_t, card, uid_bytes);
 		}
 		else
 		{
-			build_response({res, 0x00}); // No targets found
+			finish_no_target_found(res, pcsc);
 		}
 		break;
 	}
 	case command_code::in_psl:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.7 InPSL (0x4E)
-		// Changes bit rates with an activated TPE target (PSL_REQ) or ISO14443-4 target (PPS).
-		//
-		// Requires further hardware implementation (RF parameter selection PSL/PPS)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 4 bytes
-		//   Data:   [0] 0x4E (Command Code)
-		//           [1] Tg: Logical target number (1 or 2)
-		//           [2] BRit: Baud rate Initiator -> Target (0x00=106k, 0x01=212k, 0x02=424k)
-		//           [3] BRti: Baud rate Target -> Initiator (0x00=106k, 0x01=212k, 0x02=424k)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x4F (Response Code)
-		//           [1] Status: 0x00 = Success, 0x26 = Not allowed, 0x27 = Context error
-		// -------------------------------------------------------------------------
-		if (payload.size() != 4 || payload[1] < 0x01 || payload[1] > 0x02 || payload[2] > 0x02 || payload[3] > 0x02)
+		// RC-S620/S: Mode 6 only; rejects BR_R/BR_S > 0x02 (847 kbps -> 7F); any Tg != 0x01 returns 0x27
+		if (m_mode.load() != operating_mode::initiator || payload.size() != 4 || payload[2] > 0x02 || payload[3] > 0x02)
 		{
-			build_response(); // Syntax error: incorrect command length, invalid Tg, or invalid BRit/BRti value
+			build_response();
 			break;
 		}
 
-		if (card_tapped && m_initiator_state != initiator_target_state::released && payload[1] == 0x01)
+		if (m_initiator_state.load() == initiator_target_state::released || payload[1] != 0x01)
 		{
-			build_response({res, static_cast<u8>(status::success)});
+			build_status_response(res, status::context_error);
+			break;
+		}
+
+		if (is_rf_field_off() || m_initiator_state.load() == initiator_target_state::card_lost)
+		{
+			build_status_response(res, status::timeout);
+		}
+		else if (is_pcsc)
+		{
+			const auto st = pcsc->get_card_status(false);
+			if (!st.present)
+			{
+				build_status_response(res, status::timeout);
+			}
+			else if (st.is_type_b || st.is_felica || !is_tcl_active(st) ||
+			         !ats_supports_br(m_exec_card_info.ats, payload[2], payload[3]))
+			{
+				// RC-S620/S: InPSL returns 0x27 (context_error) unless T=CL is active and ATS TA1 supports the requested rates
+				build_status_response(res, status::context_error);
+			}
+			else
+			{
+				{
+					std::lock_guard sw_lock(m_sw_state_mutex);
+					if (payload[2] >= 0x01)
+					{
+						const usz base = static_cast<usz>(payload[2] - 1) * 3;
+						write_register_value(0x6308, m_rf_analog_14443_4[base]);     // CIU_RxThreshold
+						write_register_value(0x6314, m_rf_analog_14443_4[base + 1]); // CIU_ModWidth
+						write_register_value(0x630C, m_rf_analog_14443_4[base + 2]); // CIU_MifNFC
+					}
+					m_tg1_br.release(payload[2]);
+				}
+				build_response({res, static_cast<u8>(status::success)});
+			}
 		}
 		else
 		{
-			build_response({res, static_cast<u8>(status::context_error)});
+			// RC-S620/S: InPSL returns 0x27 (context_error) on MIFARE Classic and Ultralight
+			build_status_response(res, status::context_error);
 		}
 		break;
 	}
 	case command_code::in_atr:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.6 InATR (0x50)
-		// Activates a target previously found by InListPassiveTarget in passive mode using ATR_REQ.
-		//
-		// Requires further hardware implementation (RF P2P DEP ATR activation)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 3 to 61 bytes
-		//   Data:   [0] 0x50 (Command Code)
-		//           [1] Tg: Target logical number
-		//           [2] Next: Bitmask (Bit 0: NFCID3i, Bit 1: Gi)
-		//           [3..n] NFCID3i (10B, optional), Gi (0..48B, optional)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 17 to 64 bytes (success) or 2 bytes (failure)
-		//   Data:   [0] 0x51 (Response Code)
-		//           [1] Status: 0x00 = Success, 0x01 = Timeout, 0x27 = Unknown target
-		//           [2..11] NFCID3t: 10 bytes target NFCID3
-		//           [12] DIDt, [13] BSt, [14] BRt, [15] TO, [16] PPt, [17..m] Gt
-		// -------------------------------------------------------------------------
-		if (payload.size() < 3 || payload[1] < 0x01 || payload[1] > 0x02 || (payload[2] & 0xFC) != 0)
+		// RC-S620/S: Mode 6 only; any Tg != 0x01 returns 0x27; ignores reserved upper bits of Next
+		if (m_mode.load() != operating_mode::initiator || payload.size() < 3)
 		{
-			build_response(); // Syntax error: missing parameters, invalid Tg, or RFU bits set in Next
+			build_response();
 			break;
 		}
 
 		const u8 atr_next = payload[2];
-		const usz atr_min_len = 3 + ((atr_next & 0x01) ? 10 : 0);
-		if (payload.size() < atr_min_len || payload.size() > atr_min_len + 48)
+		const usz atr_min_len = usz{3} + ((atr_next & 0x01) ? 10u : 0u);
+		const usz atr_max_len = atr_min_len + ((atr_next & 0x02) ? 48u : 0u);
+		if (payload.size() < atr_min_len || payload.size() > atr_max_len)
 		{
-			build_response(); // Syntax error: incorrect command length
+			build_response();
 			break;
 		}
 
-		if (card_tapped && m_initiator_state != initiator_target_state::released && payload[1] == 0x01)
+		if (m_initiator_state.load() == initiator_target_state::released || payload[1] != 0x01)
 		{
-			m_initiator_state = initiator_target_state::selected;
-			build_response({
-				res,
-				static_cast<u8>(status::success),
-				0x01, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // NFCID3t (10B)
-				0x00,                                                       // DIDt
-				0x00,                                                       // BSt
-				0x00,                                                       // BRt
-				0x0E,                                                       // TO
-				0x00                                                        // PPt
-			});
+			build_status_response(res, status::context_error);
+			break;
 		}
-		else
-		{
-			build_response({res, static_cast<u8>(status::context_error)});
-		}
+
+		build_status_response(res, status::timeout);
 		break;
 	}
 	case command_code::in_release:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.11 InRelease (0x52)
-		// Releases target(s) and erases their context from PN532 internal memory.
-		// Sends HLTA / HLTB / DESELECT / RLS_REQ and switches off RF field if no more targets.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x52 (Command Code)
-		//           [1] Tg: Target logical number (0x00 = all targets, 0x01..0x02 = specific)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x53 (Response Code)
-		//           [1] Status: 0x00 = Success
-		// -------------------------------------------------------------------------
-		if (payload.size() != 2 || payload[1] > 0x02)
+		// RC-S620/S: Mode 6 only, strictly 3B [0x52][0x01][Tg] -> 4B [D5][53][01][Status];
+		// releasing Tg=0x01 clears NbTg to 0x00 while keeping Mode=0x06.
+		if (m_mode.load() != operating_mode::initiator || payload.size() != 3 || payload[1] != 0x01)
 		{
-			build_response(); // Syntax error: incorrect length or invalid Tg
+			build_response();
 			break;
 		}
 
-		reset_target_state();
-		build_response({res, static_cast<u8>(status::success)});
+		if (payload[2] != 0x01 || m_initiator_state.load() == initiator_target_state::released)
+		{
+			m_last_error.release(static_cast<u8>(status::context_error));
+			build_response({res, 0x01, static_cast<u8>(status::context_error)});
+			break;
+		}
+
+		clear_target_session();
+		release_target_preserving_type(pcsc, is_pcsc);
+		build_response({res, 0x01, static_cast<u8>(status::success)});
 		break;
 	}
 	case command_code::in_select:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.12 InSelect (0x54)
-		// Re-selects a previously deselected target.
-		// Sends WUPA/SELECT for Type A, WUPB/ATTRIB for Type B, or WUP_REQ for DEP.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x54 (Command Code)
-		//           [1] Tg: Target logical number (1 or 2)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x55 (Response Code)
-		//           [1] Status: 0x00 = Success, 0x27 = Context error / unknown target
-		// -------------------------------------------------------------------------
-		if (payload.size() != 2 || payload[1] < 0x01 || payload[1] > 0x02)
+		// Re-selects a deselected or timed-out PC/SC target with RF ON (verifies card presence & UID per PN533 §8.4.13)
+		if (is_pcsc && !is_active_pcsc_target_present())
 		{
-			build_response(); // Syntax error: incorrect length or invalid Tg (must be 1 or 2)
+			finish_target_timeout(res, pcsc);
 			break;
 		}
 
-		if (card_tapped && m_initiator_state != initiator_target_state::released)
-		{
-			m_initiator_state = initiator_target_state::selected;
-			build_response({res, static_cast<u8>(status::success)});
-		}
-		else
-		{
-			build_response({res, static_cast<u8>(status::context_error)});
-		}
-		break;
-	}
-	case command_code::in_jump_for_dep:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.3 InJumpForDEP (0x56)
-		// Activates a target in active or passive mode directly for DEP exchanges.
-		// Handles RF collision resolution and ATR_REQ/ATR_RES internally.
-		//
-		// Requires further hardware implementation (RF P2P DEP Initiator activation)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 4 to 67 bytes
-		//   Data:   [0] 0x56 (Command Code)
-		//           [1] ActPass: 0x00=Passive mode, 0x01=Active mode
-		//           [2] BR: Baud Rate (0x00=106k, 0x01=212k, 0x02=424k)
-		//           [3] Next: Bitmask (Bit 0: PassiveInitiatorData, Bit 1: NFCID3i, Bit 2: Gi)
-		//           [4..n] Optional parameters:
-		//                    PassiveInitiatorData (4B ID or 5B Polling request payload)
-		//                    NFCID3i (10B initiator identifier)
-		//                    Gi (0..48B general bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 18 to 65 bytes (success) or 2 bytes (failure)
-		//   Data:   [0] 0x57 (Response Code)
-		//           [1] Status: 0x00 = Success, 0x01 = Timeout
-		//           [2] Tg: Logical target number (0x01)
-		//           [3..12] NFCID3t: 10 bytes target NFCID3
-		//           [13] DIDt, [14] BSt, [15] BRt, [16] TO, [17] PPt, [18..m] Gt
-		// -------------------------------------------------------------------------
-		if (payload.size() < 4)
-		{
-			build_response(); // Syntax error: missing parameters
-			break;
-		}
-
-		const u8 dep_act_pass = payload[1];
-		const u8 dep_br = payload[2];
-		const u8 dep_next = payload[3];
-
-		// UM0701-02 §7.3.3: ActPass <= 1, BR <= 2, Next RFU bits 7..3 must be 0
-		if (dep_act_pass > 0x01 || dep_br > 0x02 || (dep_next & 0xF8) != 0)
-		{
-			build_response(); // Syntax error: invalid ActPass/BR or RFU bits set in Next
-			break;
-		}
-
-		// In passive 212/424 kbps mode, PassiveInitiatorData is mandatory
-		if (dep_act_pass == 0x00 && dep_br > 0 && !(dep_next & 0x01))
-		{
-			build_response(); // Syntax error: PassiveInitiatorData mandatory in passive 212/424k
-			break;
-		}
-
-		usz dep_expected_len = 4;
-		if (dep_next & 0x01)
-		{
-			const usz pid_len = (dep_br == 0) ? 4 : 5;
-			dep_expected_len += pid_len;
-
-			if (dep_br > 0)
-			{
-				if (payload.size() < dep_expected_len)
-				{
-					build_response();
-					break;
-				}
-				const u8 tsn = payload[8]; // payload[4..8] is PassiveInitiatorData
-				if (tsn != 0x00 && tsn != 0x01 && tsn != 0x03 && tsn != 0x07 && tsn != 0x0F)
-				{
-					build_response(); // Syntax error: bad TSN
-					break;
-				}
-			}
-		}
-
-		if (dep_next & 0x02)
-		{
-			dep_expected_len += 10; // NFCID3i
-		}
-
-		if (payload.size() < dep_expected_len || payload.size() > dep_expected_len + 48)
-		{
-			build_response(); // Syntax error: incorrect command length
-			break;
-		}
-
-		if (card_tapped)
-		{
-			m_initiator_state = initiator_target_state::selected;
-			build_response({
-				res,
-				static_cast<u8>(status::success),
-				0x01,                                                       // Tg
-				0x01, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // NFCID3t (10B)
-				0x00,                                                       // DIDt
-				0x00,                                                       // BSt
-				0x00,                                                       // BRt
-				0x0E,                                                       // TO
-				0x00                                                        // PPt
-			});
-		}
-		else
-		{
-			build_response({res, static_cast<u8>(status::timeout)});
-		}
-		break;
-	}
-	case command_code::rf_regulation_test:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.2 RFRegulationTest (0x58)
-		// Radio regulation continuous transmission test with PRBS15 pseudo-random sequence.
-		//
-		// Requires further hardware implementation (Continuous RF transmission for radio regulation testing)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x58 (Command Code)
-		//           [1] TxMode:
-		//                 Bits 2..0: TxFraming (00: Mifare, 10: FeliCa)
-		//                 Bits 6..4: TxSpeed (000: 106k, 001: 212k, 010: 424k, 011: 848k)
-		//
-		// Expected Response Frame Parameters:
-		//   This command transmits continuously and never terminates on its own; no response frame is sent.
-		// -------------------------------------------------------------------------
-		// UM0701-02 §7.3.2: TxMode Bits 6..4 TxSpeed <= 3, Bits 1..0 TxFraming (bit 0 == 0), Bits 7, 3, 2 are 0
-		if (payload.size() != 2 || (payload[1] & 0x8D) != 0 || ((payload[1] >> 4) & 0x07) > 3)
-		{
-			build_response(); // Syntax error: TxMode parameter is missing, invalid, or frame length invalid
-			break;
-		}
-
-		m_send_response = false;
-		break;
-	}
-	case command_code::in_auto_poll:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.13 InAutoPoll (0x60)
-		// Automatically polls for targets across specified types and periods.
-		// Emulates Mifare Classic 1K (SAK=0x08) or 4K (SAK=0x18) when card_tapped == true.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 4 to 18 bytes
-		//   Data:   [0] 0x60 (Command Code)
-		//           [1] PollNr: Number of polling cycles (0x01..0xFE, 0xFF=Endless)
-		//           [2] Period: Polling interval in units of 150ms (0x01..0x0F)
-		//           [3] Type 1: Mandatory first target type (0x00=Generic 106kA, 0x10=Mifare)
-		//           [4..n] Type 2..N: Optional additional target types
-		//
-		// Expected Response Frame Parameters:
-		//   Length: Variable (2 bytes if no targets found, 13 bytes for 1 Mifare target)
-		//   Data:   [0] 0x61 (Response Code)
-		//           [1] NbTg: Number of targets found (0..2)
-		//           TargetData: Type(1B) Ln(1B) Tg(1B) SENS_RES(2B) SEL_RES(1B) NFCIDLen(1B) NFCID1
-		// -------------------------------------------------------------------------
-		if (payload.size() < 4 || payload.size() > 18 || payload[1] == 0x00 || payload[2] == 0x00 || payload[2] > 0x0F)
-		{
-			build_response(); // Syntax error: missing parameters, PollNr=0, Period out of range, or >15 types
-			break;
-		}
-
-		const auto is_valid_autopoll_type = [](u8 t) {
-			switch (t)
-			{
-			case 0x00: case 0x01: case 0x02: case 0x03: case 0x04: // Generic passive
-			case 0x10: case 0x11: case 0x12:                         // Mifare / FeliCa
-			case 0x20: case 0x23:                                     // ISO/IEC 14443-4A / 4B
-			case 0x40: case 0x41: case 0x42:                         // DEP passive
-			case 0x80: case 0x81: case 0x82:                         // DEP active
-				return true;
-			default:
-				return false;
-			}
-		};
-
-		bool has_invalid_type = false;
-		for (usz i = 3; i < payload.size(); ++i)
-		{
-			if (!is_valid_autopoll_type(payload[i]))
-			{
-				has_invalid_type = true;
-				break;
-			}
-		}
-
-		if (has_invalid_type)
-		{
-			build_response(); // Syntax error: invalid Type value
-			break;
-		}
-
-		const auto card_t = card_tapped ? get_card_type(card) : card_type::unknown;
-
-		const bool polls_type_a = std::any_of(payload.begin() + 3, payload.end(), [](u8 t) {
-			return t == 0x00 || t == 0x10 || t == 0x20;
-		});
-
-		auto it_felica = std::find_if(payload.begin() + 3, payload.end(), [](u8 t) {
-			return t == 0x01 || t == 0x11 || t == 0x02 || t == 0x12;
-		});
-		const bool polls_felica = (it_felica != payload.end());
-
-		auto it_type_b = std::find_if(payload.begin() + 3, payload.end(), [](u8 t) {
-			return t == 0x03 || t == 0x23;
-		});
-		const bool polls_type_b = (it_type_b != payload.end());
-
-		auto it_dep = std::find_if(payload.begin() + 3, payload.end(), [](u8 t) {
-			return t == 0x00 || t == 0x01 || t == 0x02 ||
-				t == 0x40 || t == 0x41 || t == 0x42 ||
-				t == 0x80 || t == 0x81 || t == 0x82;
-		});
-		const bool polls_dep = (it_dep != payload.end());
-
-		if (card_tapped && polls_type_a && (card_t == card_type::mifare_classic || card_t == card_type::mifare_ultralight || card_t == card_type::iso14443_4))
-		{
-			reset_card_session(); // Reset Crypto1/auth state for new card activation (real PN532 resets implicitly during anti-collision)
-			m_initiator_state = initiator_target_state::selected;
-			const auto uid_bytes = get_card_uid_bytes(card);
-			const bool is_4k = is_4k_card(card);
-
-			if (card_t == card_type::iso14443_4)
-			{
-				// ISO/IEC 14443-4 Type A (e.g. MIFARE DESFire)
-				// UM0701-02 §7.3.13 Page 145: AutoPollTargetData for ISO14443-4 is identical to TargetData in §7.3.5
-				const std::array<u8, 6> ats = {0x06, 0x75, 0x77, 0x81, 0x02, 0x80};
-				const u8 nfcid_len = static_cast<u8>(uid_bytes.size());
-				const u8 ln = static_cast<u8>(1 + 2 + 1 + 1 + nfcid_len + ats.size()); // Tg + SENS_RES + SEL_RES + NFCIDLen + UID + ATS
-
-				std::vector<u8> resp = {
-					res,
-					0x01,       // NbTg: 1 target found
-					0x20,       // Type 1: ISO/IEC 14443-4 Type A
-					ln,         // Ln 1: Length of AutoPollTargetData
-					0x01,       // Logical Number Tg = 1
-					0x44, 0x03, // SENS_RES (ATQA) on wire
-					0x20,       // SEL_RES (SAK: ISO/IEC 14443-4 PICC)
-					nfcid_len   // NFCID1 length
-				};
-				resp.insert(resp.end(), uid_bytes.begin(), uid_bytes.end());
-				resp.insert(resp.end(), ats.begin(), ats.end());
-				build_response(resp);
-			}
-			else
-			{
-				const u8 sak = (card_t == card_type::mifare_ultralight) ? 0x00 : (is_4k ? 0x18 : 0x08);
-				const u8 atqa_byte0 = (card_t == card_type::mifare_ultralight) ? 0x44 : (is_4k ? 0x02 : 0x04);
-				const u8 atqa_byte1 = 0x00;
-				const u8 nfcid_len = static_cast<u8>(uid_bytes.size());
-				const u8 ln = static_cast<u8>(1 + 2 + 1 + 1 + nfcid_len); // Tg(1B) + SENS_RES(2B) + SEL_RES(1B) + NFCIDLength(1B) + UID
-
-				std::vector<u8> resp = {
-					res,
-					0x01,                   // NbTg: 1 target found
-					0x10,                   // Type 1: Mifare
-					ln,                     // Ln 1: Length of AutoPollTargetData
-					0x01,                   // Logical Number Tg = 1
-					atqa_byte0, atqa_byte1, // SENS_RES (ATQA) on wire: 04 00 / 02 00 / 44 00 (UM0701-02 Page 150)
-					sak,                    // SEL_RES (SAK)
-					nfcid_len               // NFCID1 length (4 or 7 bytes)
-				};
-				resp.insert(resp.end(), uid_bytes.begin(), uid_bytes.end());
-				build_response(resp);
-			}
-		}
-		else if (card_tapped && polls_felica && card_t == card_type::felica)
-		{
-			reset_card_session();
-			m_initiator_state = initiator_target_state::selected;
-
-			const u8 felica_type = (*it_felica == 0x02 || *it_felica == 0x12) ? 0x12 : 0x11;
-			std::array<u8, 8> idm = {0x01, 0x01, 0x06, 0x01, 0x67, 0x02, 0xA5, 0x15};
-			std::array<u8, 8> pmm = {0x03, 0x00, 0x4B, 0x02, 0x4F, 0x49, 0x8A, 0x8A};
-			if (card.size() >= 16)
-			{
-				std::memcpy(idm.data(), card.data(), 8);
-				std::memcpy(pmm.data(), card.data() + 8, 8);
-			}
-
-			// UM0701-02 §7.3.13 Page 145 & 149: AutoPollTargetData for FeliCa
-			// [Tg(1B)] [POL_RES length(1B)] [0x01] [NFCID2t(8B)] [Pad(8B)] (19 bytes total)
-			std::vector<u8> resp = {
-				res,
-				0x01,         // NbTg: 1 target found
-				felica_type,  // Type 1: 0x11 (212 kbps) or 0x12 (424 kbps)
-				0x13,         // Ln 1: 19 bytes of AutoPollTargetData
-				0x01,         // Logical Number Tg = 1
-				0x12,         // POL_RES length = 18 bytes
-				0x01          // Response code
-			};
-			resp.insert(resp.end(), idm.begin(), idm.end());
-			resp.insert(resp.end(), pmm.begin(), pmm.end());
-			build_response(resp);
-		}
-		else if (card_tapped && polls_type_b && card_t == card_type::iso14443_3b)
-		{
-			reset_card_session();
-			m_initiator_state = initiator_target_state::selected;
-
-			const auto uid = get_card_uid(card);
-			const u8 type_b_type = 0x23; // UM0701-02 §7.3.13 Page 144: Specific type for ISO/IEC 14443-4B
-			const u8 ln = 15;            // Tg(1B) + ATQB(12B) + ATTRIB_RES len(1B) + ATTRIB_RES(1B)
-
-			// UM0701-02 §7.3.13 Page 145: Non-DEP AutoPollTargetData is identical to TargetData in §7.3.5
-			std::vector<u8> resp = {
-				res,
-				0x01,        // NbTg: 1 target found
-				type_b_type, // Type 1: 0x23 (Passive 106 kbps ISO/IEC 14443-4B)
-				ln,          // Ln 1: 15 bytes
-				0x01,        // Logical Number Tg = 1
-				0x50         // ATQB header
-			};
-			resp.insert(resp.end(), uid.begin(), uid.end());     // PUPI (4B)
-			resp.insert(resp.end(), {0x00, 0x00, 0x00, 0x00}); // Application Data (4B)
-			resp.insert(resp.end(), {0x00, 0x81, 0x71});       // Protocol Info (3B)
-			resp.push_back(0x01);                              // ATTRIB_RES length
-			resp.push_back(0x01);                              // ATTRIB_RES
-			build_response(resp);
-		}
-		else if (card_tapped && polls_dep && card_t == card_type::nfcip_dep)
-		{
-			reset_card_session();
-			m_initiator_state = initiator_target_state::selected;
-
-			// UM0701-02 §7.3.13 Page 145: Generic types (0x00, 0x01, 0x02) map to specific DEP types (0x40, 0x41, 0x42)
-			u8 dep_type = 0x40;
-			if (it_dep != payload.end())
-			{
-				if (*it_dep == 0x01)
-				{
-					dep_type = 0x41;
-				}
-				else if (*it_dep == 0x02)
-				{
-					dep_type = 0x42;
-				}
-				else if (*it_dep != 0x00)
-				{
-					dep_type = *it_dep;
-				}
-			}
-
-			// UM0701-02 §7.3.13 Page 145 & 150:
-			// For DEP compliant passive targets, AutoPollTargetData is a concatenation of
-			// InListPassiveTarget (§7.3.5) and InATR (§7.3.6):
-			// Tg(1B) + SENS_RES(2B) + SEL_RES(1B) + NFCIDLength(1B) + NFCID1(4B) +
-			// NFCID3t(10B) + DIDt(1B) + BSt(1B) + BRt(1B) + TO(1B) + PPt(1B)
-			// Total length = 1 + 2 + 1 + 1 + 4 + 10 + 1 + 1 + 1 + 1 + 1 = 24 (0x18) bytes.
-			const auto uid = get_card_uid(card);
-			const std::array<u8, 10> nfcid3t = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99};
-			const u8 ln = 0x18; // 24 bytes
-
-			std::vector<u8> resp = {
-				res,
-				0x01,       // NbTg: 1 target found
-				dep_type,   // Type 1: DEP type (e.g. 0x40)
-				ln,         // Ln 1: 24 bytes
-				0x01,       // Logical Number Tg = 1
-				0x00, 0x08, // SENS_RES (NFCIP-1 DEP 106 kbps passive target)
-				0x40,       // SEL_RES (NFC Forum / ISO 18092 DEP mode)
-				0x04        // NFCID1 length: 4 bytes
-			};
-			resp.insert(resp.end(), uid.begin(), uid.end());         // NFCID1t (4B)
-			resp.insert(resp.end(), nfcid3t.begin(), nfcid3t.end()); // NFCID3t (10B)
-			resp.push_back(0x00);                                    // DIDt
-			resp.push_back(0x00);                                    // BSt
-			resp.push_back(0x00);                                    // BRt
-			resp.push_back(0x09);                                    // TO
-			resp.push_back(0x01);                                    // PPt
-			build_response(resp);
-		}
-		else
-		{
-			build_response({res, 0x00}); // No targets found
-		}
-		break;
-	}
-	case command_code::tg_get_data:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.16 TgGetData (0x86)
-		// Target mode: retrieves data received from initiator (DEP or ISO14443-4 PICC).
-		// Automatically handles supervisory frames (S(TO)REQ / S(WTX)) to prevent timeouts.
-		//
-		// Requires further hardware implementation (Target mode RF reception of DEP / ISO/IEC 14443-4 data)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x86 (Command Code)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 to 264 bytes
-		//   Data:   [0] 0x87 (Response Code)
-		//           [1] Status: Bit 7=NAD present, Bit 6=MI (chaining), Bits 0..5=Error code
-		//           [2..n] DataIn: Received payload bytes (up to 262 bytes)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 1)
-		{
-			build_response(); // Syntax error: TgGetData accepts no parameters
-			break;
-		}
-
+		m_initiator_state.release(initiator_target_state::selected);
 		build_response({res, static_cast<u8>(status::success)});
-		break;
-	}
-	case command_code::tg_get_initiator_command:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.19 TgGetInitiatorCommand (0x88)
-		// Target mode: retrieves raw RF command packet directly from the initiator.
-		// (Counterpart of InCommunicateThru on initiator side; no protocol handling).
-		//
-		// Requires further hardware implementation (Raw Target RF reception from external Initiator)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x88 (Command Code)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 to 264 bytes
-		//   Data:   [0] 0x89 (Response Code)
-		//           [1] Status: 0x00 = Success, Error code on failure
-		//           [2..n] InCommand: Raw command bytes received from initiator (CRC stripped)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 1)
-		{
-			build_response(); // Syntax error: TgGetInitiatorCommand accepts no parameters
-			break;
-		}
-
-		build_response({res, static_cast<u8>(status::success)});
-		break;
-	}
-	case command_code::tg_get_target_status:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.21 TgGetTargetStatus (0x8A)
-		// Queries the current target state (IDLE, ACTIVATED, DESELECTED, RELEASED) and baud rate.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 byte
-		//   Data:   [0] 0x8A (Command Code)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 3 bytes
-		//   Data:   [0] 0x8B (Response Code)
-		//           [1] State:
-		//                 0x00: TG_IDLE / TG_RELEASED
-		//                 0x01: TG_ACTIVATED (NFCIP-1 target activated)
-		//                 0x02: TG_DESELECTED
-		//                 0x80: PICC_RELEASED (ISO14443-4 PICC released)
-		//                 0x81: PICC_ACTIVATED (ISO14443-4 PICC activated)
-		//                 0x82: PICC_DESELECTED
-		//           [2] BRit: Baud rate in TG_ACTIVATED state:
-		//                 Bits 6..4: Initiator speed (000:106k, 001:212k, 010:424k)
-		//                 Bits 2..0: Target speed (000:106k, 001:212k, 010:424k)
-		// -------------------------------------------------------------------------
-		if (payload.size() != 1)
-		{
-			build_response(); // Syntax error: TgGetTargetStatus accepts no parameters
-			break;
-		}
-
-		tg_get_target_status_response resp{};
-		resp.state = m_target_state;
-		resp.brit = 0x00;
-		build_response(to_bytes(resp));
 		break;
 	}
 	case command_code::tg_init_as_target:
 	{
-		// -------------------------------------------------------------------------
-		// 7.3.14 TgInitAsTarget (0x8C)
-		// Configures the PN532 as a target (DEP, ISO14443-4 PICC, or FeliCa target).
-		// Activates hardware AutoColl to handle polling and anti-collision automatically
-		// until the first valid command frame is received.
-		//
-		// Requires further hardware implementation (RF Target / PICC AutoColl emulation for ISO/IEC 18092 DEP, ISO/IEC 14443-4 PICC, FeliCa)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 37 to 132 bytes
-		//   Data:   [0] 0x8C (Command Code)
-		//           [1] Mode: Bit 0=PassiveOnly, Bit 1=DEPOnly, Bit 2=PICCOnly
-		//           [2..7] MifareParams (6B): SENS_RES (2B), NFCID1t (3B), SEL_RES (1B)
-		//           [8..25] FeliCaParams (18B): NFCID2t (8B), PAD (8B), SystemCode (2B)
-		//           [26..35] NFCID3t (10B): Target NFCID3 for ATR_RES
-		//           [36] LEN_Gt, [37..] Gt: General bytes (max 47 bytes)
-		//           [..] LEN_Tk, [..] Tk: Historical bytes for ATS (max 48 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: Variable (at least 3 bytes)
-		//   Data:   [0] 0x8D (Response Code)
-		//           [1] Mode:
-		//                 Bits 1..0: Framing (00:Mifare, 01:Active, 10:FeliCa)
-		//                 Bit 2: DEP target activated
-		//                 Bit 3: ISO14443-4 PICC activated
-		//                 Bits 6..4: Baud rate (000:106k, 001:212k, 010:424k)
-		//           [2..n] InitiatorCommand: First frame received from Initiator (e.g. ATR_REQ, RATS)
-		// -------------------------------------------------------------------------
-		// UM0701-02 §7.3.14: Validate minimum length and parameters
-		// Minimum: 1B Cmd + 1B Mode + 6B MifareParams + 18B FeliCaParams + 10B NFCID3t + 1B LEN_Gt + 1B LEN_Tk = 38
-		if (payload.size() < 38)
+		// RC-S620/S §8.2.7 TgInitTarget (0x8C):
+		// [0x8C][Mode][MifareParams(6B)][212/424kParams(18B)][NFCID3t(10B)][Gt(0..47B)] (no LEN_Gt / LEN_Tk)
+		// Rejected in Mode 6 (Initiator active).
+		// RC-S620/S: does not validate Mode byte (payload[1]); all values enter Mode 1.
+		if (m_mode.load() == operating_mode::initiator || payload.size() < 36 || payload.size() > 83)
 		{
-			build_response(); // Syntax error: incorrect command length
+			build_response();
 			break;
 		}
 
-		// DEPOnly (bit 1) and PICCOnly (bit 2) cannot both be set
-		// UM0701-02 §7.3.14: PICCOnly is set to 1 whereas fISO14443-4_PICC is set to 0 (SetParameters) -> Syntax Error
-		if (((payload[1] & 0x06) == 0x06) || (((payload[1] & 0x04) != 0) && !(m_parameters_flags & (1 << 5))))
+		// RC-S620/S: checks SENS_RES[3] high nibble == 0, popcount(low nibble) == 1, and SEL_RES == 0x40;
+		// does not reject SENS_RES b5, NFCID2t prefix, PAD, or RFU.
+		const bool valid_sens_res = (payload[3] & 0xF0) == 0 &&
+			std::popcount(static_cast<u8>(payload[3] & 0x0F)) == 1;
+		if (!valid_sens_res || payload[7] != 0x40)
 		{
-			build_response(); // Syntax error: invalid Mode combination or fISO14443-4_PICC disabled
+			build_response();
 			break;
 		}
 
+		if (m_initiator_state.load() != initiator_target_state::released)
 		{
-			const u8 len_gt = payload[36];
-			if (len_gt > 47 || payload.size() < static_cast<usz>(38 + len_gt))
-			{
-				build_response(); // Syntax error: LEN_Gt exceeds 47 bytes or data truncated
-				break;
-			}
-
-			const u8 len_tk = payload[37 + len_gt];
-			if (len_tk > 48 || payload.size() != static_cast<usz>(38 + len_gt + len_tk))
-			{
-				build_response(); // Syntax error: LEN_Tk exceeds 48 bytes or incorrect payload size
-				break;
-			}
+			reset_target_state();
 		}
-
-		if (payload[1] & 0x04) // PICCOnly requested
+		// Unpower active card session
+		if (is_pcsc)
 		{
-			m_target_state = 0x81; // PICC_ACTIVATED
-			build_response({
-				res,
-				0x08,       // Mode: 106kbps Mifare framing, ISO/IEC 14443-4 PICC activated
-				0xE0, 0x50  // Mock Initiator command: RATS (Mode ISO/IEC 14443-4)
-			});
+			pcsc->unpower_card();
 		}
-		else
 		{
-			m_target_state = 0x01; // TG_ACTIVATED (DEP)
-			// Emulate activation as DEP passive 106kbps target receiving mock ATR_REQ:
-			build_response({
-				res,
-				0x04,                                                                   // Mode: 106kbps Mifare framing, DEP target activated
-				0xD4, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, // Mock Initiator command (ATR_REQ: CMD0, CMD1, NFCID3i)
-				0x00,                                                                   // DIDi
-				0x00,                                                                   // BSi
-				0x00,                                                                   // BRi
-				0x00                                                                    // PPi
-			});
+			std::lock_guard sw_lock(m_sw_state_mutex);
+			m_mode.release(operating_mode::target_init);
+			clear_rf_field_reg_locked();
 		}
-		break;
-	}
-	case command_code::tg_set_data:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.17 TgSetData (0x8E)
-		// Target mode: transmits response data to initiator in DEP or ISO14443-4 PICC mode.
-		// Transmits complete payload in a single frame or as final frame of chained transfer.
-		//
-		// Requires further hardware implementation (Target mode RF transmission of DEP / ISO/IEC 14443-4 response data)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 to 263 bytes
-		//   Data:   [0] 0x8E (Command Code)
-		//           [1..n] DataOut: Response payload to transmit (max 262 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x8F (Response Code)
-		//           [1] Status: 0x00 = Success, Error code on failure
-		// -------------------------------------------------------------------------
-		if (payload.size() < 1 || payload.size() > 263)
-		{
-			build_response(); // Syntax error: DataOut exceeds maximum 262 data bytes
-			break;
-		}
-
-		build_response({res, static_cast<u8>(status::success)});
-		break;
-	}
-	case command_code::tg_response_to_initiator:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.20 TgResponseToInitiator (0x90)
-		// Target mode: transmits raw RF response packet directly to the initiator.
-		// (Counterpart of InCommunicateThru on target side; no protocol handling).
-		//
-		// Requires further hardware implementation (Raw Target RF transmission to external Initiator)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 to 263 bytes
-		//   Data:   [0] 0x90 (Command Code)
-		//           [1..n] TgResponse: Raw response payload (max 262 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x91 (Response Code)
-		//           [1] Status: 0x00 = Success, Error code on failure
-		// -------------------------------------------------------------------------
-		if (payload.size() < 1 || payload.size() > 263)
-		{
-			build_response(); // Syntax error: TgResponse exceeds maximum 262 data bytes
-			break;
-		}
-
-		build_response({res, static_cast<u8>(status::success)});
-		break;
-	}
-	case command_code::tg_set_general_bytes:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.15 TgSetGeneralBytes (0x92)
-		// Target mode: sets General Bytes (Gt) when fAutomaticATR_RES=0, then triggers ATR_RES.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 to 48 bytes
-		//   Data:   [0] 0x92 (Command Code)
-		//           [1..n] Gt: General bytes for ATR_RES (max 47 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x93 (Response Code)
-		//           [1] Status: 0x00 = Success
-		// -------------------------------------------------------------------------
-		if (payload.size() > 48 || m_target_state == 0x81) // Gt max length is 47 bytes; invalid in PICC mode (UM0701-02 §7.3.16)
-		{
-			build_response(); // Syntax error: Gt length exceeds 47 bytes or target activated in PICC mode
-			break;
-		}
-
-		build_response({res, static_cast<u8>(status::success)});
-		break;
-	}
-	case command_code::tg_set_meta_data:
-	{
-		// -------------------------------------------------------------------------
-		// 7.3.18 TgSetMetaData (0x94)
-		// Target mode: transmits intermediate chained packet (>262B) with More Information (MI)=1.
-		// Only supported in DEP mode.
-		//
-		// Requires further hardware implementation (Target RF DEP chained packet transmission with More Information bit)
-		//
-		// Expected Request Frame Parameters:
-		//   Length: 1 to 263 bytes
-		//   Data:   [0] 0x94 (Command Code)
-		//           [1..n] DataOut: Chained packet payload (max 262 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: 2 bytes
-		//   Data:   [0] 0x95 (Response Code)
-		//           [1] Status: 0x00 = Success
-		// -------------------------------------------------------------------------
-		if (payload.size() < 1 || payload.size() > 263 || m_target_state == 0x81)
-		{
-			build_response(); // Syntax error: DataOut exceeds maximum 262 data bytes or target activated in PICC mode (UM0701-02 §7.3.18)
-			break;
-		}
-
-		build_response({res, static_cast<u8>(status::success)});
+		m_exec_response.clear();
 		break;
 	}
 	case command_code::communicate_thru_ex:
 	{
-		// -------------------------------------------------------------------------
-		// Sony RC-S620/S Section 8.2.11 CommunicateThruEX (0xA0)
-		// Direct RF raw transceiver data exchange extension for FeliCa (212/424 kbps).
-		//
-		// Transmits DataOut directly as an RF command packet to the Target at 212/424 kbps,
-		// and returns the received RF response packet as DataIn to the host controller.
-		//
-		// Expected Request Frame Parameters:
-		//   Length: >= 3 bytes (up to 258 bytes in normal/extended frame)
-		//   Data:   [0]    0xA0 (Command Code)
-		//           [1..2] Timeout (2 bytes, little-endian, unit: 0.5 ms)
-		//           [3..n] DataOut: Command data sent to Target (0 to 255 bytes)
-		//
-		// Expected Response Frame Parameters:
-		//   Length: >= 2 bytes
-		//   Data:   [0]    0xA1 (Response Code)
-		//           [1]    Status: RF transaction status
-		//                  0x00 = Success (正常終了)
-		//                  0x01 = Timeout (RF 通信中にタイムアウトエラーが発生)
-		//                  0x02 = CRC Error (RF 通信中にCRC エラーが発生)
-		//                  0x0D = Temperature anomaly (温度異常が発生)
-		//                  0x31 = Target mode RF error (Target モードでRF 通信中にRF エラー)
-		//                  0x35 = Response length exceeded (受信RF レスポンスがデータ長より大きい)
-		//           [2..m] DataIn: Response data received from Target (0 to 255 bytes)
-		// -------------------------------------------------------------------------
+		// RC-S620/S §8.2.11: CommunicateThruEX (0xA0) supports both FeliCa and Type A (UL/NTAG/MIFARE Classic)
+		// with parity to InCommunicateThru (0x42), plus 2B LE Timeout (0.5 ms/tick) and single RF transaction (ignores MaxRtyCOM).
 		if (payload.size() < 3 || payload.size() > 258)
 		{
-			build_response(); // Syntax error: missing Timeout parameter or DataOut exceeds 255 bytes
+			build_response();
+			break;
+		}
+
+		// RC-S620/S §8.2.11: requires Mode 6 only; FeliCa remains usable after InDeselect/InRelease
+		if (m_mode.load() != operating_mode::initiator)
+		{
+			build_response();
 			break;
 		}
 
 		const u16 timeout = read_from_ptr<le_t<u16>>(payload, 1);
-		[[maybe_unused]] const std::span<const u8> data_out = payload.subspan(3);
+		const std::span<const u8> data_out = payload.subspan(3);
 
-		if (timeout == 0x0000)
+		if (!prepare_raw_rf_exchange(data_out, false))
 		{
-			// RC-S620/S §8.2.11 Page 62: When Timeout is 0000h, RF reception is skipped and Status 0x01 (Timeout) is returned immediately.
-			build_response({res, static_cast<u8>(status::timeout)});
 			break;
 		}
 
-		// CommunicateThruEX is dedicated to 212/424 kbps FeliCa (ISO/IEC 18092 / JIS X 6319-4) communication.
-		// If no card is tapped or the tapped card is not FeliCa (e.g. MIFARE Classic 1K/4K operates on
-		// ISO/IEC 14443 Type A 106 kbps), the RF communication receives no response, resulting in a timeout.
-		if (!card_tapped || get_card_type(card) != card_type::felica)
-		{
-			build_response({res, static_cast<u8>(status::timeout)});
-			break;
-		}
-
-		// Future implementation: process FeliCa command packet in data_out and return RF response in DataIn.
-		build_response({res, static_cast<u8>(status::success)});
+		exec_raw_rf_exchange(data_out, false, timeout == 0x0000);
 		break;
 	}
 	default:
 	{
-		usio_log.error("Unhandled NFC reader command: 0x%02X", static_cast<u8>(command));
-		build_response(); // Respond with an error frame
+		nfc_log.error("NFC: Unhandled reader command: 0x%02X", static_cast<u8>(command));
+		build_response();
 		break;
 	}
 	}
-
-	m_send_ack = true;
-	m_send_response = !m_response.empty();
+	return false;
 }
