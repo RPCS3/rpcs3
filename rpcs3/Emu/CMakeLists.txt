@@ -175,6 +175,8 @@ if(WIN32)
     target_sources(rpcs3_emu PRIVATE
         Audio/XAudio2/XAudio2Backend.cpp
         Audio/XAudio2/xaudio2_enumerator.cpp
+        Audio/WindowsSpatial/SpatialAudioBackend.cpp
+        Audio/WindowsSpatial/spatial_enumerator.cpp
         Audio/win_audio_enumerator.cpp
         Audio/win_endpoint_notifier.cpp
     )

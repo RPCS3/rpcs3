@@ -1127,6 +1127,7 @@ QString emu_settings::GetLocalizedSetting(const QString& original, emu_settings_
 		case audio_renderer::null: return tr("Disable Audio Output", "Audio renderer");
 #ifdef _WIN32
 		case audio_renderer::xaudio: return tr("XAudio2", "Audio renderer");
+		case audio_renderer::spatial: return tr("Windows Spatial Audio", "Audio renderer");
 #endif
 		case audio_renderer::cubeb: return tr("Cubeb", "Audio renderer");
 #ifdef HAVE_FAUDIO

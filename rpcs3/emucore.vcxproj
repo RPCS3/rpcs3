@@ -112,6 +112,8 @@
     <ClCompile Include="Emu\Audio\AudioBackend.cpp" />
     <ClCompile Include="Emu\Audio\win_audio_enumerator.cpp" />
     <ClCompile Include="Emu\Audio\win_endpoint_notifier.cpp" />
+    <ClCompile Include="Emu\Audio\WindowsSpatial\SpatialAudioBackend.cpp" />
+    <ClCompile Include="Emu\Audio\WindowsSpatial\spatial_enumerator.cpp" />
     <ClCompile Include="Emu\Io\interception.cpp" />
     <ClCompile Include="Emu\Io\KeyboardHandler.cpp" />
     <ClCompile Include="Emu\Io\mouse_config.cpp" />
@@ -966,6 +968,9 @@
     <ClInclude Include="Emu\Audio\AudioBackend.h" />
     <ClInclude Include="Emu\Audio\win_audio_enumerator.h" />
     <ClInclude Include="Emu\Audio\win_endpoint_notifier.h" />
+    <ClInclude Include="Emu\Audio\WindowsSpatial\SpatialAudioBackend.h" />
+    <ClInclude Include="Emu\Audio\WindowsSpatial\spatial_enumerator.h" />
+    <ClInclude Include="Emu\Audio\WindowsSpatial\spatial_util.h" />
     <ClInclude Include="Emu\Audio\Null\NullAudioBackend.h" />
     <ClInclude Include="Emu\Audio\Null\null_enumerator.h" />
     <ClInclude Include="Emu\Cell\Common.h" />
