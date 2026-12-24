@@ -44,7 +44,7 @@ public:
 
 private:
 	// Windows 10 1703
-	static constexpr int MIN_OS_BUILD = 15063;
+	static constexpr u32 MIN_OS_BUILD = 15063;
 
 	Microsoft::WRL::ComPtr<IMMDeviceEnumerator> m_device_enumerator{};
 	Microsoft::WRL::ComPtr<ISpatialAudioClient> m_spatial_client{};
@@ -76,5 +76,5 @@ private:
 	void CloseUnlocked();
 	void RenderLoop();
 	void FillAudioObjects(UINT32 frames);
-	void ReportError(HRESULT error) noexcept;
+	void RequestReset() noexcept;
 };

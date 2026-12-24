@@ -260,7 +260,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	}
 
 	Microsoft::WRL::ComPtr<IMMDevice> device{};
-	if (HRESULT hr = m_device_enumerator->GetDevice(utf8_to_wchar(use_default_device ? selected_dev_id : std::string(dev_id)).c_str(), &device); FAILED(hr))
+	if (HRESULT hr = m_device_enumerator->GetDevice(utf8_to_wchar(use_default_device ? selected_dev_id : dev_id).c_str(), &device); FAILED(hr))
 	{
 		SpatialAudio.error("GetDevice() failed: %s", spatial_hresult{hr});
 		return false;
@@ -345,9 +345,9 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 		return false;
 	}
 
-	if (m_native_mask == AudioObjectType_None)
+	if (count_native_static_objects(m_native_mask) == 0)
 	{
-		SpatialAudio.error("Windows Spatial Audio is not enabled for this device. Select a spatial sound format (e.g. 'Windows Sonic for Headphones') in the Windows sound settings of the device.");
+		SpatialAudio.error("Windows Spatial Audio is not available for this device. Select a spatial sound provider (e.g. 'Windows Sonic for Headphones') in the Windows sound settings of the device.");
 		m_spatial_client = nullptr;
 		return false;
 	}
@@ -382,7 +382,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 
 	if (HRESULT hr = m_spatial_client->GetMaxFrameCount(&object_format, &m_max_frames); FAILED(hr) || m_max_frames == 0)
 	{
-		SpatialAudio.error("GetMaxFrameCount() failed: %s", spatial_hresult{hr});
+		SpatialAudio.error("GetMaxFrameCount() failed: result=%s, max_frames=%u", spatial_hresult{hr}, m_max_frames);
 		m_object_types.clear();
 		m_spatial_client = nullptr;
 		return false;
@@ -442,7 +442,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	// Once per layout configuration change
 	if (std::string desc = fmt::format("%s, supported layout limits: %s, device: %s"
 		, m_layout, bed_mask_to_string(m_native_mask)
-		, use_default_device ? selected_dev_id : std::string(dev_id));
+		, use_default_device ? selected_dev_id : dev_id);
 		desc != m_last_logged_layout)
 	{
 		SpatialAudio.notice("Selected channel layout: %s", desc);
@@ -470,7 +470,7 @@ void SpatialAudioBackend::CloseUnlocked()
 
 	if (m_stream)
 	{
-		// The stream is already dead after ReportError()
+		// The stream is already dead after RequestReset()
 		if (!m_reset_req.observe())
 		{
 			if (HRESULT hr = m_stream->Stop(); FAILED(hr))
@@ -570,7 +570,7 @@ void SpatialAudioBackend::RenderLoop()
 	if (HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED); FAILED(hr))
 	{
 		SpatialAudio.error("CoInitializeEx() failed on the render thread: %s", spatial_hresult{hr});
-		ReportError(hr);
+		RequestReset();
 		return;
 	}
 
@@ -594,7 +594,7 @@ void SpatialAudioBackend::RenderLoop()
 				if (HRESULT hr = m_stream->Reset(); FAILED(hr))
 				{
 					SpatialAudio.error("Reset() failed: %s", spatial_hresult{hr});
-					ReportError(hr);
+					RequestReset();
 				}
 				else
 				{
@@ -622,7 +622,7 @@ void SpatialAudioBackend::RenderLoop()
 
 			if (error_count >= 5)
 			{
-				ReportError(hr);
+				RequestReset();
 			}
 
 			continue;
@@ -642,7 +642,7 @@ void SpatialAudioBackend::RenderLoop()
 		if (HRESULT hr = m_stream->EndUpdatingAudioObjects(); FAILED(hr))
 		{
 			SpatialAudio.error("EndUpdatingAudioObjects() failed: %s", spatial_hresult{hr});
-			ReportError(hr);
+			RequestReset();
 		}
 	}
 
@@ -720,7 +720,7 @@ void SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 	}
 }
 
-void SpatialAudioBackend::ReportError(HRESULT error) noexcept
+void SpatialAudioBackend::RequestReset() noexcept
 {
 	std::lock_guard lock(m_state_cb_mutex);
 
