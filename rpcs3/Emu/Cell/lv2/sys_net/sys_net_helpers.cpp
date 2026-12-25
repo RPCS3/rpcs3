@@ -289,3 +289,90 @@ void windows_poll(std::vector<pollfd>& fds, unsigned long nfds, int timeout, std
 	}
 }
 #endif
+
+std::vector<u8> make_dhcp_reply(const std::vector<u8>& request, u32 ip, u32 netmask, u32 router, u32 dns)
+{
+	// Message format from RFC 2131, options from RFC 2132
+	constexpr usz cookie_offset = 236;
+	constexpr usz options_offset = 240;
+	constexpr std::array<u8, 4> magic_cookie{99, 130, 83, 99};
+
+	constexpr u8 boot_request = 1;
+	constexpr u8 boot_reply = 2;
+
+	constexpr u8 option_pad = 0;
+	constexpr u8 option_subnet_mask = 1;
+	constexpr u8 option_router = 3;
+	constexpr u8 option_dns = 6;
+	constexpr u8 option_lease_time = 51;
+	constexpr u8 option_message_type = 53;
+	constexpr u8 option_server_id = 54;
+	constexpr u8 option_end = 255;
+
+	if (request.size() < options_offset || request[0] != boot_request || std::memcmp(&request[cookie_offset], magic_cookie.data(), magic_cookie.size()) != 0)
+	{
+		return {};
+	}
+
+	u8 message_type = 0;
+
+	for (usz i = options_offset; i + 1 < request.size() && request[i] != option_end;)
+	{
+		if (request[i] == option_pad)
+		{
+			i++;
+			continue;
+		}
+
+		const u8 size = request[i + 1];
+
+		if (request[i] == option_message_type && size == 1 && i + 2 < request.size())
+		{
+			message_type = request[i + 2];
+		}
+
+		i += 2 + size;
+	}
+
+	u8 reply_type = 0;
+
+	switch (message_type)
+	{
+	case 1: reply_type = 2; break; // DISCOVER -> OFFER
+	case 3: reply_type = 5; break; // REQUEST -> ACK
+	default: return {};
+	}
+
+	std::vector<u8> reply(options_offset);
+	reply[0] = boot_reply;
+	std::memcpy(&reply[1], &request[1], 2);    // htype, hlen
+	std::memcpy(&reply[4], &request[4], 4);    // xid
+	std::memcpy(&reply[10], &request[10], 2);  // flags
+	std::memcpy(&reply[16], &ip, 4);           // yiaddr
+	std::memcpy(&reply[20], &router, 4);       // siaddr
+	std::memcpy(&reply[28], &request[28], 16); // chaddr
+	std::memcpy(&reply[cookie_offset], magic_cookie.data(), magic_cookie.size());
+
+	const auto add_option = [&reply](u8 code, const void* data, u8 size)
+	{
+		const u8* bytes = static_cast<const u8*>(data);
+		reply.push_back(code);
+		reply.push_back(size);
+		reply.insert(reply.end(), bytes, bytes + size);
+	};
+
+	const be_t<u32> lease_time = 30u * 24 * 60 * 60; // 30 days, so the client doesn't need to renew it
+
+	add_option(option_message_type, &reply_type, 1);
+	add_option(option_server_id, &router, 4);
+	add_option(option_lease_time, &lease_time, 4);
+	add_option(option_subnet_mask, &netmask, 4);
+	add_option(option_router, &router, 4);
+	add_option(option_dns, &dns, 4);
+	reply.push_back(option_end);
+
+	// Minimum size of a BOOTP message
+	reply.resize(std::max<usz>(reply.size(), 300));
+
+	return reply;
+}

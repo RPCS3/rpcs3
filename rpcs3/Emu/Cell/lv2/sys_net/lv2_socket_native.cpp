@@ -145,6 +145,24 @@ s32 lv2_socket_native::bind(const sys_net_sockaddr& addr)
 
 	const auto* psa_in = reinterpret_cast<const sys_net_sockaddr_in*>(&addr);
 
+	// The DHCP client of the system: port 68 belongs to the host and the requests are answered by RPCS3 (see sendto),
+	// so the socket is only bound to the loopback interface
+	if (type == SYS_NET_SOCK_DGRAM && psa_in->sin_port == 68)
+	{
+		::sockaddr_in loopback_addr{};
+		loopback_addr.sin_family = AF_INET;
+		loopback_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+		if (::bind(native_socket, reinterpret_cast<struct sockaddr*>(&loopback_addr), sizeof(loopback_addr)) != 0)
+		{
+			return -get_last_error(false);
+		}
+
+		is_dhcp_client = true;
+		last_bound_addr = addr;
+		return CELL_OK;
+	}
+
 	auto& nph = g_fxo->get<named_thread<np::np_handler>>();
 	u32 saddr = nph.get_bind_ip();
 	if (saddr == 0)
@@ -913,6 +931,24 @@ std::optional<std::tuple<s32, std::vector<u8>, sys_net_sockaddr>> lv2_socket_nat
 	::socklen_t native_addrlen = sizeof(native_addr);
 	std::vector<u8> res_buf(len);
 
+	if (!dhcp_replies.empty())
+	{
+		auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+		const s32 size = ::narrow<s32>(std::min<usz>(dhcp_replies.front().size(), len));
+		std::memcpy(res_buf.data(), dhcp_replies.front().data(), size);
+		native_addr.ss_family = AF_INET;
+		(reinterpret_cast<::sockaddr_in*>(&native_addr))->sin_port = std::bit_cast<u16, be_t<u16>>(67);
+		(reinterpret_cast<::sockaddr_in*>(&native_addr))->sin_addr.s_addr = nph.get_default_route();
+		const auto sn_addr = native_addr_to_sys_net_addr(native_addr);
+
+		if (!(flags & SYS_NET_MSG_PEEK))
+		{
+			dhcp_replies.pop();
+		}
+
+		return {{size, res_buf, sn_addr}};
+	}
+
 	auto& dnshook = g_fxo->get<np::dnshook>();
 	if (dnshook.is_dns(lv2_id) && dnshook.is_dns_queue(lv2_id))
 	{
@@ -981,6 +1017,24 @@ std::optional<s32> lv2_socket_native::sendto(s32 flags, const std::vector<u8>& b
 	if (is_lock)
 	{
 		lock.lock();
+	}
+
+	if (is_dhcp_client && opt_sn_addr && reinterpret_cast<const sys_net_sockaddr_in*>(&*opt_sn_addr)->sin_port == 67)
+	{
+		auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+
+		if (nph.get_net_status())
+		{
+			auto reply = make_dhcp_reply(buf, nph.get_local_ip_addr(), nph.get_netmask(), nph.get_default_route(), nph.get_dns_ip());
+
+			if (!reply.empty())
+			{
+				sys_net.notice("[Native] Answering a DHCP request of socket %d", lv2_id);
+				dhcp_replies.push(std::move(reply));
+			}
+		}
+
+		return {::narrow<s32>(buf.size())};
 	}
 
 	int native_flags                       = 0;
@@ -1155,6 +1209,17 @@ s32 lv2_socket_native::shutdown(s32 how)
 
 void lv2_socket_native::poll(sys_net_pollfd& sn_pfd, pollfd& native_pfd)
 {
+	if (sn_pfd.events & SYS_NET_POLLIN)
+	{
+		std::lock_guard lock(mutex);
+
+		if (!dhcp_replies.empty())
+		{
+			sn_pfd.revents |= SYS_NET_POLLIN;
+			return;
+		}
+	}
+
 	// Check for fake packet for dns interceptions
 	auto& dnshook = g_fxo->get<np::dnshook>();
 	if (sn_pfd.events & SYS_NET_POLLIN && dnshook.is_dns(sn_pfd.fd) && dnshook.is_dns_queue(sn_pfd.fd))
@@ -1181,6 +1246,16 @@ void lv2_socket_native::poll(sys_net_pollfd& sn_pfd, pollfd& native_pfd)
 
 std::tuple<bool, bool, bool> lv2_socket_native::select(bs_t<lv2_socket::poll_t> selected, pollfd& native_pfd)
 {
+	if (selected & lv2_socket::poll_t::read)
+	{
+		std::lock_guard lock(mutex);
+
+		if (!dhcp_replies.empty())
+		{
+			return {true, false, false};
+		}
+	}
+
 	native_pfd.fd = native_socket;
 	if (selected & lv2_socket::poll_t::read)
 	{

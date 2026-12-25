@@ -67,6 +67,7 @@ enum lv2_socket_type : s32
 	SYS_NET_SOCK_DGRAM      = 2,
 	SYS_NET_SOCK_RAW        = 3,
 	SYS_NET_SOCK_DGRAM_P2P  = 6,
+	SYS_NET_SOCK_LINK = 7, // Link level socket, used by libnet for ARP
 	SYS_NET_SOCK_STREAM_P2P = 10,
 };
 

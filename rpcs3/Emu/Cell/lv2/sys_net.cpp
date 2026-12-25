@@ -114,6 +114,7 @@ void fmt_class_string<lv2_socket_type>::format(std::string& out, u64 arg)
 			case SYS_NET_SOCK_STREAM: return "STREAM";
 			case SYS_NET_SOCK_DGRAM: return "DGRAM";
 			case SYS_NET_SOCK_RAW: return "RAW";
+			case SYS_NET_SOCK_LINK: return "LINK";
 			case SYS_NET_SOCK_DGRAM_P2P: return "DGRAM-P2P";
 			case SYS_NET_SOCK_STREAM_P2P: return "STREAM-P2P";
 			}
@@ -295,7 +296,8 @@ std::function<void(void*)> lv2_socket::load(utils::serial& ar)
 		sock_lv2 = std::move(lv2_native);
 		break;
 	}
-	case SYS_NET_SOCK_RAW: sock_lv2 = make_shared<lv2_socket_raw>(ar, type); break;
+	case SYS_NET_SOCK_RAW:
+	case SYS_NET_SOCK_LINK: sock_lv2 = make_shared<lv2_socket_raw>(ar, type); break;
 	case SYS_NET_SOCK_DGRAM_P2P: sock_lv2 = make_shared<lv2_socket_p2p>(ar, type); break;
 	case SYS_NET_SOCK_STREAM_P2P: sock_lv2 = make_shared<lv2_socket_p2ps>(ar, type); break;
 	}
@@ -336,7 +338,8 @@ void lv2_socket::save(utils::serial& ar, bool save_only_this_class)
 		static_cast<lv2_socket_native*>(this)->save(ar);
 		break;
 	}
-	case SYS_NET_SOCK_RAW: static_cast<lv2_socket_raw*>(this)->save(ar); break;
+	case SYS_NET_SOCK_RAW:
+	case SYS_NET_SOCK_LINK: static_cast<lv2_socket_raw*>(this)->save(ar); break;
 	case SYS_NET_SOCK_DGRAM_P2P: static_cast<lv2_socket_p2p*>(this)->save(ar); break;
 	case SYS_NET_SOCK_STREAM_P2P: static_cast<lv2_socket_p2ps*>(this)->save(ar); break;
 	}
@@ -1140,13 +1143,23 @@ error_code sys_net_bnet_setsockopt(ppu_thread& ppu, s32 s, s32 level, s32 optnam
 		break;
 	}
 
+	// BSD also accepts a single byte for the multicast TTL and loopback options (the DHCP client of the system does this)
+	const bool is_byte_option = optlen == 1 && level == SYS_NET_IPPROTO_IP && (optname == SYS_NET_IP_MULTICAST_TTL || optname == SYS_NET_IP_MULTICAST_LOOP);
+
 	// setsockopt will succeed for any len >= expected len
-	if (optlen < sizeof(s32))
+	if (optlen < sizeof(s32) && !is_byte_option)
 	{
 		return -SYS_NET_EINVAL;
 	}
 
 	std::vector<u8> optval_copy(vm::_ptr<u8>(optval.addr()), vm::_ptr<u8>(optval.addr() + optlen));
+
+	if (is_byte_option)
+	{
+		const be_t<s32> value = static_cast<s32>(optval_copy[0]);
+		optval_copy.resize(sizeof(value));
+		std::memcpy(optval_copy.data(), &value, sizeof(value));
+	}
 
 	const auto sock = idm::check<lv2_socket>(s, [&, notify = lv2_obj::notify_all_t()](lv2_socket& sock) -> s32
 		{
@@ -1207,7 +1220,7 @@ error_code sys_net_bnet_socket(ppu_thread& ppu, lv2_socket_family family, lv2_so
 		sys_net.error("sys_net_bnet_socket(): unknown family (%d)", family);
 	}
 
-	if (type != SYS_NET_SOCK_STREAM && type != SYS_NET_SOCK_DGRAM && type != SYS_NET_SOCK_RAW && type != SYS_NET_SOCK_DGRAM_P2P && type != SYS_NET_SOCK_STREAM_P2P)
+	if (type != SYS_NET_SOCK_STREAM && type != SYS_NET_SOCK_DGRAM && type != SYS_NET_SOCK_RAW && type != SYS_NET_SOCK_LINK && type != SYS_NET_SOCK_DGRAM_P2P && type != SYS_NET_SOCK_STREAM_P2P)
 	{
 		sys_net.error("sys_net_bnet_socket(): unsupported type (%d)", type);
 		return -SYS_NET_EPROTONOSUPPORT;
@@ -1229,7 +1242,8 @@ error_code sys_net_bnet_socket(ppu_thread& ppu, lv2_socket_family family, lv2_so
 		sock_lv2 = std::move(lv2_native);
 		break;
 	}
-	case SYS_NET_SOCK_RAW: sock_lv2 = make_shared<lv2_socket_raw>(family, type, protocol); break;
+	case SYS_NET_SOCK_RAW:
+	case SYS_NET_SOCK_LINK: sock_lv2 = make_shared<lv2_socket_raw>(family, type, protocol); break;
 	case SYS_NET_SOCK_DGRAM_P2P: sock_lv2 = make_shared<lv2_socket_p2p>(family, type, protocol); break;
 	case SYS_NET_SOCK_STREAM_P2P: sock_lv2 = make_shared<lv2_socket_p2ps>(family, type, protocol); break;
 	}

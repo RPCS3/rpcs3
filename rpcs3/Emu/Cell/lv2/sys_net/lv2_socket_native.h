@@ -25,6 +25,8 @@
 
 #include "lv2_socket.h"
 
+#include <queue>
+
 class lv2_socket_native final : public lv2_socket
 {
 public:
@@ -78,4 +80,8 @@ private:
 
 	u16 bound_port = 0;
 	bool feign_tcp_conn_failure = false; // Savestate load related
+
+	// DHCP client of the system (socket bound to port 68) and the replies of the emulated server which it has not received yet
+	bool is_dhcp_client = false;
+	std::queue<std::vector<u8>> dhcp_replies;
 };
