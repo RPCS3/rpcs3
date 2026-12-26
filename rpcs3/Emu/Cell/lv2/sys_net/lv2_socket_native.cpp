@@ -640,6 +640,12 @@ s32 lv2_socket_native::setsockopt(s32 level, s32 optname, const std::vector<u8>&
 {
 	std::lock_guard lock(mutex);
 
+	// The DHCP client of the system selects the outgoing interface before each request, but RPCS3 answers those itself (see sendto)
+	if (is_dhcp_client && level == SYS_NET_IPPROTO_IP && optname == SYS_NET_IP_MULTICAST_IF)
+	{
+		return CELL_OK;
+	}
+
 	int native_int         = 0;
 	int native_level       = -1;
 	int native_opt         = -1;
