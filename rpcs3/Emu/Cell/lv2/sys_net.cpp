@@ -2121,10 +2121,15 @@ namespace
 	constexpr s32 sys_net_ctl_net = 4;
 	constexpr s32 sys_net_net_rt_iflist = 4;
 
+	constexpr s32 sys_net_net_rt_dump = 1;
+
 	constexpr u8 sys_net_rtm_version = 3;
+	constexpr u8 sys_net_rtm_get = 0x4;
 	constexpr u8 sys_net_rtm_newaddr = 0xc;
 	constexpr u8 sys_net_rtm_ifinfo = 0xf;
 
+	constexpr s32 sys_net_rta_dst = 0x1;
+	constexpr s32 sys_net_rta_gateway = 0x2;
 	constexpr s32 sys_net_rta_netmask = 0x4;
 	constexpr s32 sys_net_rta_ifp = 0x10;
 	constexpr s32 sys_net_rta_ifa = 0x20;
@@ -2179,6 +2184,18 @@ namespace
 		be_t<s32> ifam_metric;
 	};
 
+	struct sys_net_rt_msghdr
+	{
+		be_t<u16> rtm_msglen;
+		u8 rtm_version;
+		u8 rtm_type;
+		be_t<u16> rtm_index;
+		be_t<s32> rtm_flags;
+		be_t<s32> rtm_addrs;
+		u8 rtm_unused[0x68]; // pid, seq, errno, use, inits and metrics, which libnet doesn't read
+	};
+
+	CHECK_SIZE(sys_net_rt_msghdr, 0x78);
 	CHECK_SIZE(sys_net_if_data, 0x88);
 	CHECK_SIZE(sys_net_if_msghdr, 0x98);
 	CHECK_SIZE(sys_net_ifa_msghdr, 0x14);
@@ -2186,6 +2203,16 @@ namespace
 	CHECK_SIZE(sys_net_sockaddr_in, 0x10);
 
 	// ioctl requests on interfaces (the first argument is a struct ifreq: char ifr_name[16] followed by a 16 bytes union)
+	constexpr s32 sys_net_rtf_up = 0x1;
+	constexpr s32 sys_net_rtf_gateway = 0x2;
+	constexpr s32 sys_net_rtf_static = 0x800;
+
+	// Indexes of the interfaces, in the order in which sysctl reports them
+	constexpr u16 sys_net_eth0_index = 2;
+
+	constexpr u32 sys_net_siocgifaddr = 0xc0206921;
+	constexpr u32 sys_net_siocgifnetmask = 0xc0206925;
+	constexpr u32 sys_net_siocgifmtu = 0xc020697e;
 	constexpr u32 sys_net_siocsifflags = 0x80206910;
 	constexpr u32 sys_net_siocgifflags = 0xc0206911;
 	constexpr u32 sys_net_siocsifmtu = 0x8020697f;
@@ -2341,6 +2368,35 @@ namespace
 
 		return buf;
 	}
+
+	// Builds the reply of sysctl({CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0}): the routing table, reduced to the default route
+	// (the message is followed by the destination, gateway and netmask addresses)
+	std::vector<u8> sys_net_build_route_dump()
+	{
+		std::vector<u8> buf;
+
+		if (!sys_net_is_connected())
+		{
+			return buf;
+		}
+
+		auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+
+		sys_net_rt_msghdr rtm{};
+		rtm.rtm_msglen = static_cast<u16>(sizeof(sys_net_rt_msghdr) + sizeof(sys_net_sockaddr_in) * 3);
+		rtm.rtm_version = sys_net_rtm_version;
+		rtm.rtm_type = sys_net_rtm_get;
+		rtm.rtm_index = sys_net_eth0_index;
+		rtm.rtm_flags = sys_net_rtf_up | sys_net_rtf_gateway | sys_net_rtf_static;
+		rtm.rtm_addrs = sys_net_rta_dst | sys_net_rta_gateway | sys_net_rta_netmask;
+
+		sys_net_append(buf, rtm);
+		sys_net_append(buf, sys_net_make_sockaddr_in(0));
+		sys_net_append(buf, sys_net_make_sockaddr_in(nph.get_default_route()));
+		sys_net_append(buf, sys_net_make_sockaddr_in(0));
+
+		return buf;
+	}
 } // namespace
 
 error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
@@ -2349,6 +2405,9 @@ error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 
 	switch (arg2)
 	{
+	case sys_net_siocgifaddr:
+	case sys_net_siocgifnetmask:
+	case sys_net_siocgifmtu:
 	case sys_net_siocsifflags:
 	case sys_net_siocgifflags:
 	case sys_net_siocsifmtu:
@@ -2376,6 +2435,37 @@ error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 			std::memcpy(ifr->ifr_data + 2, mac.data(), mac.size());
 		}
 
+		else if ((arg2 == sys_net_siocgifaddr || arg2 == sys_net_siocgifnetmask) && (name == "lo0" || name == "eth0"))
+		{
+			const bool is_loopback = name == "lo0";
+
+			if (!is_loopback && !sys_net_is_connected())
+			{
+				return -SYS_NET_EADDRNOTAVAIL;
+			}
+
+			auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+
+			u32 address = 0;
+
+			if (arg2 == sys_net_siocgifaddr)
+			{
+				address = is_loopback ? std::bit_cast<u32, be_t<u32>>(0x7f000001) : nph.get_local_ip_addr();
+			}
+			else
+			{
+				address = is_loopback ? std::bit_cast<u32, be_t<u32>>(0xff000000) : nph.get_netmask();
+			}
+
+			const sys_net_sockaddr_in sin = sys_net_make_sockaddr_in(address);
+			std::memcpy(ifr->ifr_data, &sin, sizeof(sin));
+		}
+		else if (arg2 == sys_net_siocgifmtu && (name == "lo0" || name == "eth0"))
+		{
+			const be_t<s32> mtu = name == "lo0" ? 16384 : 1500;
+			std::memcpy(ifr->ifr_data, &mtu, sizeof(mtu));
+		}
+
 		// Setting the flags or the MTU is accepted without changing anything
 		return CELL_OK;
 	}
@@ -2399,10 +2489,14 @@ error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen,
 			mib[i] = name[i];
 		}
 
-		// libnet's getifaddrs() calls this twice: first with oldp = null to get the required size, then with a buffer of that size
-		if (mib[0] == sys_net_ctl_net && mib[1] == SYS_NET_AF_ROUTE && mib[4] == sys_net_net_rt_iflist)
+		const bool is_route_query = mib[0] == sys_net_ctl_net && mib[1] == SYS_NET_AF_ROUTE;
+		const bool is_iflist = is_route_query && mib[4] == sys_net_net_rt_iflist;
+		const bool is_route_dump = is_route_query && mib[4] == sys_net_net_rt_dump && (mib[3] == 0 || mib[3] == SYS_NET_AF_INET);
+
+		// libnet calls these twice: first with oldp = null to get the required size, then with a buffer of that size
+		if (is_iflist || is_route_dump)
 		{
-			sys_net.trace("sys_net_bnet_sysctl(): NET_RT_IFLIST (oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", oldp, oldlenp, newp, newlen);
+			sys_net.trace("sys_net_bnet_sysctl(): mib[4]=%d (oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", mib[4], oldp, oldlenp, newp, newlen);
 
 			if (newp)
 			{
@@ -2414,19 +2508,19 @@ error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen,
 				return -SYS_NET_EFAULT;
 			}
 
-			const std::vector<u8> iflist = sys_net_build_iflist();
+			const std::vector<u8> reply = is_iflist ? sys_net_build_iflist() : sys_net_build_route_dump();
 
 			if (!oldp)
 			{
-				*oldlenp = static_cast<u64>(iflist.size());
+				*oldlenp = static_cast<u64>(reply.size());
 				return CELL_OK;
 			}
 
-			const u64 copy_size = std::min<u64>(*oldlenp, iflist.size());
-			std::memcpy(oldp.get_ptr(), iflist.data(), copy_size);
+			const u64 copy_size = std::min<u64>(*oldlenp, reply.size());
+			std::memcpy(oldp.get_ptr(), reply.data(), copy_size);
 			*oldlenp = copy_size;
 
-			if (copy_size < iflist.size())
+			if (copy_size < reply.size())
 			{
 				return -SYS_NET_ENOMEM;
 			}
@@ -2435,10 +2529,18 @@ error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen,
 		}
 
 		sys_net.todo("sys_net_bnet_sysctl(): unimplemented mib {%d, %d, %d, %d, %d, %d} (oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", mib[0], mib[1], mib[2], mib[3], mib[4], mib[5], oldp, oldlenp, newp, newlen);
-		return CELL_OK;
+	}
+	else
+	{
+		sys_net.todo("sys_net_bnet_sysctl(name=*0x%x, namelen=%d, oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", name, namelen, oldp, oldlenp, newp, newlen);
 	}
 
-	sys_net.todo("sys_net_bnet_sysctl(name=*0x%x, namelen=%d, oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", name, namelen, oldp, oldlenp, newp, newlen);
+	// Report an empty reply, otherwise the caller allocates a buffer with an uninitialized size
+	if (oldlenp)
+	{
+		*oldlenp = 0;
+	}
+
 	return CELL_OK;
 }
 
