@@ -321,8 +321,9 @@ public:
 		const QString sdl         = tr("The SDL handler supports a variety of controllers across different platforms.");
 
 		const QString config_files_global = tr("Select the configuration that you want to edit. When you save, it becomes the global configuration, which is used by the games that don't have a configuration of their own.<br>Add New creates a new configuration with the default values. Remove deletes the selected configuration. The default configuration can't be removed.");
-		const QString filters            = tr("Filter Noise: leave the controller untouched and click this button. The inputs that report values without being touched are ignored while you remap buttons.");
-		const QString restore_defaults   = tr("Resets the configuration of the current player to the default values.");
+		const QString filters            = tr("Leave the controller untouched and click Filter Noise. The inputs that report values without being touched are ignored while you remap buttons, until you change the player or the handler, click Refresh or close the dialog.");
+		const QString refresh_devices    = tr("Searches again for the devices of the selected handler, e.g. after connecting a controller.");
+		const QString restore_defaults   = tr("Resets the player's settings for the selected handler to their default values.");
 		const QString orientation_reset  = tr("Resets the sensor orientation when pressed.<br>Toggle the checkbox to enable or disable the orientation feature.<br>Currently only used for PS Move interactions.");
 		const QString skateboard_buttons = tr("Assigns the infrared sensors and tilt values of the Tony Hawk RIDE skateboard.<br>Analog inputs like triggers or sticks are recommended, since the skateboard reports gradual values.<br>Only used if the device class is set to Skateboard.");
 		const QString analog_limiter     = tr("Applies the stick multipliers while this special button is pressed.<br>Enable \"Toggle\" if you want to toggle the analog limiter on button press instead.<br>If no button has been assigned, the stick multipliers are always applied.");

@@ -3054,6 +3054,7 @@ void pad_settings_dialog::SubscribeTooltips()
 		SubscribeTooltip(ui->widget_config_files, tooltips.gamepad_settings.config_files_global);
 	}
 	SubscribeTooltip(ui->gb_filters, tooltips.gamepad_settings.filters);
+	SubscribeTooltip(ui->b_refresh, tooltips.gamepad_settings.refresh_devices);
 	SubscribeTooltip(ui->b_restore_defaults, tooltips.gamepad_settings.restore_defaults);
 
 	SubscribeTooltip(ui->gb_orientation_reset, tooltips.gamepad_settings.orientation_reset);
