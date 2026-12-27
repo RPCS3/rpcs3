@@ -1182,6 +1182,13 @@ void pad_settings_dialog::RepaintTriggerPreview(QLabel* bar, QLabel* label, int 
 		painter.fillRect(QRectF(0.0, raw_height, size.width() * emulated, size.height() - raw_height), Qt::red);
 	}
 
+	if (m_handler && threshold > 0)
+	{
+		// Draw a red vertical line that represents the current deadzone
+		const qreal x = std::clamp(std::round(size.width() * threshold / static_cast<qreal>(m_handler->trigger_max)), 2.0, size.width() - 1.0);
+		painter.fillRect(QRectF(x - 1.0, 0.0, 1.0, size.height()), Qt::red);
+	}
+
 	painter.setPen(QPen(Qt::black, 1.0));
 	painter.drawRect(QRectF(0.5, 0.5, size.width() - 1.0, size.height() - 1.0));
 	painter.end();
@@ -3047,6 +3054,7 @@ void pad_settings_dialog::SubscribeTooltips()
 		SubscribeTooltip(ui->widget_config_files, tooltips.gamepad_settings.config_files_global);
 	}
 	SubscribeTooltip(ui->gb_filters, tooltips.gamepad_settings.filters);
+	SubscribeTooltip(ui->b_restore_defaults, tooltips.gamepad_settings.restore_defaults);
 
 	SubscribeTooltip(ui->gb_orientation_reset, tooltips.gamepad_settings.orientation_reset);
 	SubscribeTooltip(ui->gb_analog_limiter, tooltips.gamepad_settings.analog_limiter);

@@ -1186,13 +1186,13 @@
              <number>5</number>
             </property>
             <item>
-             <layout class="QHBoxLayout" name="layout_devices" stretch="1,0">
+             <layout class="QHBoxLayout" name="layout_devices">
               <item>
                <widget class="QGroupBox" name="gb_devices">
                 <property name="title">
                  <string>Devices</string>
                 </property>
-                <layout class="QHBoxLayout" name="gb_devices_layout">
+                <layout class="QHBoxLayout" name="gb_devices_layout" stretch="1,0">
                  <property name="leftMargin">
                   <number>5</number>
                  </property>
@@ -1215,31 +1215,13 @@
                    </property>
                   </widget>
                  </item>
-                </layout>
-               </widget>
-              </item>
-              <item>
-               <widget class="QGroupBox" name="gb_motion_controls">
-                <property name="title">
-                 <string>Motion Controls</string>
-                </property>
-                <layout class="QHBoxLayout" name="gb_buddy_device_layout">
-                 <property name="leftMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>5</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>5</number>
-                 </property>
                  <item>
-                  <widget class="QPushButton" name="b_motion_controls">
+                  <widget class="QPushButton" name="b_restore_defaults">
                    <property name="text">
-                    <string>Configure</string>
+                    <string notr="true">Restore Defaults</string>
+                   </property>
+                   <property name="autoDefault">
+                    <bool>false</bool>
                    </property>
                   </widget>
                  </item>
@@ -2248,45 +2230,67 @@ QLabel#l_controller { padding: 0px; margin: 0px; border: none; }</string>
              </widget>
             </item>
             <item>
-             <widget class="QGroupBox" name="gb_filters">
-              <property name="title">
-               <string>Filters</string>
-              </property>
-              <layout class="QHBoxLayout" name="gb_filters_layout">
-               <property name="leftMargin">
-                <number>5</number>
-               </property>
-               <property name="topMargin">
-                <number>5</number>
-               </property>
-               <property name="rightMargin">
-                <number>5</number>
-               </property>
-               <property name="bottomMargin">
-                <number>5</number>
-               </property>
-               <item>
-                <widget class="QPushButton" name="b_filter_noise">
-                 <property name="text">
-                  <string>Filter Noise</string>
+             <layout class="QHBoxLayout" name="layout_right_top">
+              <item>
+               <widget class="QGroupBox" name="gb_motion_controls">
+                <property name="title">
+                 <string>Motion Controls</string>
+                </property>
+                <layout class="QHBoxLayout" name="gb_buddy_device_layout">
+                 <property name="leftMargin">
+                  <number>5</number>
                  </property>
-                 <property name="autoDefault">
-                  <bool>false</bool>
+                 <property name="topMargin">
+                  <number>5</number>
                  </property>
-                </widget>
-               </item>
-               <item>
-                <widget class="QPushButton" name="b_restore_defaults">
-                 <property name="text">
-                  <string notr="true">Restore Defaults</string>
+                 <property name="rightMargin">
+                  <number>5</number>
                  </property>
-                 <property name="autoDefault">
-                  <bool>false</bool>
+                 <property name="bottomMargin">
+                  <number>5</number>
                  </property>
-                </widget>
-               </item>
-              </layout>
-             </widget>
+                 <item>
+                  <widget class="QPushButton" name="b_motion_controls">
+                   <property name="text">
+                    <string>Configure</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+              </item>
+              <item>
+               <widget class="QGroupBox" name="gb_filters">
+                <property name="title">
+                 <string>Filters</string>
+                </property>
+                <layout class="QHBoxLayout" name="gb_filters_layout">
+                 <property name="leftMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>5</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>5</number>
+                 </property>
+                 <item>
+                  <widget class="QPushButton" name="b_filter_noise">
+                   <property name="text">
+                    <string>Filter Noise</string>
+                   </property>
+                   <property name="autoDefault">
+                    <bool>false</bool>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+              </item>
+             </layout>
             </item>
             <item>
              <widget class="QGroupBox" name="gb_face_buttons">
