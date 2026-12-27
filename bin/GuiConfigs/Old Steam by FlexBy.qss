@@ -1199,6 +1199,10 @@ QLabel#l_controller,
     padding: 10px 0px;
 }
 
+QLabel#l_controller_pressed {
+    color: #958831;
+}
+
 QGroupBox#gb_patch_info QGroupBox {
     background-color: #35402f;
     border-top: 1px solid #5f6b57;

@@ -17,18 +17,15 @@
 class gui_settings;
 class PadHandlerBase;
 class pad_skateboard_settings_dialog;
+class controller_svg_renderer;
 
 namespace Ui
 {
 	class pad_settings_dialog;
 }
 
-class pad_settings_dialog : public QDialog
+namespace gui
 {
-	Q_OBJECT
-
-	const int MAX_PLAYERS = 7;
-
 	enum button_ids
 	{
 		id_pad_begin, // begin
@@ -86,6 +83,25 @@ class pad_settings_dialog : public QDialog
 		id_remove_config_file
 	};
 
+	struct input_values
+	{
+		u32 button_id = button_ids::id_pad_begin;
+		std::map<std::string, u16> buttons;
+		std::array<std::pair<std::string, u16>, 2> sticks{};
+	};
+
+	struct input_callback_data
+	{
+		PadHandlerBase::connection status = PadHandlerBase::connection::disconnected;
+		bool has_new_data = false;
+		std::string pad_name;
+		u32 battery_level = 0;
+		pad_preview_values preview_values{};
+		pad_capabilities capabilities{};
+		std::vector<input_values> values;
+		pad_emulated_values emulated{};
+	};
+
 	enum class binding_mode
 	{
 		single,
@@ -113,6 +129,14 @@ class pad_settings_dialog : public QDialog
 		std::string m_button_string;
 		QString m_text;
 	};
+}
+
+class pad_settings_dialog : public QDialog
+{
+	Q_OBJECT
+
+private:
+	static constexpr int MAX_PLAYERS = 7;
 
 	const QString Disconnected_suffix = tr(" (disconnected)");
 
@@ -133,6 +157,12 @@ private Q_SLOTS:
 	void RemoveConfigFile();
 	/** Update the current player config with the GUI values. */
 	void ApplyCurrentPlayerConfig(int new_player_id);
+
+	/** Applies the current values of the config widgets to a pad config. The bindings are not included. */
+	void ApplyWidgetValues(cfg_pad& cfg) const;
+
+	/** Updates the config that the handler uses to show the emulated pad. It includes unsaved changes. */
+	void UpdateEmulationConfig();
 	void RefreshPads();
 
 private:
@@ -163,9 +193,13 @@ private:
 
 	// Button Mapping
 	QButtonGroup* m_pad_buttons = nullptr;
-	atomic_t<u32> m_button_id = button_ids::id_pad_begin;
-	std::map<int /*id*/, pad_button /*info*/> m_cfg_entries;
+	atomic_t<u32> m_button_id = gui::button_ids::id_pad_begin;
+	std::map<int /*id*/, gui::pad_button /*info*/> m_cfg_entries;
 	std::map<int /*id*/, std::string> m_duplicate_combos;
+
+	// Controller image
+	std::unique_ptr<controller_svg_renderer> m_controller_renderer;
+	cfg_pad m_emulation_cfg;
 
 	// Real time stick values
 	int m_lx = 0;
@@ -193,7 +227,7 @@ private:
 	static constexpr int MAX_SECONDS = 5;
 	int m_seconds = MAX_SECONDS;
 	QTimer m_remap_timer;
-	binding_mode m_binding_mode = binding_mode::single;
+	gui::binding_mode m_binding_mode = gui::binding_mode::single;
 
 	// Mouse Move
 	QPoint m_last_pos;
@@ -201,23 +235,7 @@ private:
 	// Input timer. Updates the GUI with input values
 	QTimer m_timer_input;
 	std::mutex m_input_mutex;
-	struct input_callback_data
-	{
-		PadHandlerBase::connection status = PadHandlerBase::connection::disconnected;
-		bool has_new_data = false;
-		std::string pad_name;
-		u32 battery_level = 0;
-		std::array<int, 6> preview_values{};
-		pad_capabilities capabilities{};
-
-		struct input_values
-		{
-			u32 button_id = button_ids::id_pad_begin;
-			std::map<std::string, u16> buttons;
-			std::array<std::pair<std::string, u16>, 2> sticks{};
-		};
-		std::vector<input_values> values;
-	} m_input_callback_data;
+	gui::input_callback_data m_input_callback_data;
 
 	// Input thread. Its Callback handles the input
 	std::unique_ptr<named_thread<std::function<void()>>> m_input_thread;
@@ -252,6 +270,12 @@ private:
 	void InitButtons();
 	void InitSkateboardDialog();
 	void ReloadButtons();
+
+	/** Highlights all buttons in the controller image whose bindings are currently pressed */
+	void UpdateControllerHighlights(const gui::input_callback_data& data);
+
+	/** Repaints the controller image at the size of its label */
+	void RepaintControllerImage();
 
 	/** Repaints a stick deadzone preview label */
 	void RepaintPreviewLabel(QLabel* label, int deadzone, int anti_deadzone, int desired_width, int x, int y, int squircle, double multiplier) const;

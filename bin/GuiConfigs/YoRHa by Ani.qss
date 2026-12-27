@@ -360,6 +360,9 @@ QTabBar#tab_bar_log::tab {
 QLabel#l_controller {
 	color: #4d4940;
 }
+QLabel#l_controller_pressed {
+	color: #8c806a;
+}
 
 /* Debug UI Settings buttons */
 QLabel#color_button {

@@ -116,6 +116,9 @@ QLabel#rsx_debugger_display_buffer {
 QLabel#l_controller {
 	color:#434343;
 }
+QLabel#l_controller_pressed {
+	color:#0078D7;
+}
 
 /* Game Grid */
 #game_list_grid_item[selected="true"] {

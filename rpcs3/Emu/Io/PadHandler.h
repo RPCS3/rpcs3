@@ -118,8 +118,24 @@ struct pad_capabilities
 	bool has_pressure_intensity_button = true;
 };
 
-using pad_preview_values = std::array<int, 6>;
-using pad_callback = std::function<void(std::map<std::string, u16>&& /*pressed_buttons*/, std::array<std::pair<std::string, u16>, 2>&& /*pressed_sticks*/, std::string /*pad_name*/, u32 /*battery_level*/, pad_preview_values&&, pad_capabilities&&)>;
+using pad_preview_values = std::array<int, 4>; // Left stick x, left stick y, right stick x, right stick y
+
+struct pad_emulated_values
+{
+	struct button
+	{
+		u32 offset = 0;   // CELL_PAD_BTN_OFFSET_DIGITAL1 or CELL_PAD_BTN_OFFSET_DIGITAL2
+		u32 key_code = 0; // CELL_PAD_CTRL_*
+		u16 value = 0;
+		bool pressed = false;
+	};
+
+	bool valid = false;
+	std::vector<button> buttons;
+	std::array<u16, 4> sticks{ 128, 128, 128, 128 }; // LX, LY, RX, RY. 0 is left or up, 255 is right or down.
+};
+
+using pad_callback = std::function<void(std::map<std::string, u16>&& /*pressed_buttons*/, std::array<std::pair<std::string, u16>, 2>&& /*pressed_sticks*/, std::string /*pad_name*/, u32 /*battery_level*/, pad_preview_values&&, pad_capabilities&&, pad_emulated_values&&)>;
 using pad_fail_callback = std::function<void(std::string /*pad_name*/)>;
 
 using motion_preview_values = std::array<u16, 4>;
@@ -320,7 +336,7 @@ public:
 	// Binds a Pad to a device
 	virtual bool bindPadToDevice(std::shared_ptr<Pad> pad);
 	virtual void init_config(cfg_pad* cfg) = 0;
-	virtual connection get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons);
+	virtual connection get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons, const cfg_pad* emulation_cfg);
 	virtual void get_motion_sensors(const std::string& pad_id, const motion_callback& callback, const motion_fail_callback& fail_callback, motion_preview_values preview_values, const std::array<AnalogSensor, 4>& sensors);
 	virtual std::unordered_map<u32, std::string> get_motion_axis_list() const { return {}; }
 
@@ -351,7 +367,10 @@ private:
 
 protected:
 	virtual std::array<std::vector<std::set<u32>>, PadHandlerBase::button::button_count> get_mapped_key_codes(const std::shared_ptr<PadDevice>& device, const cfg_pad* cfg);
+	void init_pad_buttons(Pad& pad, const std::array<std::vector<std::set<u32>>, PadHandlerBase::button::button_count>& mapping) const;
 	virtual void get_mapping(const pad_ensemble& binding);
+	virtual pad_emulated_values get_emulated_values(const std::shared_ptr<PadDevice>& device, const cfg_pad& cfg);
+	static pad_emulated_values make_emulated_values(const Pad& pad);
 	void TranslateButtonPress(const std::shared_ptr<PadDevice>& device, u32 keyCode, bool& pressed, u16& val, bool use_stick_multipliers, bool ignore_stick_threshold = false, bool ignore_trigger_threshold = false);
 	void init_configs();
 	cfg_pad* get_config(std::string_view pad_id);

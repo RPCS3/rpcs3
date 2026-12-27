@@ -4,9 +4,9 @@
 #include <QPainterPath>
 #include <QInputDialog>
 #include <QMessageBox>
-#include <QSvgRenderer>
 
 #include "qt_utils.h"
+#include "controller_svg_renderer.h"
 #include "pad_settings_dialog.h"
 #include "pad_led_settings_dialog.h"
 #include "pad_motion_settings_dialog.h"
@@ -31,6 +31,8 @@
 
 LOG_CHANNEL(cfg_log, "CFG");
 
+using gui::button_ids;
+
 cfg_input_configurations g_cfg_input_configs;
 
 inline bool CreateConfigFile(const QString& dir, const QString& name)
@@ -54,7 +56,7 @@ inline bool CreateConfigFile(const QString& dir, const QString& name)
 	return true;
 }
 
-void pad_settings_dialog::pad_button::insert_button(const std::string& button, binding_mode mode)
+void gui::pad_button::insert_button(const std::string& button, binding_mode mode)
 {
 	std::vector<pad::combo> combos;
 	if (mode != binding_mode::single)
@@ -74,7 +76,7 @@ void pad_settings_dialog::pad_button::insert_button(const std::string& button, b
 	update(cfg_pad::get_button_string(combos));
 }
 
-void pad_settings_dialog::pad_button::update(const std::string& button_string)
+void gui::pad_button::update(const std::string& button_string)
 {
 	m_button_string = button_string;
 	QString new_text = QString::fromStdString(button_string);
@@ -224,14 +226,8 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	SubscribeTooltips();
 
 	// Repaint controller image
-	QSvgRenderer renderer(QStringLiteral(":/Icons/DualShock_3.svg"));
-	QPixmap controller_pixmap(renderer.defaultSize() * 10);
-	controller_pixmap.fill(Qt::transparent);
-	QPainter painter(&controller_pixmap);
-	painter.setRenderHints(QPainter::TextAntialiasing | QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-	renderer.render(&painter, controller_pixmap.rect());
-	const QColor color = gui::utils::get_foreground_color();
-	ui->l_controller->setPixmap(gui::utils::get_colorized_pixmap(controller_pixmap, QColor(), gui::utils::get_label_color("l_controller", color, color), false, true));
+	m_controller_renderer = std::make_unique<controller_svg_renderer>();
+	RepaintControllerImage();
 
 	// Show default widgets first in order to calculate the required size for the scroll area (see pad_settings_dialog::ResizeDialog)
 	ui->left_stack->setCurrentIndex(0);
@@ -246,8 +242,6 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	ui->pressure_intensity_deadzone_label->setFixedWidth(slider_label_width);
 	ui->slider_trigger_left_label->setFixedWidth(slider_label_width);
 	ui->slider_trigger_right_label->setFixedWidth(slider_label_width);
-	ui->preview_trigger_left_label->setFixedWidth(slider_label_width);
-	ui->preview_trigger_right_label->setFixedWidth(slider_label_width);
 
 	// Set up first tab
 	OnTabChanged(0);
@@ -481,16 +475,6 @@ void pad_settings_dialog::InitButtons()
 		ui->slider_trigger_right_label->setText(QString::number(std::round((value * 100.0f) / ui->slider_trigger_right->maximum())));
 	});
 
-	connect(ui->preview_trigger_left, &QSlider::valueChanged, this, [this](int value)
-	{
-		ui->preview_trigger_left_label->setText(QString::number(std::round((value * 100.0f) / ui->preview_trigger_left->maximum())));
-	});
-
-	connect(ui->preview_trigger_right, &QSlider::valueChanged, this, [this](int value)
-	{
-		ui->preview_trigger_right_label->setText(QString::number(std::round((value * 100.0f) / ui->preview_trigger_right->maximum())));
-	});
-
 	// Open LED settings
 	connect(ui->b_led_settings, &QPushButton::clicked, this, [this]()
 	{
@@ -543,7 +527,7 @@ void pad_settings_dialog::InitButtons()
 	// Use timer to display button input
 	connect(&m_timer_input, &QTimer::timeout, this, [this]()
 	{
-		input_callback_data data;
+		gui::input_callback_data data;
 		{
 			std::lock_guard lock(m_input_mutex);
 			data = m_input_callback_data;
@@ -556,7 +540,7 @@ void pad_settings_dialog::InitButtons()
 			return;
 		}
 
-		const auto update_preview = [this](std::string_view pad_name, bool is_connected, int battery_level, int trigger_left, int trigger_right, int lx, int ly, int rx, int ry, const pad_capabilities& capabilities)
+		const auto update_preview = [this](std::string_view pad_name, bool is_connected, int battery_level, int lx, int ly, int rx, int ry, const pad_capabilities& capabilities)
 		{
 			SwitchPadInfo(pad_name, is_connected);
 
@@ -585,9 +569,6 @@ void pad_settings_dialog::InitButtons()
 
 			if (m_handler->has_deadzones())
 			{
-				ui->preview_trigger_left->setValue(trigger_left);
-				ui->preview_trigger_right->setValue(trigger_right);
-
 				if (m_lx != lx || m_ly != ly)
 				{
 					m_lx = lx;
@@ -606,12 +587,17 @@ void pad_settings_dialog::InitButtons()
 		if (data.status == PadHandlerBase::connection::disconnected)
 		{
 			// Disable Button Remapping
-			update_preview(data.pad_name, false, 0, 0, 0, 0, 0, 0, 0, data.capabilities);
+			update_preview(data.pad_name, false, 0, 0, 0, 0, 0, data.capabilities);
+			UpdateControllerHighlights({});
 			return;
 		}
 
 		// Enable Button Remapping
-		update_preview(data.pad_name, true, data.battery_level, data.preview_values[0], data.preview_values[1], data.preview_values[2], data.preview_values[3], data.preview_values[4], data.preview_values[5], data.capabilities);
+		update_preview(data.pad_name, true, data.battery_level, data.preview_values[0], data.preview_values[1], data.preview_values[2], data.preview_values[3], data.capabilities);
+
+		// Highlight what the emulated pad reports in the controller image.
+		UpdateControllerHighlights(data);
+		UpdateEmulationConfig();
 
 		static Timer s_first_input_timer = {};
 		static std::map<std::string, u16> s_pressed_buttons;
@@ -629,7 +615,7 @@ void pad_settings_dialog::InitButtons()
 		}
 
 		// Handle Button Presses
-		for (const input_callback_data::input_values& values : data.values)
+		for (const gui::input_values& values : data.values)
 		{
 			for (const auto& [key, value] : values.buttons)
 			{
@@ -677,7 +663,7 @@ void pad_settings_dialog::InitButtons()
 			const double elapsed_ms = s_first_input_timer.GetElapsedTimeInMilliSec();
 			if (elapsed_ms > 100.0)
 			{
-				binding_mode mode = m_binding_mode;
+				gui::binding_mode mode = m_binding_mode;
 
 				for (const auto& [key, value] : s_pressed_buttons)
 				{
@@ -686,7 +672,7 @@ void pad_settings_dialog::InitButtons()
 					m_cfg_entries[m_button_id].insert_button(key, mode);
 
 					// Switch to combo mode for all further keys
-					mode = binding_mode::combo;
+					mode = gui::binding_mode::combo;
 				}
 
 				for (const auto& [key, value] : s_pressed_sticks)
@@ -696,7 +682,7 @@ void pad_settings_dialog::InitButtons()
 					m_cfg_entries[m_button_id].insert_button(key, mode);
 
 					// Switch to combo mode for all further keys
-					mode = binding_mode::combo;
+					mode = gui::binding_mode::combo;
 				}
 
 				s_pressed_buttons.clear();
@@ -735,8 +721,6 @@ void pad_settings_dialog::InitButtons()
 
 			const std::vector<std::string> buttons =
 			{
-				m_cfg_entries[button_ids::id_pad_l2].button_string(),
-				m_cfg_entries[button_ids::id_pad_r2].button_string(),
 				m_cfg_entries[button_ids::id_pad_lstick_left].button_string(),
 				m_cfg_entries[button_ids::id_pad_lstick_right].button_string(),
 				m_cfg_entries[button_ids::id_pad_lstick_down].button_string(),
@@ -754,7 +738,7 @@ void pad_settings_dialog::InitButtons()
 			const PadHandlerBase::gui_call_type call_type = first_call ? PadHandlerBase::gui_call_type::reset_input : PadHandlerBase::gui_call_type::normal;
 
 			const PadHandlerBase::connection status = m_handler->get_next_button_press(m_device_name,
-				[this, button_id](std::map<std::string, u16>&& pressed_buttons, std::array<std::pair<std::string, u16>, 2>&& pressed_sticks, std::string pad_name, u32 battery_level, pad_preview_values&& preview_values, pad_capabilities&& capabilities)
+				[this, button_id](std::map<std::string, u16>&& pressed_buttons, std::array<std::pair<std::string, u16>, 2>&& pressed_sticks, std::string pad_name, u32 battery_level, pad_preview_values&& preview_values, pad_capabilities&& capabilities, pad_emulated_values&& emulated_values)
 				{
 					std::lock_guard lock(m_input_mutex);
 					if (m_input_callback_data.pad_name != pad_name)
@@ -765,11 +749,12 @@ void pad_settings_dialog::InitButtons()
 					m_input_callback_data.battery_level = battery_level;
 					m_input_callback_data.preview_values = std::move(preview_values);
 					m_input_callback_data.capabilities = std::move(capabilities);
+					m_input_callback_data.emulated = std::move(emulated_values);
 					m_input_callback_data.has_new_data = true;
 					m_input_callback_data.status = PadHandlerBase::connection::connected;
 					if (!pressed_buttons.empty() || !pressed_sticks.empty())
 					{
-						m_input_callback_data.values.push_back(input_callback_data::input_values
+						m_input_callback_data.values.push_back(gui::input_values
 						{
 							.button_id = button_id,
 							.buttons = std::move(pressed_buttons),
@@ -784,7 +769,7 @@ void pad_settings_dialog::InitButtons()
 					m_input_callback_data.pad_name = std::move(pad_name);
 					m_input_callback_data.has_new_data = true;
 				},
-				call_type, buttons);
+				call_type, buttons, &m_emulation_cfg);
 
 			if (status == PadHandlerBase::connection::no_data)
 			{
@@ -813,7 +798,7 @@ void pad_settings_dialog::RefreshPads()
 		}
 
 		std::lock_guard lock(m_handler_mutex);
-		const PadHandlerBase::connection status = m_handler->get_next_button_press(info.name, nullptr, nullptr, PadHandlerBase::gui_call_type::get_connection, {});
+		const PadHandlerBase::connection status = m_handler->get_next_button_press(info.name, nullptr, nullptr, PadHandlerBase::gui_call_type::get_connection, {}, nullptr);
 		switch_pad_info(i, info, status != PadHandlerBase::connection::disconnected);
 	}
 }
@@ -900,11 +885,13 @@ void pad_settings_dialog::ReloadButtons()
 	const auto updateButton = [this](int id, QPushButton* button, cfg::string* cfg_text)
 	{
 		const QString text = QString::fromStdString(*cfg_text);
-		m_cfg_entries.insert(std::make_pair(id, pad_button(cfg_text)));
+		m_cfg_entries.insert(std::make_pair(id, gui::pad_button(cfg_text)));
 		button->setText(text);
 	};
 
 	cfg_pad& cfg = GetPlayerConfig();
+
+	m_emulation_cfg.from_string(cfg.to_string());
 
 	updateButton(button_ids::id_pad_lstick_left, ui->b_lstick_left, &cfg.ls_left);
 	updateButton(button_ids::id_pad_lstick_down, ui->b_lstick_down, &cfg.ls_down);
@@ -956,7 +943,7 @@ void pad_settings_dialog::ReactivateButtons()
 {
 	m_remap_timer.stop();
 	m_seconds = MAX_SECONDS;
-	m_binding_mode = binding_mode::single;
+	m_binding_mode = gui::binding_mode::single;
 
 	if (m_button_id == button_ids::id_pad_begin)
 	{
@@ -991,6 +978,48 @@ void pad_settings_dialog::ReactivateButtons()
 	ui->chooseDevice->setFocusPolicy(Qt::WheelFocus);
 	ui->chooseClass->setFocusPolicy(Qt::WheelFocus);
 	ui->chooseProduct->setFocusPolicy(Qt::WheelFocus);
+}
+
+void pad_settings_dialog::UpdateControllerHighlights(const gui::input_callback_data& data)
+{
+	if (!m_controller_renderer)
+	{
+		return;
+	}
+
+	if (m_controller_renderer->update_highlights(data.emulated))
+	{
+		RepaintControllerImage();
+	}
+}
+
+void pad_settings_dialog::UpdateEmulationConfig()
+{
+	std::lock_guard lock(m_handler_mutex);
+
+	if (!m_handler)
+	{
+		return;
+	}
+
+	const auto& nodes = m_emulation_cfg.get_nodes();
+
+	for (const auto& [id, button] : m_cfg_entries)
+	{
+		const std::string& name = button.cfg_text()->get_name();
+
+		if (const auto it = std::find_if(nodes.cbegin(), nodes.cend(), [&name](const cfg::_base* node){ return node->get_name() == name; }); it != nodes.cend())
+		{
+			(*it)->from_string(button.button_string());
+		}
+	}
+
+	ApplyWidgetValues(m_emulation_cfg);
+}
+
+void pad_settings_dialog::RepaintControllerImage()
+{
+	ui->l_controller->setPixmap(m_controller_renderer->render(ui->l_controller->maximumSize(), ui->l_controller->devicePixelRatioF()));
 }
 
 void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int anti_deadzone, int desired_width, int x, int y, int squircle, double multiplier) const
@@ -1299,7 +1328,7 @@ bool pad_settings_dialog::eventFilter(QObject* object, QEvent* event)
 			{
 				if (const int button_id = m_pad_buttons->id(button); m_cfg_entries.contains(button_id))
 				{
-					pad_button& button = m_cfg_entries[button_id];
+					gui::pad_button& button = m_cfg_entries[button_id];
 					button.update("");
 					UpdateLabels();
 
@@ -1382,11 +1411,9 @@ void pad_settings_dialog::UpdateLabels(bool is_reset)
 		ui->chb_vibration_switch->setChecked(cfg.switch_vibration_motors.get());
 
 		// Update Trigger Thresholds
-		ui->preview_trigger_left->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_left->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_left->setValue(cfg.ltriggerthreshold);
 
-		ui->preview_trigger_right->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_right->setRange(0, m_handler->trigger_max);
 		ui->slider_trigger_right->setValue(cfg.rtriggerthreshold);
 
@@ -1556,7 +1583,7 @@ void pad_settings_dialog::OnPadButtonClicked(int id)
 	case button_ids::id_blacklist:
 	{
 		std::lock_guard lock(m_handler_mutex);
-		[[maybe_unused]] const PadHandlerBase::connection status = m_handler->get_next_button_press(m_device_name, nullptr, nullptr, PadHandlerBase::gui_call_type::blacklist, {});
+		[[maybe_unused]] const PadHandlerBase::connection status = m_handler->get_next_button_press(m_device_name, nullptr, nullptr, PadHandlerBase::gui_call_type::blacklist, {}, nullptr);
 		return;
 	}
 	default:
@@ -1566,11 +1593,11 @@ void pad_settings_dialog::OnPadButtonClicked(int id)
 	// On shift+click or shift+space enable multi key binding
 	if (QApplication::keyboardModifiers() & Qt::KeyboardModifier::ShiftModifier)
 	{
-		m_binding_mode = binding_mode::multi;
+		m_binding_mode = gui::binding_mode::multi;
 	}
 	else if (QApplication::keyboardModifiers() & Qt::KeyboardModifier::ControlModifier)
 	{
-		m_binding_mode = binding_mode::combo;
+		m_binding_mode = gui::binding_mode::combo;
 	}
 
 	// On alt+click or alt+space allow to handle triggers as the entire stick axis
@@ -2298,8 +2325,11 @@ void pad_settings_dialog::ApplyCurrentPlayerConfig(int new_player_id)
 	}
 
 	// Apply rest of config
-	auto& cfg = player->config;
+	ApplyWidgetValues(player->config);
+}
 
+void pad_settings_dialog::ApplyWidgetValues(cfg_pad& cfg) const
+{
 	cfg.lstickmultiplier.set(ui->stick_multi_left->value() * 100);
 	cfg.rstickmultiplier.set(ui->stick_multi_right->value() * 100);
 
@@ -2602,4 +2632,7 @@ void pad_settings_dialog::pause_input_thread()
 			std::this_thread::sleep_for(1ms);
 		}
 	}
+
+	// Don't keep stale highlights while no input is processed
+	UpdateControllerHighlights({});
 }

@@ -473,8 +473,6 @@ pad_preview_values openxr_handler::get_preview_values(const std::unordered_map<u
 	};
 
 	return {
-		get(left_hand, key_id::trigger),
-		get(right_hand, key_id::trigger),
 		get(left_hand, key_id::stick_right) - get(left_hand, key_id::stick_left),
 		get(left_hand, key_id::stick_up) - get(left_hand, key_id::stick_down),
 		get(right_hand, key_id::stick_right) - get(right_hand, key_id::stick_left),

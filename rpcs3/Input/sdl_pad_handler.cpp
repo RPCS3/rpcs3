@@ -726,14 +726,14 @@ void sdl_pad_handler::get_motion_sensors(const std::string& pad_id, const motion
 	PadHandlerBase::get_motion_sensors(pad_id, callback, fail_callback, preview_values, sensors);
 }
 
-PadHandlerBase::connection sdl_pad_handler::get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons)
+PadHandlerBase::connection sdl_pad_handler::get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons, const cfg_pad* emulation_cfg)
 {
 	if (!m_is_init)
 		return connection::disconnected;
 
 	sdl_instance::get_instance().pump_events();
 
-	return PadHandlerBase::get_next_button_press(padId, callback, fail_callback, call_type, buttons);
+	return PadHandlerBase::get_next_button_press(padId, callback, fail_callback, call_type, buttons, emulation_cfg);
 }
 
 pad_capabilities sdl_pad_handler::get_capabilities(const std::string& pad_id)
@@ -1124,8 +1124,6 @@ std::unordered_map<u32, u16> sdl_pad_handler::get_button_values(const std::share
 pad_preview_values sdl_pad_handler::get_preview_values(const std::unordered_map<u32, u16>& data, const std::vector<std::string>& /*buttons*/)
 {
 	return {
-		::at32(data, LT),
-		::at32(data, RT),
 		::at32(data, LSXPos) - ::at32(data, LSXNeg),
 		::at32(data, LSYPos) - ::at32(data, LSYNeg),
 		::at32(data, RSXPos) - ::at32(data, RSXNeg),

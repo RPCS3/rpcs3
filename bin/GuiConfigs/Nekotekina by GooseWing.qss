@@ -365,6 +365,9 @@ QMenu::item:disabled {
 QLabel#l_controller {
 	color: #ffd785;
 }
+QLabel#l_controller_pressed {
+	color: #bfa163;
+}
 
 
 /* Debug UI Settings buttons */
