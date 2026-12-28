@@ -277,19 +277,24 @@ bool GLGSRender::on_framebuffer_bound(const rsx::framebuffer_layout& layout)
 		break;
 
 	case rsx::surface_target::surfaces_a_b:
-		m_draw_fbo->draw_buffers({ m_draw_fbo->color[0], m_draw_fbo->color[1] });
-		m_draw_fbo->read_buffer(m_draw_fbo->color[0]);
-		break;
-
 	case rsx::surface_target::surfaces_a_b_c:
-		m_draw_fbo->draw_buffers({ m_draw_fbo->color[0], m_draw_fbo->color[1], m_draw_fbo->color[2] });
-		m_draw_fbo->read_buffer(m_draw_fbo->color[0]);
-		break;
-
 	case rsx::surface_target::surfaces_a_b_c_d:
-		m_draw_fbo->draw_buffers({ m_draw_fbo->color[0], m_draw_fbo->color[1], m_draw_fbo->color[2], m_draw_fbo->color[3] });
+	{
+		// Disable unused MRT slots - it matters in cases of aliasing
+		const auto count = rsx::utility::get_mrt_buffers_count(layout.target);
+		std::array<GLenum, rsx::limits::color_buffers_count> buffer_ids{};
+
+		for (u8 i = 0; i < count; ++i)
+		{
+			buffer_ids[i] = color_targets[i]
+				? m_draw_fbo->color[i].id()
+				: GL_NONE;
+		}
+
+		m_draw_fbo->draw_buffers({ buffer_ids.data(), count });
 		m_draw_fbo->read_buffer(m_draw_fbo->color[0]);
 		break;
+	}
 	}
 
 	if (!m_draw_fbo->check())
