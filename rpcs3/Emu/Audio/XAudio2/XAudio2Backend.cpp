@@ -17,40 +17,6 @@
 
 LOG_CHANNEL(XAudio);
 
-template <>
-void fmt_class_string<ERole>::format(std::string& out, u64 arg)
-{
-	format_enum(out, arg, [](auto value)
-	{
-		switch (value)
-		{
-		case eConsole: return "eConsole";
-		case eMultimedia: return "eMultimedia";
-		case eCommunications: return "eCommunications";
-		case ERole_enum_count: return unknown;
-		}
-
-		return unknown;
-	});
-}
-
-template <>
-void fmt_class_string<EDataFlow>::format(std::string& out, u64 arg)
-{
-	format_enum(out, arg, [](auto value)
-	{
-		switch (value)
-		{
-		case eRender: return "eRender";
-		case eCapture: return "eCapture";
-		case eAll: return "eAll";
-		case EDataFlow_enum_count: return unknown;
-		}
-
-		return unknown;
-	});
-}
-
 XAudio2Backend::XAudio2Backend()
 	: AudioBackend()
 	, m_notifier(m_state_cb_mutex, m_reset_req, m_state_callback, XAudio)
