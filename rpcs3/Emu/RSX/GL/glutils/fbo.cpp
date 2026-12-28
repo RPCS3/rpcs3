@@ -92,6 +92,11 @@ namespace gl
 		DSA_CALL3(NamedFramebufferDrawBuffers, FramebufferDrawBuffers, m_id, static_cast<GLsizei>(ids.size()), ids.data());
 	}
 
+	void fbo::draw_buffers(std::span<const GLenum> ids) const
+	{
+		DSA_CALL3(NamedFramebufferDrawBuffers, FramebufferDrawBuffers, m_id, static_cast<GLsizei>(ids.size()), ids.data());
+	}
+
 	void fbo::read_buffer(const attachment& buffer) const
 	{
 		DSA_CALL3(NamedFramebufferReadBuffer, FramebufferReadBuffer, m_id, buffer.id());

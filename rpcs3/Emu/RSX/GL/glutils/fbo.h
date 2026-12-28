@@ -6,6 +6,8 @@
 
 #include "Utilities/geometry.h"
 
+#include <span>
+
 namespace gl
 {
 	enum class buffers
@@ -220,6 +222,7 @@ namespace gl
 		void draw_buffer(const attachment& buffer) const;
 		void draw_buffer(swapchain_buffer buffer) const;
 		void draw_buffers(const std::initializer_list<attachment>& indexes) const;
+		void draw_buffers(std::span<const GLenum> ids) const;
 
 		void read_buffer(const attachment& buffer) const;
 		void read_buffer(swapchain_buffer buffer) const;
