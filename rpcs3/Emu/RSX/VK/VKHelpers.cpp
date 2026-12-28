@@ -355,7 +355,7 @@ namespace vk
 		src->pop_layout(cmd);
 		dst->change_layout(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-		vk::framebuffer_holder* fbo = vk::get_framebuffer(dev, rect.width(), rect.height(), VK_FALSE, pass, { dst.get() });
+		vk::framebuffer_holder* fbo = vk::get_framebuffer(dev, rect.width(), rect.height(), VK_FALSE, pass, std::to_array({ dst.get() }));
 		fbo->add_ref();
 		draw_overlays(fbo);
 		fbo->release();

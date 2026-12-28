@@ -1,4 +1,3 @@
-#include "Emu/RSX/VK/vkutils/descriptors.h"
 #include "stdafx.h"
 #include "../Overlays/overlay_compile_notification.h"
 #include "../Overlays/Shaders/shader_loading_dialog_native.h"
@@ -13,9 +12,11 @@
 #include "VKResourceManager.h"
 
 #include "vkutils/buffer_object.h"
+#include "vkutils/descriptors.h"
 #include "vkutils/scratch.h"
 
 #include "Emu/RSX/rsx_methods.h"
+#include "Emu/RSX/Common/simple_array.hpp"
 #include "Emu/RSX/Core/RSXRendererFactory.h"
 #include "Emu/RSX/Host/MM.h"
 #include "Emu/RSX/Host/RSXDMAWriter.h"
@@ -703,7 +704,24 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 		}
 	}
 
-	m_config.supports_aliased_framebuffer_image = true;
+	switch (vk::get_driver_vendor())
+	{
+	case vk::driver_vendor::MVK:
+	case vk::driver_vendor::KOSMICKRISP:
+	case vk::driver_vendor::HONEYKRISP:
+	case vk::driver_vendor::QUALCOMM:
+	case vk::driver_vendor::TURNIP:
+	case vk::driver_vendor::ARM_MALI:
+	case vk::driver_vendor::PANVK:
+	case vk::driver_vendor::V3DV:
+		// Tiled hardware. Aliasing attachments causes odd behavior here.
+		break;
+	default:
+		// Spec violation, but harmless on immediate-mode hardware.
+		// Skipping the aliasing checks speeds up framebuffer reconfiguration which happens a lot mid-frame.
+		m_config.supports_aliased_framebuffer_image = !g_cfg.video.strict_rendering_mode;
+		break;
+	}
 
 	// Sanity checks
 	switch (vk::get_driver_vendor())
@@ -1477,7 +1495,7 @@ void VKGSRender::clear()
 	constexpr u32 stencil_clear = 0;
 	u32 depth_stencil_mask = 0;
 
-	std::vector<VkClearAttachment> clear_descriptors;
+	rsx::simple_array<VkClearAttachment> clear_descriptors;
 	VkClearValue depth_stencil_clear_values = {}, color_clear_values = {};
 
 	u16 scissor_x = static_cast<u16>(m_scissor.offset.x);
@@ -1584,6 +1602,11 @@ void VKGSRender::clear()
 		{
 			for (u32 index = 0; index < m_draw_buffers.size(); ++index)
 			{
+				if (!m_fbo_images[index])
+				{
+					continue;
+				}
+
 				clear_descriptors.push_back({ VK_IMAGE_ASPECT_COLOR_BIT, index, color_clear_values });
 			}
 		}
@@ -1611,7 +1634,7 @@ void VKGSRender::clear()
 		{
 			// Partial stencil clear. Disables fast stencil clear
 			auto ds = std::get<1>(res()->surface_cache.m_bound_depth_stencil);
-			auto key = vk::get_renderpass_key({ ds });
+			auto key = vk::get_renderpass_key(std::to_array<vk::image*>({ ds }));
 			auto renderpass = vk::get_renderpass(*m_device, key);
 
 			vk::get_overlay_pass<vk::stencil_clear_pass>()->run(
@@ -2632,17 +2655,39 @@ bool VKGSRender::on_framebuffer_bound(const rsx::framebuffer_layout& layout)
 
 	for (u8 index : draw_buffers)
 	{
-		if (auto surface = std::get<1>(res()->surface_cache.m_bound_render_targets[index]))
+		auto surface = std::get<1>(res()->surface_cache.m_bound_render_targets[index]);
+		m_fbo_images.push_back(surface);
+		m_draw_buffers.push_back(index);
+
+		if (!surface)
 		{
-			m_fbo_images.push_back(surface);
-
-			m_ctx->fb.surface_info[index].address = m_ctx->fb.layout.color_addresses[index];
-			m_ctx->fb.surface_info[index].pitch = m_ctx->fb.layout.actual_color_pitch[index];
-			ensure(surface->rsx_pitch == m_ctx->fb.layout.actual_color_pitch[index]);
-
-			res()->texture_cache.notify_surface_changed(m_ctx->fb.surface_info[index].get_memory_range(m_ctx->fb.layout.aa_factors));
-			m_draw_buffers.push_back(index);
+			continue;
 		}
+
+		m_ctx->fb.surface_info[index].address = m_ctx->fb.layout.color_addresses[index];
+		m_ctx->fb.surface_info[index].pitch = m_ctx->fb.layout.actual_color_pitch[index];
+		ensure(surface->rsx_pitch == m_ctx->fb.layout.actual_color_pitch[index]);
+
+		res()->texture_cache.notify_surface_changed(m_ctx->fb.surface_info[index].get_memory_range(m_ctx->fb.layout.aa_factors));
+	}
+
+	if (std::ranges::none_of(m_fbo_images, FN(x != nullptr)))
+	{
+		m_fbo_images.clear();
+		m_draw_buffers.clear();
+	}
+
+	// Blanked aliases read the slot holding their memory.
+	m_read_buffers.clear();
+	const auto first_bound = static_cast<u8>(std::ranges::find_if(m_fbo_images, FN(x != nullptr)) - m_fbo_images.begin());
+
+	for (u8 slot = 0; slot < m_draw_buffers.size(); ++slot)
+	{
+		const auto owner = m_ctx->fb.layout.color_memory_owner[m_draw_buffers[slot]];
+		const auto source = static_cast<u8>(std::ranges::find(m_draw_buffers, owner) - m_draw_buffers.begin());
+		ensure(source < m_draw_buffers.size());
+
+		m_read_buffers.push_back(m_fbo_images[source] ? source : first_bound);
 	}
 
 	if (std::get<0>(res()->surface_cache.m_bound_depth_stencil) != 0)
@@ -2743,12 +2788,11 @@ bool VKGSRender::on_framebuffer_bound(const rsx::framebuffer_layout& layout)
 		}
 	}
 
-	std::vector<u8> input_attachments{};
+	rsx::simple_array<u8> input_attachments{};
 	if ((m_ctx->program.fragment_program.ctrl & RSX_SHADER_CONTROL_PROGRAMMABLE_BLENDING) &&
 		!m_ctx->draw_state.dirty.test(rsx::draw_state_t::group::fragment_program))
 	{
-		input_attachments.resize(m_draw_buffers.size());
-		std::iota(input_attachments.begin(), input_attachments.end(), 0);
+		input_attachments = m_read_buffers;
 	}
 
 	if (m_ctx->graphics_state.test(rsx::rtt_config_no_attachments))
