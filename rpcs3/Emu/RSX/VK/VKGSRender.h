@@ -187,6 +187,7 @@ private:
 	VkRect2D m_scissor {};
 
 	std::vector<u8> m_draw_buffers;
+	std::vector<u8> m_read_buffers; // Read buffers indirection in case of sparsity
 
 	shared_mutex m_flush_queue_mutex;
 	vk::flush_request_task m_flush_requests;

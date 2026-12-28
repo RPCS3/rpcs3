@@ -343,7 +343,7 @@ namespace vk
 		create_impl();
 	}
 
-	image_view::image_view(VkDevice dev, vk::image* resource, VkFormat format, VkImageViewType view_type, const VkComponentMapping& mapping, const VkImageSubresourceRange& range)
+	image_view::image_view(VkDevice dev, const vk::image* resource, VkFormat format, VkImageViewType view_type, const VkComponentMapping& mapping, const VkImageSubresourceRange& range)
 		: m_device(dev), m_resource(resource)
 	{
 		info.format = format == VK_FORMAT_UNDEFINED ? resource->format() : format;
@@ -432,7 +432,7 @@ namespace vk
 
 	vk::image* image_view::image() const
 	{
-		return m_resource;
+		return const_cast<vk::image*>(m_resource);
 	}
 
 	void image_view::create_impl()
