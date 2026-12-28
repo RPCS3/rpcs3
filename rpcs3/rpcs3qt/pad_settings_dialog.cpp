@@ -1202,6 +1202,7 @@ QPainterPath pad_settings_dialog::GetControllerButtonPath(u32 button_id)
 	constexpr qreal right_shoulder_offset = 235.0;
 	constexpr qreal face_button_radius = 13.0;
 	constexpr qreal stick_radius = 27.0;
+	constexpr qreal stick_ring_radius = 30.0;
 	constexpr qreal stick_outer_radius = 39.0;
 	const QPointF left_stick(143.4, 154.0);
 	const QPointF right_stick(258.0, 154.0);
@@ -1218,7 +1219,7 @@ QPainterPath pad_settings_dialog::GetControllerButtonPath(u32 button_id)
 		path.closeSubpath();
 	};
 
-	// Adds a quarter of the ring around a stick
+	// Adds a quarter of the outer ring around a stick
 	const auto add_stick_direction = [&path](const QPointF& center, qreal start_angle)
 	{
 		const auto get_rect = [&center](qreal radius)
@@ -1228,7 +1229,7 @@ QPainterPath pad_settings_dialog::GetControllerButtonPath(u32 button_id)
 
 		path.arcMoveTo(get_rect(stick_outer_radius), start_angle);
 		path.arcTo(get_rect(stick_outer_radius), start_angle, 90.0);
-		path.arcTo(get_rect(stick_radius), start_angle + 90.0, -90.0);
+		path.arcTo(get_rect(stick_ring_radius), start_angle + 90.0, -90.0);
 		path.closeSubpath();
 	};
 
