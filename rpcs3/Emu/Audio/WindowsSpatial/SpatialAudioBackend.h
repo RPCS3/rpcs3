@@ -55,7 +55,7 @@ private:
 	std::vector<AudioObjectType> m_object_types{};
 
 	AudioObjectType m_native_mask = AudioObjectType_None;
-	WAVEFORMATEX m_object_format{};
+	WAVEFORMATEXTENSIBLE m_object_format{};
 	UINT32 m_max_frames = 0;
 
 	HANDLE m_render_event = nullptr;

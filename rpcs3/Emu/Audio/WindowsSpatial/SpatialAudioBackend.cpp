@@ -180,6 +180,12 @@ namespace
 		const WAVEFORMATEXTENSIBLE* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(format);
 		return std::memcmp(&ext->SubFormat, &subtype_ieee_float, sizeof(subtype_ieee_float)) == 0;
 	}
+
+	void copy_audio_object_format(WAVEFORMATEXTENSIBLE& dst, const WAVEFORMATEX* src)
+	{
+		std::memset(&dst, 0, sizeof(dst));
+		std::memcpy(&dst, src, src->wFormatTag == WAVE_FORMAT_EXTENSIBLE ? sizeof(WAVEFORMATEXTENSIBLE) : sizeof(WAVEFORMATEX));
+	}
 }
 
 bool SpatialAudioBackend::OsSupported()
@@ -276,7 +282,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	}
 
 	// Object format is always mono float32, pick one matching the requested sampling rate
-	WAVEFORMATEX object_format{};
+	WAVEFORMATEXTENSIBLE object_format{};
 	bool have_format = false;
 	bool exact_rate = false;
 
@@ -309,13 +315,13 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 			{
 				if (!have_format)
 				{
-					object_format = *format;
+					copy_audio_object_format(object_format, format);
 					have_format = true;
 				}
 
 				if (format->nSamplesPerSec == static_cast<DWORD>(freq))
 				{
-					object_format = *format;
+					copy_audio_object_format(object_format, format);
 					have_format = true;
 					exact_rate = true;
 				}
@@ -335,7 +341,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	// This check is mostly for rsxaudio
 	if (!exact_rate)
 	{
-		SpatialAudio.error("The spatial audio renderer of this device does not support the requested %u Hz rate (the most preferred endpoint format is %u Hz).", static_cast<u32>(freq), object_format.nSamplesPerSec);
+		SpatialAudio.error("The spatial audio renderer of this device does not support the requested %u Hz rate (the most preferred endpoint format is %u Hz).", static_cast<u32>(freq), object_format.Format.nSamplesPerSec);
 		m_spatial_client = nullptr;
 		return false;
 	}
@@ -382,7 +388,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 		return false;
 	}
 
-	if (HRESULT hr = m_spatial_client->GetMaxFrameCount(&object_format, &m_max_frames); FAILED(hr) || m_max_frames == 0)
+	if (HRESULT hr = m_spatial_client->GetMaxFrameCount(&object_format.Format, &m_max_frames); FAILED(hr) || m_max_frames == 0)
 	{
 		SpatialAudio.error("GetMaxFrameCount() failed: result=%s, max_frames=%u", spatial_hresult{hr}, m_max_frames);
 		m_object_types.clear();
@@ -402,7 +408,7 @@ bool SpatialAudioBackend::Open(std::string_view dev_id, AudioFreq freq, AudioSam
 	}
 
 	SpatialAudioObjectRenderStreamActivationParams params{};
-	params.ObjectFormat = &m_object_format;
+	params.ObjectFormat = &m_object_format.Format;
 	params.StaticObjectTypeMask = static_mask;
 	params.MinDynamicObjectCount = 0;
 	params.MaxDynamicObjectCount = 0;
