@@ -102,7 +102,7 @@ void win_endpoint_notifier::unregister_with(IMMDeviceEnumerator& enumerator)
 
 HRESULT win_endpoint_notifier::OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR new_default_device_id)
 {
-	m_log.notice("OnDefaultDeviceChanged(flow=%s, role=%s, new_default_device_id=0x%x)", flow, role, new_default_device_id);
+	m_log.notice("OnDefaultDeviceChanged(flow=%s, role=%s, new_default_device_id=%s)", flow, role, new_default_device_id);
 
 	if (!new_default_device_id)
 	{

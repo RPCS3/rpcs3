@@ -219,6 +219,8 @@ SpatialAudioBackend::~SpatialAudioBackend()
 {
 	Close();
 
+	m_device_enumerator = nullptr;
+
 	if (m_com_init_success)
 	{
 		CoUninitialize();
@@ -529,6 +531,7 @@ void SpatialAudioBackend::Play()
 	if (HRESULT hr = m_stream->Start(); FAILED(hr))
 	{
 		SpatialAudio.error("Start() failed: %s", spatial_hresult{hr});
+		RequestReset();
 	}
 }
 
@@ -545,6 +548,7 @@ void SpatialAudioBackend::Pause()
 	{
 		std::lock_guard lock(m_cb_mutex);
 		m_playing = false;
+		m_last_sample.fill(0);
 	}
 
 	if (HRESULT hr = m_stream->Stop(); FAILED(hr))
@@ -589,17 +593,8 @@ void SpatialAudioBackend::RenderLoop()
 
 			if (m_playing && !m_reset_req.observe())
 			{
-				SpatialAudio.warning("Timed out waiting for the spatial audio render event, attempting Reset()");
-
-				if (HRESULT hr = m_stream->Reset(); FAILED(hr))
-				{
-					SpatialAudio.error("Reset() failed: %s", spatial_hresult{hr});
-					RequestReset();
-				}
-				else
-				{
-					m_objects.clear();
-				}
+				SpatialAudio.warning("Timed out waiting for the spatial audio render event, attempting to recover");
+				RequestReset();
 			}
 
 			continue;
@@ -658,7 +653,7 @@ bool SpatialAudioBackend::FillAudioObjects(UINT32 frames)
 	}
 
 	std::unique_lock lock(m_cb_mutex, std::defer_lock);
-	if (lock.try_lock_for(std::chrono::microseconds{50}) && m_write_callback)
+	if (lock.try_lock_for(std::chrono::microseconds{50}) && m_write_callback && m_playing)
 	{
 		u32 written = std::min(m_write_callback(bytes, m_data_buf.data()), bytes);
 		written -= written % frame_size;
