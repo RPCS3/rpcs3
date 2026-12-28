@@ -47,6 +47,7 @@ GLGSRender::GLGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	// OpenGL 3.2+ defaults to GL_LAST_VERTEX_CONVENTION.
 	m_config.supports_last_provoking_vertex = true;
 	m_config.supports_extended_depth_range = gl::get_driver_caps().NV_depth_buffer_float_supported;
+	m_config.supports_aliased_framebuffer_image = true;
 
 	if (g_cfg.video.antialiasing_level != msaa_level::none)
 	{

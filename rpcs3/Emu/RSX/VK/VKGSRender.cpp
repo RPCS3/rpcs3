@@ -703,6 +703,8 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 		}
 	}
 
+	m_config.supports_aliased_framebuffer_image = true;
+
 	// Sanity checks
 	switch (vk::get_driver_vendor())
 	{
