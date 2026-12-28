@@ -599,7 +599,6 @@ void SpatialAudioBackend::RenderLoop()
 
 			if (m_playing && !m_reset_req.observe())
 			{
-				SpatialAudio.warning("Timed out waiting for the spatial audio render event, attempting to recover");
 				RequestReset();
 			}
 
