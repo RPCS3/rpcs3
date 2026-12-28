@@ -36,6 +36,15 @@ LOG_CHANNEL(cfg_log, "CFG");
 
 cfg_input_configurations g_cfg_input_configs;
 
+// Size of the stick preview circle relative to its label
+constexpr qreal stick_preview_relative_size = 0.9;
+
+// Converts a value in the range -1 to 1 to a rounded percentage
+static QString get_percentage(qreal val)
+{
+	return QString::number(static_cast<int>(std::round(val * 100.0)));
+}
+
 inline bool CreateConfigFile(const QString& dir, const QString& name)
 {
 	if (!QDir().mkpath(dir))
@@ -253,6 +262,14 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 
 	// The bar is as high as the text inside it
 	ui->pb_battery->setFixedHeight(battery_label->sizeHint().height());
+
+	// The baseline of the last line of the stick values is on the bottom edge of the stick preview circle
+	const int stick_circle_bottom = static_cast<int>(std::round(ui->preview_stick_left->minimumHeight() * (1.0 + stick_preview_relative_size) / 2.0));
+	for (QLabel* stick_label : { ui->preview_stick_left_label, ui->preview_stick_right_label })
+	{
+		stick_label->ensurePolished();
+		stick_label->setFixedHeight(stick_circle_bottom + stick_label->fontMetrics().descent());
+	}
 
 	// The description shows four lines and scrolls longer texts automatically, like in the settings dialog
 	QLabel description_lines(QStringLiteral("-<br>-<br>-<br>-"));
@@ -1059,11 +1076,10 @@ void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int a
 	desired_width = 100; // Let's keep a fixed size for these labels for now
 	const qreal deadzone_max = m_handler ? m_handler->thumb_max : 255; // 255 used as fallback. The deadzone circle shall be small.
 
-	constexpr qreal relative_size = 0.9;
 	const qreal device_pixel_ratio = devicePixelRatioF();
 	const qreal scaled_width = desired_width * device_pixel_ratio;
 	const qreal origin = desired_width / 2.0;
-	const qreal outer_circle_diameter = relative_size * desired_width;
+	const qreal outer_circle_diameter = stick_preview_relative_size * desired_width;
 	const qreal deadzone_circle_diameter = outer_circle_diameter * deadzone / deadzone_max;
 	const qreal anti_deadzone_circle_diameter = outer_circle_diameter * anti_deadzone / deadzone_max;
 	const qreal outer_circle_radius = outer_circle_diameter / 2.0;
@@ -1076,6 +1092,8 @@ void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int a
 
 	qreal ingame_x = 0.0;
 	qreal ingame_y = 0.0;
+	u16 real_x = 0;
+	u16 real_y = 0;
 
 	// Set up the canvas for our work of art
 	QPixmap pixmap(scaled_width, scaled_width);
@@ -1091,9 +1109,6 @@ void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int a
 
 	if (show_emulated_values)
 	{
-		u16 real_x = 0;
-		u16 real_y = 0;
-
 		if (m_handler)
 		{
 			const int m_in = multiplier * 100.0;
@@ -1144,6 +1159,22 @@ void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int a
 	painter.end();
 
 	label->setPixmap(pixmap);
+
+	// Show the x and y values in percent, with y pointing up. The emulated values are centered around 127.5 (0-255).
+	const auto get_emulated = [](u16 val) { return (val - 127.5) / 127.5; };
+
+	QLabel* value_label = label == ui->preview_stick_left ? ui->preview_stick_left_label : ui->preview_stick_right_label;
+	const QString raw_x = get_percentage(stick_x / outer_circle_radius);
+	const QString raw_y = get_percentage(-stick_y / outer_circle_radius);
+
+	if (show_emulated_values && m_handler)
+	{
+		value_label->setText(QStringLiteral("X: %0 / %1\nY: %2 / %3").arg(raw_x).arg(get_percentage(get_emulated(real_x))).arg(raw_y).arg(get_percentage(get_emulated(real_y))));
+	}
+	else
+	{
+		value_label->setText(QStringLiteral("X: %0\nY: %1").arg(raw_x).arg(raw_y));
+	}
 }
 
 void pad_settings_dialog::RepaintTriggerPreviews()
@@ -1157,8 +1188,6 @@ void pad_settings_dialog::RepaintTriggerPreview(QLabel* bar, QLabel* label, int 
 	const qreal raw = m_handler ? std::clamp(value / static_cast<qreal>(m_handler->trigger_max), 0.0, 1.0) : 0.0;
 	const qreal emulated = m_handler ? m_handler->NormalizeTriggerInput(static_cast<u16>(value), threshold) / 255.0 : 0.0;
 	const bool show_emulated_values = ui->chb_show_emulated_values->isChecked();
-
-	const auto get_percentage = [](qreal val) { return QString::number(std::round(val * 100.0)); };
 
 	label->setText(show_emulated_values ? QStringLiteral("%0 / %1").arg(get_percentage(raw)).arg(get_percentage(emulated)) : get_percentage(raw));
 

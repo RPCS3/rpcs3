@@ -1944,11 +1944,34 @@ QLabel#l_controller { padding: 0px; margin: 0px; border: none; }</string>
                        </property>
                        <property name="sizeHint" stdset="0">
                         <size>
-                         <width>93</width>
+                         <width>13</width>
                          <height>0</height>
                         </size>
                        </property>
                       </spacer>
+                     </item>
+                     <item alignment="Qt::AlignmentFlag::AlignTop">
+                      <widget class="QLabel" name="preview_stick_left_label">
+                       <property name="minimumSize">
+                        <size>
+                         <width>80</width>
+                         <height>98</height>
+                        </size>
+                       </property>
+                       <property name="maximumSize">
+                        <size>
+                         <width>80</width>
+                         <height>98</height>
+                        </size>
+                       </property>
+                       <property name="text">
+                        <string notr="true">X: 0
+Y: 0</string>
+                       </property>
+                       <property name="alignment">
+                        <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignBottom</set>
+                       </property>
+                      </widget>
                      </item>
                      <item>
                       <widget class="QLabel" name="preview_stick_left">
@@ -2007,6 +2030,29 @@ QLabel#l_controller { padding: 0px; margin: 0px; border: none; }</string>
                        </property>
                        <property name="alignment">
                         <set>Qt::AlignmentFlag::AlignCenter</set>
+                       </property>
+                      </widget>
+                     </item>
+                     <item alignment="Qt::AlignmentFlag::AlignTop">
+                      <widget class="QLabel" name="preview_stick_right_label">
+                       <property name="minimumSize">
+                        <size>
+                         <width>80</width>
+                         <height>98</height>
+                        </size>
+                       </property>
+                       <property name="maximumSize">
+                        <size>
+                         <width>80</width>
+                         <height>98</height>
+                        </size>
+                       </property>
+                       <property name="text">
+                        <string notr="true">X: 0
+Y: 0</string>
+                       </property>
+                       <property name="alignment">
+                        <set>Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignBottom</set>
                        </property>
                       </widget>
                      </item>
