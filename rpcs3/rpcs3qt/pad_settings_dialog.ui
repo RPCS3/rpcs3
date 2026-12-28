@@ -1625,9 +1625,6 @@
                  <property name="pixmap">
                   <pixmap resource="../resources.qrc">:/Icons/DualShock_3.svg</pixmap>
                  </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
-                 </property>
                  <property name="alignment">
                   <set>Qt::AlignmentFlag::AlignBottom|Qt::AlignmentFlag::AlignHCenter</set>
                  </property>

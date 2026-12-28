@@ -234,6 +234,7 @@ QPixmap controller_svg_renderer::render(const QSize& size, qreal device_pixel_ra
 	}
 
 	QSvgRenderer renderer(svg.toUtf8());
+	renderer.setAspectRatioMode(Qt::KeepAspectRatio);
 	device_pixel_ratio = std::max(device_pixel_ratio, 1.0);
 	QPixmap pixmap((QSizeF(size) * device_pixel_ratio).toSize());
 	pixmap.setDevicePixelRatio(device_pixel_ratio);

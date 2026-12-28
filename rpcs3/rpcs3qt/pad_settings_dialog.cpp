@@ -1019,7 +1019,12 @@ void pad_settings_dialog::UpdateEmulationConfig()
 
 void pad_settings_dialog::RepaintControllerImage()
 {
-	ui->l_controller->setPixmap(m_controller_renderer->render(ui->l_controller->maximumSize(), ui->l_controller->devicePixelRatioF()));
+	// Remove padding from render size. Some stylesheets would change the aspect ratio of the svg if we simply used maximumSize().
+	ui->l_controller->ensurePolished();
+	const QSize padding = ui->l_controller->size() - ui->l_controller->contentsRect().size();
+	const QSize size = ui->l_controller->maximumSize() - padding;
+
+	ui->l_controller->setPixmap(m_controller_renderer->render(size, ui->l_controller->devicePixelRatioF()));
 }
 
 void pad_settings_dialog::RepaintPreviewLabel(QLabel* label, int deadzone, int anti_deadzone, int desired_width, int x, int y, int squircle, double multiplier) const
