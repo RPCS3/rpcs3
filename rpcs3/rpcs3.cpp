@@ -1184,6 +1184,7 @@ int run_rpcs3(int argc, char** argv)
 				main_window::InstallPackages(nullptr, {parser.value(installpkg_option)});
 			}
 
+			Emu.Quit(true);
 			return 0;
 		}
 	}
