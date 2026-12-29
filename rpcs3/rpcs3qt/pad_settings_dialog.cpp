@@ -31,6 +31,8 @@
 
 LOG_CHANNEL(cfg_log, "CFG");
 
+extern std::string g_input_config_override;
+
 cfg_input_configurations g_cfg_input_configs;
 
 inline bool CreateConfigFile(const QString& dir, const QString& name)
@@ -93,11 +95,11 @@ pad_settings_dialog::pad_settings_dialog(std::shared_ptr<gui_settings> gui_setti
 	if (game)
 	{
 		m_title_id = game->serial;
-		setWindowTitle(tr("Gamepad Settings: [%0] %1").arg(QString::fromStdString(game->serial)).arg(QString::fromStdString(game->name).simplified()));
+		m_window_title = tr("Gamepad Settings: [%0] %1").arg(QString::fromStdString(game->serial)).arg(QString::fromStdString(game->name).simplified());
 	}
 	else
 	{
-		setWindowTitle(tr("Gamepad Settings"));
+		m_window_title = tr("Gamepad Settings");
 	}
 
 	// Load input configs
@@ -1925,6 +1927,8 @@ void pad_settings_dialog::ChangeConfig(const QString& config_file)
 
 	ui->b_remConfig->setEnabled(m_title_id.empty() && m_config_file != g_cfg_input_configs.default_config);
 
+	UpdateWindowTitle();
+
 	// Load in order to get the pad handlers
 	if (!g_cfg_input.load(config_title_id, m_config_file, true))
 	{
@@ -1958,6 +1962,41 @@ void pad_settings_dialog::ChangeConfig(const QString& config_file)
 
 	// Force Refresh
 	ChangeHandler();
+}
+
+void pad_settings_dialog::UpdateWindowTitle()
+{
+	QString warning;
+
+	// The pads of the running game are reloaded with its configuration when the dialog is closed.
+	// Same order as the pad thread: command line, assigned global configuration, custom configuration, active global configuration.
+	if (const std::string running_title_id = Emu.GetTitleID(); !Emu.IsStopped() && (m_title_id.empty() || m_title_id == running_title_id))
+	{
+		// The configuration set on the command line is a global configuration, and it is only used if it exists
+		if (!g_input_config_override.empty() && fs::is_file(rpcs3::utils::get_input_config_dir() + g_input_config_override + ".yml"))
+		{
+			if (!m_title_id.empty() || m_config_file != g_input_config_override)
+			{
+				warning = tr("WARNING: The running game is using the configuration '%0' set on the command line. Any change has no effect on the game!").arg(QString::fromStdString(g_input_config_override));
+			}
+		}
+		else if (m_title_id.empty())
+		{
+			if (const std::string assigned_config = g_cfg_input_configs.get_assigned_global_config(running_title_id); !assigned_config.empty())
+			{
+				if (assigned_config != m_config_file)
+				{
+					warning = tr("WARNING: The running game is using the global configuration '%0'. Any change on this configuration has no effect on the game!").arg(QString::fromStdString(assigned_config));
+				}
+			}
+			else if (fs::is_file(rpcs3::utils::get_custom_input_config_path(running_title_id)))
+			{
+				warning = tr("WARNING: The running game is using its custom configuration. Any change on this global configuration has no effect on the game!");
+			}
+		}
+	}
+
+	setWindowTitle(warning.isEmpty() ? m_window_title : (m_window_title + QStringLiteral(" - ") + warning));
 }
 
 void pad_settings_dialog::ChangeDevice(int index)
