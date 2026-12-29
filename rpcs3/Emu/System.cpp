@@ -190,14 +190,14 @@ void fmt_class_string<cfg_mode>::format(std::string& out, u64 arg)
 	});
 }
 
-void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up, bool track_emu_state, u64 stop_ctr, std::source_location src_loc) const
+void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up, bool track_emu_state, stop_counter_t stop_ctr, std::source_location src_loc) const
 {
 	ensure(func);
 
 	std::function<void()> final_func = [this, before = IsStopped(true), track_emu_state, thread_name = thread_ctrl::get_name(), src = src_loc
-		, count = (stop_ctr == umax ? +m_stop_ctr : stop_ctr), func = std::move(func)]
+		, count = (stop_ctr == stop_counter_t{u64{umax}} ? GetEmulationIdentifier() : stop_ctr), func = std::move(func)]
 	{
-		const bool call_it = (!track_emu_state || (count == m_stop_ctr && before == IsStopped(true)));
+		const bool call_it = (!track_emu_state || (count == GetEmulationIdentifier() && before == IsStopped(true)));
 
 		sys_log.trace("Callback from thread '%s' at [%s] is %s", thread_name, src, call_it ? "called" : "skipped");
 
@@ -216,7 +216,7 @@ void Emulator::BlockingCallFromMainThread(std::function<void()>&& func, bool tra
 
 	sys_log.trace("Blocking Callback from thread '%s' at [%s] is queued", thread_ctrl::get_name(), src_loc);
 
-	CallFromMainThread(std::move(func), &wake_up, track_emu_state, umax, src_loc);
+	CallFromMainThread(std::move(func), &wake_up, track_emu_state, stop_counter_t{u64{umax}}, src_loc);
 
 	bool logged = false;
 
@@ -3379,7 +3379,7 @@ void Emulator::GracefulShutdown(bool allow_autoexit, bool async_op, bool savesta
 			CallFromMainThread([this]()
 			{
 				Resume();
-			}, nullptr, true, read_counter);
+			}, info);
 
 			std::shared_lock rlock(id_manager::g_mutex, std::defer_lock);
 
