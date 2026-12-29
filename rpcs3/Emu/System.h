@@ -215,14 +215,6 @@ public:
 		m_postponed_init_code.emplace_back(std::move(func));
 	}
 
-	/** Set emulator mode to running unconditionnaly.
-	 * Required to execute various part (PPUInterpreter, memory manager...) outside of rpcs3.
-	 */
-	void SetTestMode()
-	{
-		m_state = system_state::running;
-	}
-
 	void SetPrecompileCacheOption(emu_precompilation_option_t option)
 	{
 		m_precompilation_option = option;
