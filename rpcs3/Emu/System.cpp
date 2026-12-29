@@ -4329,7 +4329,7 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 		return game_boot_result::still_running;
 	}
 
-	Emu.after_kill_callback = [this, reset_path]
+	Emu.after_kill_callback = [this, reset_path, config_mode = m_config_mode, config_path = m_config_path]
 	{
 		// Reset boot path in case of ISO
 		if (m_path.starts_with(iso_device::virtual_device_name))
@@ -4350,6 +4350,13 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 		// Allow Boot (guarded by GracefulShutdown, which is the scope of this callback)
 		m_restrict_emu_state_change = 0;
 
+		// Restore explicitly selected configs.
+		if (config_mode != cfg_mode::custom && config_mode != cfg_mode::continuous)
+		{
+			m_config_mode = config_mode;
+			m_config_path = config_path;
+		}
+
 		// Reload with prior configs.
 		if (const auto error = Load(m_title_id); error != game_boot_result::no_errors)
 		{
@@ -4359,14 +4366,10 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 
 	if (!IsStopped())
 	{
-		auto save_args = std::make_tuple(argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config);
-
 		if (graceful)
 			GracefulShutdown(false, false);
 		else
 			Kill(false);
-
-		std::tie(argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
 	}
 	else
 	{
