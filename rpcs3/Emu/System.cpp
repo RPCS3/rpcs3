@@ -4062,7 +4062,7 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
 			}
 			else
 			{
-				std::string old_path = path.substr(0, path.find_last_not_of(fs::delim));
+				std::string old_path = path.substr(0, path.find_last_not_of(fs::delim) + 1);
 				std::string old_path2 = old_path;
 
 				old_path2.insert(old_path.find_last_of(fs::delim) + 1, "old-"sv);
