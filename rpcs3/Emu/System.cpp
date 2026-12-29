@@ -846,6 +846,55 @@ void Emulator::SetUsr(const std::string& user)
 	m_usr = user;
 }
 
+void Emulator::BootWithoutExecutable(bool add_games)
+{
+	m_path.clear();
+	m_path_old.clear();
+	m_path_original.clear();
+	m_path_real.clear();
+	m_title_id.clear();
+	m_title.clear();
+	m_localized_title.clear();
+	m_app_version.clear();
+	m_hash.clear();
+	m_cat.clear();
+	m_dir.clear();
+	m_sfo_dir.clear();
+	m_ar.reset();
+
+	Init();
+
+	if (add_games)
+	{
+		AddGamesFromDir(rpcs3::utils::get_games_dir());
+	}
+
+	g_cfg.video.disable_on_disk_shader_cache.set(true);
+
+	vm::init();
+	vm::reserve_map(vm::main, 0x10000, 0x1FFF0000, vm::page_64k_size);
+	g_fxo->init(false);
+
+	// Initialize progress dialog
+	g_fxo->init<named_thread<progress_dialog_server>>();
+
+	// Initialize performance monitor
+	g_fxo->init<named_thread<perf_monitor>>();
+
+	// PS3 'executable'
+	m_state = system_state::ready;
+	g_emu_callbacks.on_ready();
+
+	g_emu_callbacks.init_gs_render(nullptr);
+	g_emu_callbacks.init_kb_handler();
+	g_emu_callbacks.init_mouse_handler();
+	g_emu_callbacks.init_pad_handler("");
+
+	g_emu_callbacks.on_run(false);
+	m_state = system_state::starting;
+	m_state.notify_all();
+}
+
 bool Emulator::BootRsxCapture(const std::string& path)
 {
 	if (m_state != system_state::stopped || m_restrict_emu_state_change)
@@ -924,45 +973,7 @@ bool Emulator::BootRsxCapture(const std::string& path)
 		return false;
 	}
 
-	m_path.clear();
-	m_path_old.clear();
-	m_path_original.clear();
-	m_path_real.clear();
-	m_title_id.clear();
-	m_title.clear();
-	m_localized_title.clear();
-	m_app_version.clear();
-	m_hash.clear();
-	m_cat.clear();
-	m_dir.clear();
-	m_sfo_dir.clear();
-	m_ar.reset();
-
-	Init();
-	g_cfg.video.disable_on_disk_shader_cache.set(true);
-
-	vm::init();
-	vm::reserve_map(vm::main, 0x10000, 0x1FFF0000, vm::page_64k_size);
-	g_fxo->init(false);
-
-	// Initialize progress dialog
-	g_fxo->init<named_thread<progress_dialog_server>>();
-
-	// Initialize performance monitor
-	g_fxo->init<named_thread<perf_monitor>>();
-
-	// PS3 'executable'
-	m_state = system_state::ready;
-	g_emu_callbacks.on_ready();
-
-	g_emu_callbacks.init_gs_render(nullptr);
-	g_emu_callbacks.init_kb_handler();
-	g_emu_callbacks.init_mouse_handler();
-	g_emu_callbacks.init_pad_handler("");
-
-	g_emu_callbacks.on_run(false);
-	m_state = system_state::starting;
-	m_state.notify_all();
+	BootWithoutExecutable(false);
 
 	ensure(g_fxo->init<named_thread<rsx::rsx_replay_thread>>("RSX Replay", std::move(frame)));
 
@@ -982,49 +993,7 @@ bool Emulator::BootBigPictureMode()
 	m_state = system_state::loading;
 	m_boot_mode = boot_mode::shell;
 
-	m_path.clear();
-	m_path_old.clear();
-	m_path_original.clear();
-	m_path_real.clear();
-	m_title_id.clear();
-	m_title.clear();
-	m_localized_title.clear();
-	m_app_version.clear();
-	m_hash.clear();
-	m_cat.clear();
-	m_dir.clear();
-	m_sfo_dir.clear();
-	m_ar.reset();
-
-	Init();
-
-	// Make sure the games folder is parsed before we enter big picture mode.
-	AddGamesFromDir(rpcs3::utils::get_games_dir());
-
-	g_cfg.video.disable_on_disk_shader_cache.set(true);
-
-	vm::init();
-	vm::reserve_map(vm::main, 0x10000, 0x1FFF0000, vm::page_64k_size);
-	g_fxo->init(false);
-
-	// Initialize progress dialog
-	g_fxo->init<named_thread<progress_dialog_server>>();
-
-	// Initialize performance monitor
-	g_fxo->init<named_thread<perf_monitor>>();
-
-	// No PS3 executable is loaded. rsx::thread/pad_thread only exist to host the Big Picture Mode overlay.
-	m_state = system_state::ready;
-	g_emu_callbacks.on_ready();
-
-	g_emu_callbacks.init_gs_render(nullptr);
-	g_emu_callbacks.init_kb_handler();
-	g_emu_callbacks.init_mouse_handler();
-	g_emu_callbacks.init_pad_handler("");
-
-	g_emu_callbacks.on_run(false);
-	m_state = system_state::starting;
-	m_state.notify_all();
+	BootWithoutExecutable(true); // Make sure the games folder is parsed before we enter big picture mode.
 
 	ensure(g_fxo->init<named_thread>("Big Picture Mode"sv, []()
 	{
