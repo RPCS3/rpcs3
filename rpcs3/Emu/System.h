@@ -99,6 +99,7 @@ class Emulator final
 	cfg_mode m_config_mode = cfg_mode::custom;
 	std::string m_config_path;
 	std::optional<std::string> m_db_config; // std::nullopt means it has not been retrieved yet
+	std::vector<std::string> m_boot_argv; // Arguments of the initial boot (e.g. from the command line). Needed for Restart()
 	std::string m_path;
 	std::string m_path_old;
 	std::string m_path_original;
