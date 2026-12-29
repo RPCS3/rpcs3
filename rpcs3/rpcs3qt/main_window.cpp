@@ -4127,10 +4127,7 @@ void main_window::closeEvent(QCloseEvent* closeEvent)
 	}
 
 	// Cleanly stop and quit the emulator.
-	if (!Emu.IsStopped())
-	{
-		Emu.GracefulShutdown(false);
-	}
+	Emu.ShutdownForExit();
 
 	SaveWindowState();
 
