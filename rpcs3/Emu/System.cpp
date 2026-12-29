@@ -4377,6 +4377,29 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 	return game_boot_result::no_errors;
 }
 
+void Emulator::ShutdownForExit()
+{
+	// Try a couple of times, e.g. if a pending savestate failed and the game is still running
+	constexpr int max_attempts = 3;
+
+	for (int attempt = 1; attempt <= max_attempts && !IsStopped(true); attempt++)
+	{
+		sys_log.notice("Shutting down emulation before exiting (attempt=%d/%d, state=%d)", attempt, max_attempts, static_cast<u32>(m_state.load()));
+
+		// Do not boot into any game or mode after the shutdown
+		SetContinuousMode(false);
+		after_kill_callback = nullptr;
+		g_big_picture_mode_active = false;
+
+		GracefulShutdown(false);
+	}
+
+	if (!IsStopped(true))
+	{
+		sys_log.error("Failed to stop the emulation before exiting (state=%d)", static_cast<u32>(m_state.load()));
+	}
+}
+
 bool Emulator::Quit(bool force_quit)
 {
 	m_force_boot = false;
