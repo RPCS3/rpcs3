@@ -1762,11 +1762,13 @@ void rsxaudio_backend_thread::backend_init(const rsxaudio_state& ra_state, const
 
 	f64 cb_frame_len = 0.0;
 	audio_channel_layout backend_channel_layout = audio_channel_layout::stereo;
+	bool convert_to_s16 = emu_cfg.convert_to_s16;
 
 	if (backend->Open(emu_cfg.audio_device, port_cfg.freq, sample_size, ch_cnt, emu_cfg.channel_layout))
 	{
 		cb_frame_len = backend->GetCallbackFrameLen();
 		backend_channel_layout = backend->get_channel_layout();
+		convert_to_s16 = backend->get_convert_to_s16();
 		sys_rsxaudio.notice("Opened audio backend (sampling_rate=%d, sample_size=%d, channels=%d, layout=%s)", backend->get_sampling_rate(), backend->get_sample_size(), backend->get_channels(), backend->get_channel_layout());
 	}
 	else
@@ -1809,7 +1811,7 @@ void rsxaudio_backend_thread::backend_init(const rsxaudio_state& ra_state, const
 			val.freq = static_cast<u32>(port_cfg.freq);
 			val.input_ch_cnt = static_cast<u32>(port_cfg.ch_cnt);
 			val.output_channel_layout = static_cast<u8>(backend_channel_layout);
-			val.convert_to_s16 = emu_cfg.convert_to_s16;
+			val.convert_to_s16 = convert_to_s16;
 			val.avport_idx = emu_cfg.avport;
 			val.ready = true;
 		}

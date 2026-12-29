@@ -1693,7 +1693,8 @@ public:
 					.use_stack_frames = false,   // We don't need this since the SPU GW allocates global scratch on the stack
 					.hypervisor_context_offset = ::offset32(&spu_thread::hv_ctx),
 					.exclusion_callback = should_exclude_function,
-					.base_register_lookup = {}   // Unused, always x19 on SPU
+					.base_register_lookup = {},  // Unused, always x19 on SPU
+					.faux_function_list = {"spu_dispatch"}
 				};
 
 				// Create transform pass

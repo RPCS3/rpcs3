@@ -33,6 +33,8 @@
 #ifdef _WIN32
 #include "Emu/Audio/XAudio2/XAudio2Backend.h"
 #include "Emu/Audio/XAudio2/xaudio2_enumerator.h"
+#include "Emu/Audio/WindowsSpatial/SpatialAudioBackend.h"
+#include "Emu/Audio/WindowsSpatial/spatial_enumerator.h"
 #endif
 #ifdef HAVE_FAUDIO
 #include "Emu/Audio/FAudio/FAudioBackend.h"
@@ -246,6 +248,7 @@ void main_application::create_callbacks()
 		case audio_renderer::null: result = std::make_shared<NullAudioBackend>(); break;
 #ifdef _WIN32
 		case audio_renderer::xaudio: result = std::make_shared<XAudio2Backend>(); break;
+		case audio_renderer::spatial: result = std::make_shared<SpatialAudioBackend>(); break;
 #endif
 		case audio_renderer::cubeb: result = std::make_shared<CubebBackend>(); break;
 #ifdef HAVE_FAUDIO
@@ -269,6 +272,7 @@ void main_application::create_callbacks()
 		case audio_renderer::null: return std::make_shared<null_enumerator>();
 #ifdef _WIN32
 		case audio_renderer::xaudio: return std::make_shared<xaudio2_enumerator>();
+		case audio_renderer::spatial: return std::make_shared<spatial_enumerator>();
 #endif
 		case audio_renderer::cubeb: return std::make_shared<cubeb_enumerator>();
 #ifdef HAVE_FAUDIO
