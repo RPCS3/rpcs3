@@ -1,6 +1,7 @@
 #pragma once
 
 #include "util/types.hpp"
+#include "util/atomic.hpp"
 #include "util/logs.hpp"
 #include "Utilities/mutex.h"
 #include "Utilities/StrFmt.h"
@@ -70,6 +71,7 @@ public:
 	// (Re)create output stream with new parameters. Blocks until data callback returns.
 	// If dev_id is empty, then default device will be selected.
 	// May override channel count if device has smaller number of channels.
+	// May override sample size if the backend doesn't support the requested one.
 	// Should return 'true' on success.
 	virtual bool Open(std::string_view dev_id, AudioFreq freq, AudioSampleSize sample_size, AudioChannelCnt ch_cnt, audio_channel_layout layout) = 0;
 
@@ -394,7 +396,7 @@ protected:
 	shared_mutex m_state_cb_mutex{};
 	std::function<void(AudioStateEvent)> m_state_callback{};
 
-	bool m_playing = false;
+	atomic_t<bool> m_playing = false;
 
 private:
 	static constexpr f32 VOLUME_CHANGE_DURATION = 0.032f; // sec - Increased for smoother transitions

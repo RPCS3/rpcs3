@@ -4,6 +4,8 @@
 #include "vkutils/image.h"
 #include "vkutils/image_helpers.h"
 
+#include "Emu/RSX/Common/simple_array.hpp"
+
 #include <unordered_map>
 #include "Utilities/mutex.h"
 
@@ -21,16 +23,37 @@ namespace vk
 			u64 width  : 16;   // Width of FBO
 			u64 height : 16;   // Height of FBO
 			u64 ia_ref : 1;    // Input attachment references?
+			u64 blanks : 4;    // Blank color slots (sparsity)
 		};
 
-		framebuffer_storage_key(u16 width_, u16 height_, VkBool32 has_input_attachments)
-			: width(width_), height(height_), ia_ref(has_input_attachments)
-		{}
+		framebuffer_storage_key(u16 width_, u16 height_, VkBool32 has_input_attachments, u8 blank_mask = 0)
+			: encoded(0)
+		{
+			width = width_;
+			height = height_;
+			ia_ref = has_input_attachments;
+			blanks = blank_mask;
+		}
 	};
 
-	vk::framebuffer_holder* get_framebuffer(VkDevice dev, u16 width, u16 height, VkBool32 has_input_attachments, VkRenderPass renderpass, const std::vector<vk::image*>& image_list)
+	vk::framebuffer_holder* get_framebuffer(VkDevice dev, u16 width, u16 height, VkBool32 has_input_attachments, VkRenderPass renderpass, std::span<const vk::image* const> slot_list)
 	{
-		framebuffer_storage_key key(width, height, has_input_attachments);
+		rsx::simple_array<const vk::image*> image_list;
+		image_list.reserve(::size32(slot_list));
+		u8 blank_mask = 0;
+
+		for (u32 i = 0; i < ::size32(slot_list); ++i)
+		{
+			if (!slot_list[i])
+			{
+				blank_mask |= (1u << i);
+				continue;
+			}
+
+			image_list.push_back(slot_list[i]);
+		}
+
+		framebuffer_storage_key key(width, height, has_input_attachments, blank_mask);
 
 		reader_lock lock(g_framebuffers_mutex);
 
