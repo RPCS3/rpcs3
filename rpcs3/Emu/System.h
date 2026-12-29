@@ -82,6 +82,7 @@ struct emu_precompilation_option_t
 
 class Emulator final
 {
+private:
 	atomic_t<system_state> m_state{system_state::stopped};
 
 	atomic_t<u64> m_pause_start_time{0}; // set when paused
@@ -142,6 +143,12 @@ class Emulator final
 		}
 	}
 
+	struct savestate_stage
+	{
+		bool prepared = false;
+		std::vector<std::pair<stx::shared_ptr<named_thread<spu_thread>>, u32>> paused_spus;
+	};
+
 	enum class SaveStateExtentionFlags1 : u8
 	{
 		SupportsMenuOpenResume,
@@ -153,6 +160,18 @@ class Emulator final
 	bs_t<SaveStateExtentionFlags1> m_savestate_extension_flags1{};
 	emu_precompilation_option_t m_precompilation_option{};
 	boot_mode m_boot_mode = boot_mode::application;
+	u32 m_boot_source_type = 0; // CELL_GAME_GAMETYPE_SYS
+
+	void BootWithoutExecutable(bool add_games);
+
+	// "is_iso" tells the caller has already recognized the path as an ISO file (or as a raw device holding a disc):
+	// checking it again would read its volume descriptor once more, which is a physical read on an optical drive
+	game_boot_result AddGame(std::string path, bool is_iso = false);
+	game_boot_result AddGameToYml(std::string path, bool is_iso = false);
+	game_boot_result RemoveGameFromYml(const std::string& title_id);
+
+	game_boot_result VerifyPathCasing(std::string_view path, std::string_view dir, bool from_dir) const;
+	static bool IsValidSfb(const std::string& path);
 
 public:
 	static constexpr std::string_view game_id_boot_prefix = "%RPCS3_GAMEID%:";
@@ -219,8 +238,6 @@ public:
 	std::string hdd1;
 	std::function<void(u32)> init_mem_containers;
 	std::function<void()> after_kill_callback;
-
-	u32 m_boot_source_type = 0; // CELL_GAME_GAMETYPE_SYS
 
 	u32 GetBootSourceType() const
 	{
@@ -377,8 +394,6 @@ public:
 
 	game_boot_result BootGame(const std::string& path, const std::string& title_id = "", bool direct = false, cfg_mode config_mode = cfg_mode::custom, const std::string& config_path = "", const std::optional<std::string>& db_config = std::nullopt);
 
-	void BootWithoutExecutable(bool add_games);
-
 	bool BootRsxCapture(const std::string& path);
 
 	// Boots a minimal shell (no PS3 executable) that hosts the RSX-overlay-based Big Picture Mode game grid.
@@ -399,14 +414,6 @@ public:
 	{
 		return m_restrict_emu_state_change != 0;
 	}
-
-private:
-	struct savestate_stage
-	{
-		bool prepared = false;
-		std::vector<std::pair<stx::shared_ptr<named_thread<spu_thread>>, u32>> paused_spus;
-	};
-public:
 
 	bool Pause(bool freeze_emulation = false, bool show_resume_message = true);
 	void Resume();
@@ -445,17 +452,11 @@ public:
 	std::set<std::string> GetGameDirs() const;
 	u32 AddGamesFromDir(std::string path);
 
-	// "is_iso" tells the caller has already recognized the path as an ISO file (or as a raw device holding a disc):
-	// checking it again would read its volume descriptor once more, which is a physical read on an optical drive
-	game_boot_result AddGame(std::string path, bool is_iso = false);
-	game_boot_result AddGameToYml(std::string path, bool is_iso = false);
 	u32 RemoveGamesFromDir(const std::string& games_dir, const std::vector<std::string>& serials_to_remove_from_yml = {}, bool save_on_disk = true);
 	u32 RemoveGames(const std::vector<std::string>& title_id_list, bool save_on_disk = true);
-	game_boot_result RemoveGameFromYml(const std::string& title_id);
 
 	// Check if path is inside the specified directory
 	bool IsPathInsideDir(std::string_view path, std::string_view dir, bool check_if_exists = true) const;
-	game_boot_result VerifyPathCasing(std::string_view path, std::string_view dir, bool from_dir) const;
 
 	void EjectDisc();
 	game_boot_result InsertDisc(const std::string& path);
@@ -465,7 +466,6 @@ public:
 	friend void init_fxo_for_exec(utils::serial*, bool);
 
 	static bool IsVsh();
-	static bool IsValidSfb(const std::string& path);
 
 	static void SaveSettings(std::string_view settings, const std::string& title_id);
 };
