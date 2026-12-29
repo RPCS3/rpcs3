@@ -54,6 +54,19 @@ bool validate_email(std::string_view email)
 	return true;
 }
 
+bool is_microsoft_email(std::string_view email)
+{
+	const std::vector<std::string_view> user_and_host = fmt::split_sv(email, {"@"});
+	const std::string host = fmt::to_lower(user_and_host[1]);
+
+	if (host.starts_with("outlook.") || host.starts_with("hotmail.") || host.starts_with("msn.") || host.starts_with("live."))
+	{
+		return true;
+	}
+
+	return false;
+}
+
 bool validate_token(std::string_view token)
 {
 	return token.size() == 16 && std::all_of(token.cbegin(), token.cend(), [](const char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z'); });
@@ -282,8 +295,9 @@ rpcn_account_dialog::rpcn_account_dialog(QWidget* parent)
 				return;
 
 			rpcn_ask_email_dialog dlg_email(this, tr("An email address is required, please note:\n"
-			                                         "- A valid email is needed to receive the token that validates your account.\n"
-			                                         "- Your email won't be used for anything beyond sending you this token or the password reset token.\n\n"));
+													 "- A valid email is needed to receive the token that validates your account.\n"
+													 "- Your email won't be used for anything beyond sending you this token or the password reset token.\n\n"
+													 "NOTE: Microsoft(Hotmail, Outlook, etc) currently blocks our emails, please choose another provider.\n\n"));
 			dlg_email.exec();
 			const auto& email = dlg_email.get_email();
 
@@ -598,6 +612,12 @@ rpcn_ask_email_dialog::rpcn_ask_email_dialog(QWidget* parent, const QString& des
 			if (!validate_email(email))
 			{
 				QMessageBox::critical(this, tr("Invalid Email"), tr("You need to enter a valid email!"), QMessageBox::Ok);
+				return;
+			}
+
+			if (is_microsoft_email(email))
+			{
+				QMessageBox::critical(this, tr("Microsoft Email"), tr("Microsoft(Hotmail, Outlook, etc) has arbitrarily decided to block our emails.\nPlease choose another email address."), QMessageBox::Ok);
 				return;
 			}
 
