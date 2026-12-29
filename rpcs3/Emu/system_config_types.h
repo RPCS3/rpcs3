@@ -53,6 +53,7 @@ enum class audio_renderer
 	null,
 #ifdef _WIN32
 	xaudio,
+	spatial,
 #endif
 	cubeb,
 #ifdef HAVE_FAUDIO
