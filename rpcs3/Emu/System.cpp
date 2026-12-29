@@ -4641,7 +4641,6 @@ game_boot_result Emulator::AddGameToYml(std::string path, bool is_iso)
 	{
 		if (IsPathInsideDir(path, dir))
 		{
-			sys_log.error("Adding games from dev_flash is not allowed.");
 			return game_boot_result::invalid_file_or_folder;
 		}
 
