@@ -36,6 +36,7 @@ namespace rsx
 		std::array<u32, 4> color_pitch;
 		std::array<u32, 4> actual_color_pitch;
 		std::array<bool, 4> color_write_enabled;
+		std::array<u8, 4> color_memory_owner;      // Works like a 'read buffers' indirection
 		u32 zeta_address;
 		u32 zeta_pitch;
 		u32 actual_zeta_pitch;
