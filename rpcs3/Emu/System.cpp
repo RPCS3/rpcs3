@@ -3690,7 +3690,7 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
 
 		auto verbose_message = std::make_shared<atomic_ptr<std::string>>();
 		auto init_mtx = std::make_shared<stx::init_mutex>();
-		auto join_ended = std::make_shared<bool>(false);
+		auto join_ended = std::make_shared<atomic_t<bool>>(false);
 		auto to_ar = std::make_shared<atomic_ptr<utils::serial>>();
 
 		auto stop_watchdog = make_ptr(new named_thread("Stop Watchdog"sv,
