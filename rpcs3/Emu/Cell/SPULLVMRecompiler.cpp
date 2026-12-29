@@ -9470,11 +9470,12 @@ public:
 			// For approximate, create a pattern but do not optimize yet
 			register_intrinsic("spu_re", [&](llvm::CallInst* ci)
 			{
+				// (exponent==0)? FLT_MAX : sub_sat(253, exponent)
 				const auto a = bitcast<u32[4]>(value<f32[4]>(ci->getOperand(0)));
 				const auto a_fraction = (a >> splat<u32[4]>(18)) & splat<u32[4]>(0x1F);
 				const auto a_exponent = (a & splat<u32[4]>(0x7F800000u));
 				const auto r_exponent = sub_sat(build<u16[8]>(0000, 0x7E80, 0000, 0x7E80, 0000, 0x7E80, 0000, 0x7E80), bitcast<u16[8]>(a_exponent));
-				const auto fix_exponent = select((a_exponent > 0), bitcast<u32[4]>(r_exponent), splat<u32[4]>(0x7F800000u));
+				const auto fix_exponent = select((a_exponent > 0), bitcast<u32[4]>(r_exponent), splat<u32[4]>(0x7f7fffffu));
 				const auto a_sign = (a & splat<u32[4]>(0x80000000));
 				value_t<u32[4]> b = eval(splat<u32[4]>(0));
 
@@ -9499,24 +9500,22 @@ public:
 					}
 				}
 
+				// Adjustment isn't needed since base is always larger (see fraction LUT)
 				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
 				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
-				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
-				const auto bnew = (base - ymul) >> (comparison + 9); // Shift one less bit if exponent is adjusted
-				const auto adjust_expo = (fix_exponent | a_sign) - (comparison & (1 << 23)); // exponent adjustement for negative bnew
-				const auto result_expo = clamp_smax(eval(bitcast<f32[4]>(adjust_expo)));
-				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
+				const auto bnew = (base - ymul) >> 9;
+				return eval(bitcast<f32[4]>(a_sign | fix_exponent | bnew)); // Clamped exponent overwrites mantissa
 			});
 
 			register_intrinsic("spu_rsqrte", [&](llvm::CallInst* ci)
 			{
 				const auto a = bitcast<u32[4]>(value<f32[4]>(ci->getOperand(0)));
 
-				// (exponent==0)? 0xFF : 190 - (exponent + 1) / 2
+				// (exponent==0)? FLT_MAX : 190 - (exponent + 1) / 2
 				const auto a_exponent = a & splat<u32[4]>(0xFF << 23);
 				const auto h_exponent = (a_exponent + (a_exponent & splat<u32[4]>(1 << 23))) >> splat<u32[4]>(1);
 				const auto r_exponent = splat<u32[4]>(190 << 23) - h_exponent;
-				const auto final_exponent = select(a_exponent == 0, splat<u32[4]>(0xFF << 23), r_exponent);
+				const auto final_exponent = select(a_exponent == 0, splat<u32[4]>(0x7f7fffffu), r_exponent);
 
 				const auto a_fraction = (a >> splat<u32[4]>(18)) & splat<u32[4]>(0x3F);
 				value_t<u32[4]> final_fraction = eval(splat<u32[4]>(0));
@@ -9530,13 +9529,11 @@ public:
 
 				const auto b = final_fraction;
 
+				// Adjustment isn't needed since base is always larger (see fraction LUT)
 				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
 				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
-				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
-				const auto bnew = (base - ymul) >> (comparison + 9); // Shift one less bit if exponent is adjusted
-				const auto adjust_expo = final_exponent - (comparison & (1 << 23)); // exponent adjustement for negative bnew
-				const auto result_expo = clamp_positive_smax(eval(bitcast<f32[4]>(adjust_expo)));
-				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
+				const auto bnew = (base - ymul) >> 9;
+				return eval(bitcast<f32[4]>(final_exponent | bnew)); // Clamped exponent overwrites mantissa
 			});
 			break;
 		}
