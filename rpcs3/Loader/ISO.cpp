@@ -61,24 +61,16 @@ static void* get_aligned_buf()
 	return ensure(s_aligned_buf.buf);
 }
 
-static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device, bool* is_chd = nullptr)
+static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device, bool& is_chd)
 {
 	fs::file file(path);
+	is_chd = file && !raw_device && is_chd_image(file);
+
 	if (is_chd)
 	{
-		*is_chd = false;
+		file = fs::file(open_chd_image(std::move(file), path));
 	}
-	if (file && !raw_device)
-	{
-		if (is_chd_image(file))
-		{
-			if (is_chd)
-			{
-				*is_chd = true;
-			}
-			file = fs::file(open_chd_image(std::move(file), path));
-		}
-	}
+
 	return std::make_shared<fs::file>(std::move(file));
 }
 
@@ -868,11 +860,6 @@ bool iso_file_decryption::decrypt(u64 offset, const std::span<u8> buffer, const 
 	return true;
 }
 
-iso_file_encrypted::iso_file_encrypted(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node, std::shared_ptr<iso_file_decryption> dec)
-	: iso_file(path, mode, node), m_dec(dec)
-{
-}
-
 u64 iso_file_encrypted::read_at(u64 offset, void* buffer, u64 size)
 {
 	// IMPORTANT NOTES:
@@ -1381,8 +1368,7 @@ iso_archive::iso_archive(const std::string& path)
 
 	// "m_path" is updated with the raw device path in case "path" points to a BD drive
 	m_raw_device = fs::get_optical_raw_device(path, &m_path);
-	bool is_chd = false;
-	m_source = open_iso_source(m_path, m_raw_device, &is_chd);
+	m_source = open_iso_source(m_path, m_raw_device, m_is_chd);
 	::iso_file probe(m_source, m_raw_device, { .name = m_path, .extents = {{0, *m_source ? m_source->size() : 0}} });
 
 	// Recognize and parse the same opened source, including optical drives.
@@ -1404,7 +1390,7 @@ iso_archive::iso_archive(const std::string& path)
 	// Only when the archive object is fully set, we can finally initialize the decryption object needing the archive object
 	m_dec = std::make_shared<iso_file_decryption>();
 
-	if (is_chd)
+	if (m_is_chd)
 	{
 		// CHDs expose decrypted bytes. Never activate decryption from a sidecar key.
 		std::array<char, 16> watermark{};
@@ -1584,9 +1570,9 @@ psf::registry iso_archive::open_psf(const std::string& path)
 	return psf::load_object(psf_file, path);
 }
 
-iso_file::iso_file(const std::string& path, bs_t<fs::open_mode> mode)
+iso_file::iso_file(const std::string& path)
 {
-	m_file = std::make_shared<fs::file>(path, mode);
+	m_file = std::make_shared<fs::file>(path);
 
 	if (!*m_file)
 	{
@@ -1597,21 +1583,6 @@ iso_file::iso_file(const std::string& path, bs_t<fs::open_mode> mode)
 
 	m_meta.name = path;
 	m_meta.extents.push_back({0, m_file->size()});
-
-	m_raw_device = fs::is_optical_raw_device(path);
-}
-
-iso_file::iso_file(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node)
-	: m_meta(node.metadata)
-{
-	m_file = std::make_shared<fs::file>(path, mode);
-
-	if (!*m_file)
-	{
-		// Should never happen... TODO: throw something?
-		iso_log.error("iso_file: Failed to open file: '%s'", path);
-		return;
-	}
 
 	m_raw_device = fs::is_optical_raw_device(path);
 }

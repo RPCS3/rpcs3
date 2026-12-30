@@ -157,8 +157,7 @@ protected:
 	u64 file_offset(u64 pos) const;
 
 public:
-	iso_file(const std::string& path, bs_t<fs::open_mode> mode = fs::read);
-	iso_file(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node);
+	explicit iso_file(const std::string& path);
 	iso_file(std::shared_ptr<fs::file> source, bool raw_device, const iso_fs_metadata& metadata);
 
 	// Points the object at another node of the same image, keeping the handle it already holds open: a caller
@@ -187,7 +186,6 @@ private:
 	std::shared_ptr<iso_file_decryption> m_dec;
 
 public:
-	iso_file_encrypted(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node, std::shared_ptr<iso_file_decryption> dec);
 	iso_file_encrypted(std::shared_ptr<fs::file> source, bool raw_device, const iso_fs_metadata& metadata, std::shared_ptr<iso_file_decryption> dec);
 
 	u64 read_at(u64 offset, void* buffer, u64 size) override;
@@ -217,6 +215,7 @@ private:
 	std::string m_path;
 	std::shared_ptr<fs::file> m_source;
 	bool m_raw_device = false;
+	bool m_is_chd = false;
 	iso_fs_node m_root {};
 	std::shared_ptr<iso_file_decryption> m_dec;
 

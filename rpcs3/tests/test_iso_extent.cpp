@@ -75,11 +75,11 @@ namespace iso
 				std::unique_ptr<iso_file> member;
 				if (encrypted_path)
 				{
-					member = std::make_unique<observed_iso_file<iso_file_encrypted>>(reads, m_path, fs::read, node, std::make_shared<iso_file_decryption>());
+					member = std::make_unique<observed_iso_file<iso_file_encrypted>>(reads, std::make_shared<fs::file>(m_path), false, node.metadata, std::make_shared<iso_file_decryption>());
 				}
 				else
 				{
-					member = std::make_unique<observed_iso_file<iso_file>>(reads, m_path, fs::read, node);
+					member = std::make_unique<observed_iso_file<iso_file>>(reads, std::make_shared<fs::file>(m_path), false, node.metadata);
 				}
 				for (u64 offset : {member->size(), member->size() + 1, member->size() + ISO_SECTOR_SIZE, u64{umax}})
 				{
@@ -100,7 +100,7 @@ namespace iso
 	{
 		iso_fs_node node;
 		node.metadata.extents = {{22, ISO_SECTOR_SIZE}, {20, 3}};
-		iso_file member(m_path, fs::read, node);
+		iso_file member(std::make_shared<fs::file>(m_path), false, node.metadata);
 		std::array<char, 8> buffer{};
 		EXPECT_EQ(member.read_at(ISO_SECTOR_SIZE - 1, buffer.data(), buffer.size()), 4);
 		EXPECT_EQ(buffer[0], '\0');
@@ -115,7 +115,7 @@ namespace iso
 		iso_fs_node node;
 		node.metadata.extents = {{20, 0}};
 		u64 reads = 0;
-		observed_iso_file<iso_file> member(reads, m_path, fs::read, node);
+		observed_iso_file<iso_file> member(reads, std::make_shared<fs::file>(m_path), false, node.metadata);
 		char byte = 'x';
 		EXPECT_EQ(member.read_at(0, &byte, 1), 0);
 		EXPECT_EQ(member.read_at(1, &byte, 1), 0);
