@@ -1536,7 +1536,7 @@ bool iso_archive::is_file(const std::string& path)
 	return !file_node->metadata.is_directory;
 }
 
-std::unique_ptr<fs::file_base> iso_archive::get_iso_file(const std::string&, bs_t<fs::open_mode> mode, const iso_fs_node& node)
+std::unique_ptr<fs::file_base> iso_archive::get_iso_file(bs_t<fs::open_mode> mode, const iso_fs_node& node)
 {
 	if (mode & (fs::write + fs::create + fs::trunc + fs::append))
 	{
@@ -1567,7 +1567,7 @@ std::unique_ptr<fs::file_base> iso_archive::open(const std::string& path)
 		return nullptr;
 	}
 
-	return get_iso_file(m_path, fs::read, *node);
+	return get_iso_file(fs::read, *node);
 }
 
 psf::registry iso_archive::open_psf(const std::string& path)
@@ -1579,7 +1579,7 @@ psf::registry iso_archive::open_psf(const std::string& path)
 		return psf::registry();
 	}
 
-	const fs::file psf_file(get_iso_file(m_path, fs::read, *node));
+	const fs::file psf_file(get_iso_file(fs::read, *node));
 
 	return psf::load_object(psf_file, path);
 }
@@ -2017,7 +2017,7 @@ std::unique_ptr<fs::file_base> iso_device::open(const std::string& path, bs_t<fs
 		return nullptr;
 	}
 
-	return m_archive.get_iso_file(m_archive.path(), mode, *node);
+	return m_archive.get_iso_file(mode, *node);
 }
 
 std::unique_ptr<fs::dir_base> iso_device::open_dir(const std::string& path)
