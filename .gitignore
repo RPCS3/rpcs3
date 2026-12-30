@@ -49,8 +49,10 @@
 # Test Programs
 !/bin/test/
 
-# Themes
+# Licenses
 !/bin/licenses/
+
+# Themes
 !/bin/GuiConfigs/
 /bin/GuiConfigs/*.ini
 /bin/GuiConfigs/*.ini.*
