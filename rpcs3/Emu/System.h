@@ -166,14 +166,14 @@ public:
 
 	void SetGameDir(const std::string& game_dir) { m_game_dir = game_dir; }
 
+	enum class stop_counter_t : u64{};
+
 	// Call from the GUI thread
-	void CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up = nullptr, bool track_emu_state = true, u64 stop_ctr = umax,
-		std::source_location src_loc = std::source_location::current()) const;
+	void CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up = nullptr, bool track_emu_state = true,
+		stop_counter_t stop_ctr = stop_counter_t{u64{umax}}, std::source_location src_loc = std::source_location::current()) const;
 
 	// Blocking call from the GUI thread
 	void BlockingCallFromMainThread(std::function<void()>&& func, bool track_emu_state = true, std::source_location src_loc = std::source_location::current()) const;
-
-	enum class stop_counter_t : u64{};
 
 	// Returns a different value each time we start a new emulation.
 	stop_counter_t GetEmulationIdentifier(bool subtract_one = false) const
@@ -189,7 +189,7 @@ public:
 	void CallFromMainThread(std::function<void()>&& func, stop_counter_t counter,
 		std::source_location src_loc = std::source_location::current()) const
 	{
-		CallFromMainThread(std::move(func), nullptr, true, static_cast<u64>(counter), src_loc);
+		CallFromMainThread(std::move(func), nullptr, true, counter, src_loc);
 	}
 
 	void PostponeInitCode(std::function<void()>&& func)
