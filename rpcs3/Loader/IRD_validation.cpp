@@ -444,7 +444,7 @@ disc_check_status content_validation::check_ird_content(const std::string& game_
 				{
 					iso_reader->rebind(*content_file->node);
 				}
-				else if (std::unique_ptr<fs::file_base> base = archive->get_iso_file(archive->path(), fs::read, *content_file->node))
+				else if (std::unique_ptr<fs::file_base> base = archive->get_iso_file(fs::read, *content_file->node))
 				{
 					iso_reader = static_cast<iso_file*>(base.get());
 					iso_handle = fs::file(std::move(base));
