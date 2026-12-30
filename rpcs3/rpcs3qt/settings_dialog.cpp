@@ -34,6 +34,9 @@
 #include "Emu/system_config.h"
 #include "Emu/title.h"
 #include "Emu/Audio/audio_device_enumerator.h"
+#ifdef _WIN32
+#include "Emu/Audio/WindowsSpatial/SpatialAudioBackend.h"
+#endif
 
 #include "Loader/PSF.h"
 
@@ -1007,6 +1010,10 @@ settings_dialog::settings_dialog(std::shared_ptr<gui_settings> gui_settings, std
 
 #ifdef WIN32
 	EnhanceComboBox(emu_settings_type::AudioRenderer, ui->audioOutBox, tooltips.settings.audio_out, ui->gb_audio_out);
+	if (!SpatialAudioBackend::OsSupported())
+	{
+		remove_item(ui->audioOutBox, static_cast<int>(audio_renderer::spatial), static_cast<int>(audio_renderer::xaudio));
+	}
 #else
 	EnhanceComboBox(emu_settings_type::AudioRenderer, ui->audioOutBox, tooltips.settings.audio_out_linux, ui->gb_audio_out);
 #endif
