@@ -48,6 +48,12 @@ GLGSRender::GLGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	m_config.supports_last_provoking_vertex = true;
 	m_config.supports_extended_depth_range = gl::get_driver_caps().NV_depth_buffer_float_supported;
 
+	if (!g_cfg.video.strict_rendering_mode)
+	{
+		// Allowed by the spec. Results are undefined though
+		m_config.supports_aliased_framebuffer_image = true;
+	}
+
 	if (g_cfg.video.antialiasing_level != msaa_level::none)
 	{
 		m_config.supports_hw_msaa = true;

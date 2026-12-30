@@ -128,6 +128,7 @@ void fmt_class_string<audio_renderer>::format(std::string& out, u64 arg)
 		case audio_renderer::null: return "Null";
 #ifdef _WIN32
 		case audio_renderer::xaudio: return "XAudio2";
+		case audio_renderer::spatial: return "Windows Spatial Audio";
 #endif
 		case audio_renderer::cubeb: return "Cubeb";
 #ifdef HAVE_FAUDIO

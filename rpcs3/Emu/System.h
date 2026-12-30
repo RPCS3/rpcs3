@@ -99,6 +99,7 @@ class Emulator final
 	cfg_mode m_config_mode = cfg_mode::custom;
 	std::string m_config_path;
 	std::optional<std::string> m_db_config; // std::nullopt means it has not been retrieved yet
+	std::vector<std::string> m_boot_argv; // Arguments of the initial boot (e.g. from the command line). Needed for Restart()
 	std::string m_path;
 	std::string m_path_old;
 	std::string m_path_original;
@@ -408,6 +409,7 @@ public:
 	bool Pause(bool freeze_emulation = false, bool show_resume_message = true);
 	void Resume();
 	void GracefulShutdown(bool allow_autoexit = true, bool async_op = false, bool savestate = false, bool continuous_mode = false);
+	void ShutdownForExit(); // Stops the emulation for good. Only used right before exiting RPCS3.
 	void Kill(bool allow_autoexit = true, bool savestate = false, savestate_stage* stage = nullptr);
 	game_boot_result Restart(bool graceful = true, bool reset_path = true);
 	bool Quit(bool force_quit);

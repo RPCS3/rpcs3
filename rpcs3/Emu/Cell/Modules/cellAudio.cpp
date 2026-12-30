@@ -76,6 +76,7 @@ void cell_audio_config::reset(bool backend_changed)
 	const auto& [req_ch_cnt, downmix] = AudioBackend::get_channel_count_and_downmixer(0); // CELL_AUDIO_OUT_PRIMARY
 	f64 cb_frame_len = 0.0;
 	u32 ch_cnt = 2;
+	u32 actual_sample_size = static_cast<u32>(sample_size);
 	audio_channel_layout ch_layout = audio_channel_layout::stereo;
 
 	if (backend->Open(raw.audio_device, freq, sample_size, req_ch_cnt, raw.channel_layout))
@@ -83,6 +84,7 @@ void cell_audio_config::reset(bool backend_changed)
 		cb_frame_len = backend->GetCallbackFrameLen();
 		ch_cnt = backend->get_channels();
 		ch_layout = backend->get_channel_layout();
+		actual_sample_size = backend->get_sample_size();
 		cellAudio.notice("Opened audio backend (sampling_rate=%d, sample_size=%d, channels=%d, layout=%s)", backend->get_sampling_rate(), backend->get_sample_size(), backend->get_channels(), backend->get_channel_layout());
 	}
 	else
@@ -96,7 +98,7 @@ void cell_audio_config::reset(bool backend_changed)
 	audio_channels = static_cast<u32>(req_ch_cnt);
 	audio_sampling_rate = static_cast<u32>(freq);
 	audio_block_period = AUDIO_BUFFER_SAMPLES * 1'000'000 / audio_sampling_rate;
-	audio_sample_size = static_cast<u32>(sample_size);
+	audio_sample_size = actual_sample_size;
 	audio_min_buffer_duration = cb_frame_len + u32{AUDIO_BUFFER_SAMPLES} * 2.0 / audio_sampling_rate; // Add 2 blocks to allow jitter compensation
 
 	audio_buffer_length = AUDIO_BUFFER_SAMPLES * audio_channels;

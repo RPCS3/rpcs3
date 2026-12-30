@@ -152,8 +152,7 @@ void VKGSRender::invalidate_render_pass()
 	std::vector<u8> input_attachments{};
 	if (m_ctx->program.fragment_program.ctrl & RSX_SHADER_CONTROL_PROGRAMMABLE_BLENDING)
 	{
-		input_attachments.resize(m_draw_buffers.size());
-		std::iota(input_attachments.begin(), input_attachments.end(), 0);
+		input_attachments = m_read_buffers;
 	}
 
 	if (const auto key = vk::get_renderpass_key(m_fbo_images, m_current_renderpass_key, input_attachments);
@@ -808,7 +807,7 @@ bool VKGSRender::bind_texture_env()
 
 		for (u32 i = 0; i < m_ctx->program.fragment_program.mrt_buffers_count; ++i)
 		{
-			auto viewable = static_cast<vk::viewable_image*>(m_fbo_images[i]);
+			auto viewable = static_cast<vk::viewable_image*>(m_fbo_images[m_read_buffers[i]]);
 			if (viewable->current_layout != VK_IMAGE_LAYOUT_GENERAL &&
 				viewable->current_layout != VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT)
 			{
@@ -1134,6 +1133,11 @@ void VKGSRender::emit_geometry(u32 sub_index)
 		// Subpass inter-draw dependency for input attachment reads. Preserves open renderpasses.
 		for (u32 i = 0; i < m_ctx->program.fragment_program.mrt_buffers_count; ++i)
 		{
+			if (!m_fbo_images[i])
+			{
+				continue;
+			}
+
 			vk::insert_image_memory_barrier(
 				*m_current_command_buffer,
 				m_fbo_images[i]->value,

@@ -112,7 +112,7 @@ namespace vk
 		image_view(VkDevice dev, VkImage image, VkImageViewType view_type, VkFormat format, VkComponentMapping mapping, VkImageSubresourceRange range);
 		image_view(VkDevice dev, VkImageViewCreateInfo create_info);
 
-		image_view(VkDevice dev, vk::image* resource,
+		image_view(VkDevice dev, const vk::image* resource,
 			VkFormat format = VK_FORMAT_UNDEFINED,
 			VkImageViewType view_type = VK_IMAGE_VIEW_TYPE_MAX_ENUM,
 			const VkComponentMapping& mapping = { VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A },
@@ -134,7 +134,7 @@ namespace vk
 		std::unordered_map<VkFormat, std::unique_ptr<vk::image_view>> m_subviews;
 
 		VkDevice m_device;
-		vk::image* m_resource = nullptr;
+		const vk::image* m_resource = nullptr;
 		vk::image_view* m_root_view = nullptr;
 
 		void create_impl();
