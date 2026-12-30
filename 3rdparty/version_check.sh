@@ -6,6 +6,7 @@ max_jobs=16
 
 resultdir="$(mktemp -d)"
 resultfile="$resultdir/version_check_results.txt"
+aheadfile="$resultdir/version_check_ahead_results.txt"
 trap 'rm -rf "$resultdir"' EXIT
 
 if [ "$1" = "-v" ]; then
@@ -40,7 +41,11 @@ check_tags()
 
     echo "Checking $path"
 
-    git_call fetch --prune --all
+    # Keep going with the local tags if a remote can't be reached
+    if ! git_call fetch --prune --all; then
+        echo "$path: fetch failed, using local tags"
+        echo "$path" > "$resultdir/${path//\//_}.failed"
+    fi
 
     # Get the latest tag (by commit date, not tag name)
     local tag_list=$(git_call rev-list --tags --max-count=1)
@@ -62,6 +67,9 @@ check_tags()
             local ts1=$(git_call log -1 --format=%ct $latest_tag)
             local ts2=$(git_call log -1 --format=%ct $current_tag)
 
+            # Count the commits since the current tag
+            local ahead=$(git_call rev-list --count "$current_tag..HEAD")
+
             if (( ts0 > ts2 )) || (( ts1 > ts2 )); then
                 if [ "$verbose" -eq 1 ]; then
                     echo -e "\t $path: latest is newer"
@@ -70,6 +78,12 @@ check_tags()
                 fi
 
                 echo "$path -> latest: $latest_tag, highest: $highest_tag, current: $current_tag" > "$resultdir/${path//\//_}.txt"
+            elif (( ahead > 0 )); then
+                if [ "$verbose" -eq 1 ]; then
+                    echo -e "\t $path: $ahead commits ahead of $current_tag"
+                fi
+
+                echo "$path -> current: $current_tag (+$ahead commits)" > "$resultdir/${path//\//_}.ahead"
             fi
 
         elif [ "$verbose" -eq 1 ]; then
@@ -113,24 +127,42 @@ wait
 
 # Merge all job results
 cat "$resultdir"/*.txt > "$resultfile" 2>/dev/null || : > "$resultfile"
+cat "$resultdir"/*.ahead > "$aheadfile" 2>/dev/null || : > "$aheadfile"
+
+print_results()
+{
+    local file="$1"
+    local max_len=0
+    local line left right len
+
+    # Find the max length of the paths (before '->')
+    while read -r line; do
+        left="${line%%->*}"
+        len=$(echo -n "$left" | wc -c)
+        if (( len > max_len )); then
+            max_len=$len
+        fi
+    done < "$file"
+
+    # Print with padding so '->' lines up
+    while read -r line; do
+        left="${line%%->*}"
+        right="${line#*->}"
+        right=$(echo "$right" | sed 's/^[[:space:]]*//')
+        printf "%-${max_len}s -> %s\n" "$left" "$right"
+    done < "$file"
+}
 
 # Print results
 echo -e "\n\nResult:\n"
+print_results "$resultfile"
 
-# Find the max length of the paths (before '->')
-max_len=0
-while read -r line; do
-    left="${line%%->*}"
-    len=$(echo -n "$left" | wc -c)
-    if (( len > max_len )); then
-        max_len=$len
-    fi
-done < "$resultfile"
+if [ -s "$aheadfile" ]; then
+    echo -e "\n\nNo newer tag, but not on a release tag:\n"
+    print_results "$aheadfile"
+fi
 
-# Print with padding so '->' lines up
-while read -r line; do
-    left="${line%%->*}"
-    right="${line#*->}"
-    right=$(echo "$right" | sed 's/^[[:space:]]*//')
-    printf "%-${max_len}s -> %s\n" "$left" "$right"
-done < "$resultfile"
+if compgen -G "$resultdir/*.failed" > /dev/null; then
+    echo -e "\n\nFetch failed, results may be outdated:\n"
+    cat "$resultdir"/*.failed
+fi
