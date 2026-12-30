@@ -232,6 +232,8 @@ public:
 	// be read back. Only worth calling when the image turned out to be unreadable as it is
 	bool set_disc_key(const std::array<u8, 16>& disc_key);
 
+	bool is_raw_device() const { return m_raw_device; }
+	std::shared_ptr<fs::file> source() const { return m_source; }
 	const std::string& path() const { return m_path; }
 	const iso_fs_node& root() const { return m_root; }
 	iso_key_status get_key_status() { return m_dec ? m_dec->get_key_status(*this) : iso_key_status::OK; }

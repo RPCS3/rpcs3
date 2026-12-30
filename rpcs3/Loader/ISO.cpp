@@ -259,7 +259,7 @@ struct iso_magic_block
 	u64 offset = 0;                               // Where they start, which the decryption IV is built out of
 };
 
-static iso_type_status read_magic_blocks(iso_archive& archive, const std::shared_ptr<fs::file>& source, bool raw_device, std::vector<iso_magic_block>& blocks)
+static iso_type_status read_magic_blocks(iso_archive& archive, std::vector<iso_magic_block>& blocks)
 {
 	//
 	// Read the leading bytes of every file of the archive present on the list of well known encrypted files: those are
@@ -275,7 +275,7 @@ static iso_type_status read_magic_blocks(iso_archive& archive, const std::shared
 
 	// One handle serves every block: it is pointed at each of the files in turn, which costs nothing but the
 	// metadata of the node, while building a file object per node would open the image again for each of them
-	iso_file iso_file(source, raw_device, {});
+	iso_file iso_file(archive.source(), archive.is_raw_device(), {});
 
 	if (!iso_file)
 	{
@@ -397,7 +397,7 @@ iso_type_status iso_file_decryption::retrieve_key(iso_archive& archive, std::str
 
 	content_encrypted = false;
 
-	if (const iso_type_status status = read_magic_blocks(archive, archive.m_source, archive.m_raw_device, blocks); status != iso_type_status::REDUMP_ISO)
+	if (const iso_type_status status = read_magic_blocks(archive, blocks); status != iso_type_status::REDUMP_ISO)
 	{
 		return status;
 	}
@@ -460,7 +460,7 @@ void iso_file_decryption::verify_key_file(iso_archive& archive)
 {
 	std::vector<iso_magic_block> blocks;
 
-	if (m_region_info.size() <= 1 || read_magic_blocks(archive, archive.m_source, archive.m_raw_device, blocks) != iso_type_status::REDUMP_ISO)
+	if (m_region_info.size() <= 1 || read_magic_blocks(archive, blocks) != iso_type_status::REDUMP_ISO)
 	{
 		return;
 	}
@@ -757,7 +757,7 @@ bool iso_file_decryption::set_key_from_d1(iso_archive& archive, const std::array
 
 	// Nothing else tells a "D1" belonging to another disc apart from the right one, and an image read back
 	// through a wrong key hands out noise for every single one of its files
-	if (m_region_info.size() > 1 && read_magic_blocks(archive, archive.m_source, archive.m_raw_device, blocks) == iso_type_status::REDUMP_ISO &&
+	if (m_region_info.size() > 1 && read_magic_blocks(archive, blocks) == iso_type_status::REDUMP_ISO &&
 		!decrypts_all_blocks(m_aes_dec, blocks))
 	{
 		m_enc_type = prev_enc_type;
@@ -786,7 +786,7 @@ iso_key_status iso_file_decryption::get_key_status(iso_archive& archive)
 	// the test back when it was set up, since that decides how every read behaves. A single region means the image
 	// declares nothing but region 0, and the even ones are never encrypted, so there is nothing to look at there
 	if (m_enc_type == iso_encryption_type::NONE && m_region_info.size() > 1 &&
-		read_magic_blocks(archive, archive.m_source, archive.m_raw_device, blocks) == iso_type_status::REDUMP_ISO && is_any_block_encrypted(blocks))
+		read_magic_blocks(archive, blocks) == iso_type_status::REDUMP_ISO && is_any_block_encrypted(blocks))
 	{
 		m_key_status = iso_key_status::MISSING;
 
