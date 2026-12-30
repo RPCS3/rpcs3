@@ -615,8 +615,8 @@ jobs:
       QT_VER_MAIN: '6'
       LLVM_COMPILER_VER: '23'
       LLVM_CONFIG: 'llvm-config23'
-      CC: 'clang22'
-      CXX: 'clang++22'
+      CC: 'clang23'
+      CXX: 'clang++23'
 
     steps:
       - name: Checkout repository
