@@ -1694,7 +1694,7 @@ public:
 					.hypervisor_context_offset = ::offset32(&spu_thread::hv_ctx),
 					.exclusion_callback = should_exclude_function,
 					.base_register_lookup = {},  // Unused, always x19 on SPU
-					.faux_function_list = {"spu_dispatch"}
+					.faux_function_list = {"spu_dispatch", "spu_dispatcher"}
 				};
 
 				// Create transform pass
