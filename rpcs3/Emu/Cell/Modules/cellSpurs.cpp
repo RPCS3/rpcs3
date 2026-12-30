@@ -5414,6 +5414,54 @@ s32 cellSpursSemaphoreGetTasksetAddress()
 	return CELL_OK;
 }
 
+s32 cellSpurs_5C3A614C()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_7025A5EC()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_B55782F9()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_BAC24478()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_BDCB78A5()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_D9A9C592()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_E279681F()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
+s32 cellSpurs_F1BF099F()
+{
+	UNIMPLEMENTED_FUNC(cellSpurs);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSpurs)("cellSpurs", [](ppu_static_module* _this)
 {
 	// Core
@@ -5577,6 +5625,14 @@ DECLARE(ppu_module_manager::cellSpurs)("cellSpurs", [](ppu_static_module* _this)
 	REG_FUNC(cellSpurs, cellSpursTraceStart);
 	REG_FUNC(cellSpurs, cellSpursTraceStop);
 	REG_FUNC(cellSpurs, cellSpursTraceFinalize);
+	REG_FNID(cellSpurs, 0x5C3A614C, cellSpurs_5C3A614C);
+	REG_FNID(cellSpurs, 0x7025A5EC, cellSpurs_7025A5EC);
+	REG_FNID(cellSpurs, 0xB55782F9, cellSpurs_B55782F9);
+	REG_FNID(cellSpurs, 0xBAC24478, cellSpurs_BAC24478);
+	REG_FNID(cellSpurs, 0xBDCB78A5, cellSpurs_BDCB78A5);
+	REG_FNID(cellSpurs, 0xD9A9C592, cellSpurs_D9A9C592);
+	REG_FNID(cellSpurs, 0xE279681F, cellSpurs_E279681F);
+	REG_FNID(cellSpurs, 0xF1BF099F, cellSpurs_F1BF099F);
 
 	_this->add_init_func([](ppu_static_module*)
 	{

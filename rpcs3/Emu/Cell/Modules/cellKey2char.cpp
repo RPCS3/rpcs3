@@ -183,6 +183,60 @@ error_code cellKey2CharSetArrangement(vm::ptr<CellKey2CharHandle> handle, s32 ar
 	return CELL_OK;
 }
 
+error_code cellKey2char_1B5F6EFC()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_28893D81()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_291ADBA5()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_51667234()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_7F8E6F3E()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_83E91458()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_AE4B34E6()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_E5D1F9B0()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
+error_code cellKey2char_EAE114F6()
+{
+	UNIMPLEMENTED_FUNC(cellKey2char);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellKey2char)("cellKey2char", []()
 {
 	REG_FUNC(cellKey2char, cellKey2CharOpen);
@@ -190,4 +244,13 @@ DECLARE(ppu_module_manager::cellKey2char)("cellKey2char", []()
 	REG_FUNC(cellKey2char, cellKey2CharGetChar);
 	REG_FUNC(cellKey2char, cellKey2CharSetMode);
 	REG_FUNC(cellKey2char, cellKey2CharSetArrangement);
+	REG_FNID(cellKey2char, 0x1B5F6EFC, cellKey2char_1B5F6EFC);
+	REG_FNID(cellKey2char, 0x28893D81, cellKey2char_28893D81);
+	REG_FNID(cellKey2char, 0x291ADBA5, cellKey2char_291ADBA5);
+	REG_FNID(cellKey2char, 0x51667234, cellKey2char_51667234);
+	REG_FNID(cellKey2char, 0x7F8E6F3E, cellKey2char_7F8E6F3E);
+	REG_FNID(cellKey2char, 0x83E91458, cellKey2char_83E91458);
+	REG_FNID(cellKey2char, 0xAE4B34E6, cellKey2char_AE4B34E6);
+	REG_FNID(cellKey2char, 0xE5D1F9B0, cellKey2char_E5D1F9B0);
+	REG_FNID(cellKey2char, 0xEAE114F6, cellKey2char_EAE114F6);
 });

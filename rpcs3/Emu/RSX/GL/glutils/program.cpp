@@ -168,6 +168,12 @@ namespace gl
 			precompile();
 		}
 
+		void shader::create(::glsl::program_domain type_, const std::string& src, std::string_view hash_tag)
+		{
+			// Some GLSL compilers reject sources that do not open with #version, so the tag goes last
+			create(type_, fmt::format("%s\n// %s\n", src, hash_tag));
+		}
+
 		shader& shader::compile()
 		{
 			std::lock_guard lock(m_compile_lock);

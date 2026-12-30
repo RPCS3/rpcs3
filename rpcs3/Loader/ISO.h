@@ -178,7 +178,8 @@ struct iso_fs_node
 class iso_file : public fs::file_base
 {
 protected:
-	fs::file m_file;
+	// Shared backing is accessed only through positional reads. Member cursors are local.
+	std::shared_ptr<fs::file> m_file;
 	iso_fs_metadata m_meta;
 	bool m_raw_device = false;
 	u64 m_pos = 0;
@@ -191,15 +192,14 @@ protected:
 public:
 	iso_file(const std::string& path, bs_t<fs::open_mode> mode = fs::read);
 	iso_file(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node);
-	iso_file(fs::file&& file, const std::string& name);
-	iso_file(fs::file&& file, const std::string& name, const iso_fs_node& node);
+	iso_file(std::shared_ptr<fs::file> source, bool raw_device, const iso_fs_metadata& metadata);
 
 	// Points the object at another node of the same image, keeping the handle it already holds open: a caller
 	// walking many files of an image pays for a single open instead of one per file, which on a disc held by a
 	// drive is what the whole walk costs
 	void rebind(const iso_fs_node& node);
 
-	explicit operator bool() const { return m_file.operator bool(); }
+	explicit operator bool() const { return m_file && *m_file; }
 
 	fs::stat_t get_stat() override;
 	bool trunc(u64 length) override;
@@ -221,7 +221,7 @@ private:
 
 public:
 	iso_file_encrypted(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node, std::shared_ptr<iso_file_decryption> dec);
-	iso_file_encrypted(fs::file&& file, const std::string& name, const iso_fs_node& node, std::shared_ptr<iso_file_decryption> dec);
+	iso_file_encrypted(std::shared_ptr<fs::file> source, bool raw_device, const iso_fs_metadata& metadata, std::shared_ptr<iso_file_decryption> dec);
 
 	u64 read_at(u64 offset, void* buffer, u64 size) override;
 };
@@ -249,6 +249,8 @@ private:
 
 	std::string m_path;
 	std::shared_ptr<iso_container> m_container;
+	std::shared_ptr<fs::file> m_source;
+	bool m_raw_device = false;
 	iso_fs_node m_root {};
 	std::shared_ptr<iso_file_decryption> m_dec;
 
@@ -276,14 +278,12 @@ public:
 	bool exists(const std::string& path);
 	bool is_file(const std::string& path);
 
-	// Opens the image the archive is read from: the file or drive itself, or the image held by its container
-	iso_file open_image() const;
-
 	std::unique_ptr<fs::file_base> get_iso_file(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node);
 	std::unique_ptr<fs::file_base> open(const std::string& path);
 	psf::registry open_psf(const std::string& path);
 
 	friend class iso_file;
+	friend class iso_file_decryption;
 };
 
 class iso_device : public fs::device_base

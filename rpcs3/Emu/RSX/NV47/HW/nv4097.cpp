@@ -660,6 +660,12 @@ namespace rsx
 				RSX(ctx)->get_zcull_stats(type, vm::cast(address_ptr));
 				break;
 			default:
+				if (g_cfg.video.strict_rendering_mode)
+				{
+					// Real hardware raises a graphics exception (0x106) here and the RSX stops
+					fmt::throw_exception("NV4097_GET_REPORT: Bad type %d (arg=0x%x)", type, arg);
+				}
+
 				rsx_log.error("NV4097_GET_REPORT: Bad type %d", type);
 
 				vm::_ptr<atomic_t<CellGcmReportData>>(address_ptr)->atomic_op([&](CellGcmReportData& data)

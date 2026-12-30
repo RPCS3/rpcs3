@@ -426,7 +426,6 @@ namespace clan
 			strcpy_trunc(entry.info.tag, tag_str);
 
 			::at32(clan_list, i) = std::move(entry);
-			i++;
 		}
 
 		page_result = SceNpClansPagingResult{

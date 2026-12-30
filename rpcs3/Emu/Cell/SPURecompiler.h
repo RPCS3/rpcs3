@@ -91,6 +91,15 @@ public:
 	atomic_t<u8> cached = false;
 	atomic_t<u8> logged = false;
 
+	enum class llvm_build_state : u32
+	{
+		pending,
+		building,
+		built,
+	};
+
+	atomic_t<llvm_build_state> llvm_state = llvm_build_state::pending;
+
 	spu_item(spu_program&& data)
 		: data(std::move(data))
 	{
@@ -111,6 +120,9 @@ class spu_runtime
 	std::string m_cache_path;
 
 public:
+	// x86-64: keep the thread header and the first GPRs within a signed byte of RSI.
+	static constexpr s32 thread_bias = 128;
+
 	// Trampoline to spu_recompiler_base::dispatch
 	static const spu_function_t tr_dispatch;
 

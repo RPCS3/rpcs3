@@ -15,8 +15,9 @@ game_source_dialog::game_source_dialog(QWidget* parent, options options)
 	setAcceptMode(QFileDialog::AcceptOpen);
 	setFileMode(m_options.allow_multiple ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
 	setNameFilters({
-		tr("PS3 disc games (*.iso *.ISO *.zar *.ZAR)"),
+		tr("PS3 disc games (*.iso *.ISO *.zar *.ZAR *.chd *.CHD)"),
 		tr("ISO disc images (*.iso *.ISO)"),
+		tr("CHD disc images (*.chd *.CHD)"),
 		tr("ZArchive disc games (*.zar *.ZAR)"),
 		tr("All files (*.*)")
 	});

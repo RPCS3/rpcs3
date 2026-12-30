@@ -598,6 +598,18 @@
                 </widget>
                </item>
                <item>
+                <widget class="QGroupBox" name="gb_openxr_render_mode">
+                 <property name="title">
+                  <string>VR Headset (OpenXR)</string>
+                 </property>
+                 <layout class="QVBoxLayout" name="gb_openxr_render_mode_layout">
+                  <item>
+                   <widget class="QComboBox" name="openxrRenderMode"/>
+                  </item>
+                 </layout>
+                </widget>
+               </item>
+               <item>
                 <spacer name="gpu_tab_layout_right_spacer">
                  <property name="orientation">
                   <enum>Qt::Orientation::Vertical</enum>
@@ -1259,6 +1271,44 @@
                      </item>
                      <item>
                       <widget class="QSlider" name="masterVolume">
+                       <property name="orientation">
+                        <enum>Qt::Orientation::Horizontal</enum>
+                       </property>
+                       <property name="tickPosition">
+                        <enum>QSlider::TickPosition::TicksBelow</enum>
+                       </property>
+                       <property name="tickInterval">
+                        <number>50</number>
+                       </property>
+                      </widget>
+                     </item>
+                    </layout>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QWidget" name="voice_chat_mic_volume" native="true">
+                    <layout class="QVBoxLayout" name="layout_voice_chat_mic_volume">
+                     <property name="leftMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="topMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="rightMargin">
+                      <number>0</number>
+                     </property>
+                     <property name="bottomMargin">
+                      <number>0</number>
+                     </property>
+                     <item>
+                      <widget class="QLabel" name="voiceChatMicVolumeLabel">
+                       <property name="text">
+                        <string>Voice Chat Microphone: 0%</string>
+                       </property>
+                      </widget>
+                     </item>
+                     <item>
+                      <widget class="QSlider" name="voiceChatMicVolume">
                        <property name="orientation">
                         <enum>Qt::Orientation::Horizontal</enum>
                        </property>
@@ -2445,6 +2495,13 @@
                  </widget>
                 </item>
                 <item>
+                 <widget class="QCheckBox" name="enable_voice_chat">
+                  <property name="text">
+                   <string>Enable Voice Chat</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <spacer name="networkTabSpacerRight">
                   <property name="orientation">
                    <enum>Qt::Orientation::Vertical</enum>
@@ -2639,7 +2696,7 @@
                  </layout>
                 </widget>
                </item>
-              <item>
+               <item>
                 <widget class="QGroupBox" name="gb_advanced_savestates">
                  <property name="sizePolicy">
                   <sizepolicy hsizetype="Preferred" vsizetype="Minimum">
@@ -3224,13 +3281,6 @@
                    </widget>
                   </item>
                   <item>
-                   <widget class="QCheckBox" name="useNativeInterface">
-                    <property name="text">
-                     <string>Use native user interface</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
                    <widget class="QCheckBox" name="useRecursiveScan">
                     <property name="text">
                      <string>Use recursive scan</string>
@@ -3327,6 +3377,13 @@
                    <widget class="QCheckBox" name="showTrophyPopups">
                     <property name="text">
                      <string>Show trophy popups</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QCheckBox" name="useQtOsk">
+                    <property name="text">
+                     <string>Use Qt On-Screen-Keyboard</string>
                     </property>
                    </widget>
                   </item>
@@ -4642,6 +4699,13 @@
                   </property>
                   <property name="text">
                    <string>Renderdoc Compatibility Mode</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QCheckBox" name="renderNativeInterface">
+                  <property name="text">
+                   <string>Render Native User Interface</string>
                   </property>
                  </widget>
                 </item>

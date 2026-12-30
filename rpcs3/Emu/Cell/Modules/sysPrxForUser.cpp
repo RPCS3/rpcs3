@@ -181,6 +181,174 @@ extern void sysPrxForUser_sys_game_init();
 extern void sysPrxForUser_sys_libc_init();
 extern void sysPrxForUser_sys_rsxaudio_init();
 
+error_code __sys_printf_basename()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code __sys_time()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code __tls_get_addr()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code _proc_spawn()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code _sys_net_eurus_post_command()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code _sys_panic()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code _sys_process_wait_for_game_process()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sys_process_atexit()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sys_process_spawn()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sys_process_spawn_with_memory_budget()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sys_process_wait_for_game_process()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_094FF0D1()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_0FB028AF()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_121E5DA5()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_25062C8E()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_728FD7C3()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_750DD5CD()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_7DAFF8BB()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_92A7EB40()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_9FB6228E()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_B5D5F64E()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_D19688BC()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_D66C2D52()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_D8A6F882()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_DE0C682C()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_EDEA5F4A()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_F82CF400()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
+error_code sysPrxForUser_F923DADA()
+{
+	UNIMPLEMENTED_FUNC(sysPrxForUser);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sysPrxForUser)("sysPrxForUser", [](ppu_static_module* _this)
 {
 	static ppu_static_module cellGamePs1Emu("cellGamePs1Emu", []()
@@ -247,4 +415,32 @@ DECLARE(ppu_module_manager::sysPrxForUser)("sysPrxForUser", [](ppu_static_module
 	REG_FUNC(sysPrxForUser, console_getc);
 	REG_FUNC(sysPrxForUser, console_putc);
 	REG_FUNC(sysPrxForUser, console_write);
+	REG_FUNC(sysPrxForUser, __sys_printf_basename);
+	REG_FUNC(sysPrxForUser, __sys_time);
+	REG_FUNC(sysPrxForUser, __tls_get_addr);
+	REG_FUNC(sysPrxForUser, _proc_spawn);
+	REG_FUNC(sysPrxForUser, _sys_net_eurus_post_command);
+	REG_FUNC(sysPrxForUser, _sys_panic);
+	REG_FUNC(sysPrxForUser, _sys_process_wait_for_game_process);
+	REG_FUNC(sysPrxForUser, sys_process_atexit);
+	REG_FUNC(sysPrxForUser, sys_process_spawn);
+	REG_FUNC(sysPrxForUser, sys_process_spawn_with_memory_budget);
+	REG_FUNC(sysPrxForUser, sys_process_wait_for_game_process);
+	REG_FNID(sysPrxForUser, 0x094FF0D1, sysPrxForUser_094FF0D1);
+	REG_FNID(sysPrxForUser, 0x0FB028AF, sysPrxForUser_0FB028AF);
+	REG_FNID(sysPrxForUser, 0x121E5DA5, sysPrxForUser_121E5DA5);
+	REG_FNID(sysPrxForUser, 0x25062C8E, sysPrxForUser_25062C8E);
+	REG_FNID(sysPrxForUser, 0x728FD7C3, sysPrxForUser_728FD7C3);
+	REG_FNID(sysPrxForUser, 0x750DD5CD, sysPrxForUser_750DD5CD);
+	REG_FNID(sysPrxForUser, 0x7DAFF8BB, sysPrxForUser_7DAFF8BB);
+	REG_FNID(sysPrxForUser, 0x92A7EB40, sysPrxForUser_92A7EB40);
+	REG_FNID(sysPrxForUser, 0x9FB6228E, sysPrxForUser_9FB6228E);
+	REG_FNID(sysPrxForUser, 0xB5D5F64E, sysPrxForUser_B5D5F64E);
+	REG_FNID(sysPrxForUser, 0xD19688BC, sysPrxForUser_D19688BC);
+	REG_FNID(sysPrxForUser, 0xD66C2D52, sysPrxForUser_D66C2D52);
+	REG_FNID(sysPrxForUser, 0xD8A6F882, sysPrxForUser_D8A6F882);
+	REG_FNID(sysPrxForUser, 0xDE0C682C, sysPrxForUser_DE0C682C);
+	REG_FNID(sysPrxForUser, 0xEDEA5F4A, sysPrxForUser_EDEA5F4A);
+	REG_FNID(sysPrxForUser, 0xF82CF400, sysPrxForUser_F82CF400);
+	REG_FNID(sysPrxForUser, 0xF923DADA, sysPrxForUser_F923DADA);
 });

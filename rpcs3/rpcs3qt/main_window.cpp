@@ -573,7 +573,7 @@ void main_window::BootElf()
 		"SELF files (EBOOT.BIN *.self);;"
 		"BOOT files (*BOOT.BIN);;"
 		"BIN files (*.bin);;"
-		"Disc image files (*.iso *.zar);;"
+		"Disc image files (*.iso *.zar *.chd);;"
 		"All executable files (*.SAVESTAT.zst *.SAVESTAT.gz *.SAVESTAT *.sprx *.SPRX *.self *.SELF *.bin *.BIN *.prx *.PRX *.elf *.ELF *.o *.O);;"
 		"All files (*.*)"),
 		Q_NULLPTR, QFileDialog::DontResolveSymlinks);
@@ -4111,10 +4111,7 @@ void main_window::closeEvent(QCloseEvent* closeEvent)
 	}
 
 	// Cleanly stop and quit the emulator.
-	if (!Emu.IsStopped())
-	{
-		Emu.GracefulShutdown(false);
-	}
+	Emu.ShutdownForExit();
 
 	SaveWindowState();
 

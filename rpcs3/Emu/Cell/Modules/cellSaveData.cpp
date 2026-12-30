@@ -13,6 +13,8 @@
 #include "Emu/Cell/Modules/cellSysutil.h"
 #include "Emu/Cell/Modules/cellUserInfo.h"
 #include "Emu/RSX/Overlays/overlay_message.h"
+#include "Emu/RSX/Overlays/overlay_manager.h"
+#include "Emu/RSX/Overlays/overlay_save_dialog.h"
 #include "Emu/system_config.h"
 
 #include "cellSaveData.h"
@@ -54,10 +56,6 @@ void fmt_class_string<CellSaveDataError>::format(std::string& out, u64 arg)
 
 		return unknown;
 	});
-}
-
-SaveDialogBase::~SaveDialogBase()
-{
 }
 
 std::string SaveDataEntry::date() const
@@ -129,6 +127,43 @@ struct savedata_manager
 	atomic_t<bool> enable_overlay{false};
 	atomic_t<s32> last_cbresult_error_dialog{0}; // CBRESULT errors are negative
 };
+
+s32 show_save_data_list(const std::string& base_dir, std::vector<SaveDataEntry>& save_entries, s32 focused, u32 op, vm::ptr<CellSaveDataListSet> listSet, bool enable_overlay)
+{
+	cellSaveData.notice("show_save_data_list(save_entries=%d, focused=%d, op=0x%x, listSet=*0x%x, enable_overlay=%d)", save_entries.size(), focused, op, listSet, enable_overlay);
+
+	// TODO: Implement proper error checking in savedata_op?
+	const bool use_end = sysutil_send_system_cmd(CELL_SYSUTIL_DRAWING_BEGIN, 0) >= 0;
+
+	if (!use_end)
+	{
+		cellSaveData.error("show_save_data_list(): Not able to notify DRAWING_BEGIN callback because one has already been sent!");
+	}
+
+	s32 result = -2;
+
+	if (auto manager = g_fxo->try_get<rsx::overlays::display_manager>())
+	{
+		cellSaveData.notice("show_save_data_list: Showing native UI dialog");
+
+		result = manager->create<rsx::overlays::save_dialog>()->show(base_dir, save_entries, focused, op, listSet, enable_overlay);
+		if (result == rsx::overlays::user_interface::selection_code::error)
+		{
+			cellSaveData.error("show_save_data_list: Native UI dialog returned error");
+		}
+		else
+		{
+			cellSaveData.notice("show_save_data_list: Native UI dialog returned with selection %d", result);
+		}
+	}
+	else
+	{
+		cellSaveData.error("show_save_data_list: Native UI not available. Cannot show save data list (result=%d)", result);
+	}
+
+	if (use_end) sysutil_send_system_cmd(CELL_SYSUTIL_DRAWING_END, 0);
+	return result;
+}
 
 int check_filename(std::string_view file_path, bool disallow_system_files, bool account_sfo_pfd)
 {
@@ -321,11 +356,8 @@ static error_code select_and_delete(ppu_thread& ppu)
 		// Yield before a blocking dialog is being spawned
 		lv2_obj::sleep(ppu);
 
-		// Display a blocking Save Data List asynchronously in the GUI thread.
-		if (auto save_dialog = g_emu_callbacks.get_save_dialog())
-		{
-			selected = save_dialog->ShowSaveDataList(base_dir, save_entries, focused, SAVEDATA_OP_LIST_DELETE, vm::null, g_fxo->get<savedata_manager>().enable_overlay);
-		}
+		// Display a blocking Save Data List asynchronously in the RSX thread.
+		selected = show_save_data_list(base_dir, save_entries, focused, SAVEDATA_OP_LIST_DELETE, vm::null, g_fxo->get<savedata_manager>().enable_overlay);
 
 		// Reschedule after a blocking dialog returns
 		if (ppu.check_state())
@@ -1262,15 +1294,8 @@ static NEVER_INLINE error_code savedata_op(ppu_thread& ppu, u32 operation, u32 v
 			// Yield before a blocking dialog is being spawned
 			lv2_obj::sleep(ppu);
 
-			// Display a blocking Save Data List asynchronously in the GUI thread.
-			if (auto save_dialog = g_emu_callbacks.get_save_dialog())
-			{
-				selected = save_dialog->ShowSaveDataList(base_dir, save_entries, focused, operation, listSet, g_fxo->get<savedata_manager>().enable_overlay);
-			}
-			else
-			{
-				selected = -2;
-			}
+			// Display a blocking Save Data List asynchronously in the RSX thread.
+			selected = show_save_data_list(base_dir, save_entries, focused, operation, listSet, g_fxo->get<savedata_manager>().enable_overlay);
 
 			// Reschedule after a blocking dialog returns
 			if (ppu.check_state())
@@ -1679,7 +1704,8 @@ static NEVER_INLINE error_code savedata_op(ppu_thread& ppu, u32 operation, u32 v
 		}
 
 		statGet->sysSizeKB = 35; // always reported as 35 regardless of actual file sizes
-		statGet->sizeKB = !save_entry.isNew ? ::narrow<s32>((size_bytes / 1024) + statGet->sysSizeKB) : 0;
+		// The functions without userdata (flag 0x2 clear) leave sysSizeKB out
+		statGet->sizeKB = !save_entry.isNew ? ::narrow<s32>((size_bytes / 1024) + (unk_op_flags & 0x2 ? static_cast<s32>(statGet->sysSizeKB) : 0)) : 0;
 
 		std::memset(result.get_ptr(), 0, ::offset32(&CellSaveDataCBResult::userdata));
 
@@ -2417,7 +2443,7 @@ error_code cellSaveDataListSave(ppu_thread& ppu, u32 version, PSetList setList, 
 	cellSaveData.warning("cellSaveDataListSave(version=%d, setList=*0x%x, setBuf=*0x%x, funcList=*0x%x, funcStat=*0x%x, funcFile=*0x%x, container=0x%x)",
 		version, setList, setBuf, funcList, funcStat, funcFile, container);
 
-	return savedata_op(ppu, SAVEDATA_OP_LIST_SAVE, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, funcList, vm::null, funcStat, funcFile, container, 2, vm::null, 0, vm::null);
+	return savedata_op(ppu, SAVEDATA_OP_LIST_SAVE, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, funcList, vm::null, funcStat, funcFile, container, 0, vm::null, 0, vm::null);
 }
 
 error_code cellSaveDataListLoad(ppu_thread& ppu, u32 version, PSetList setList, PSetBuf setBuf, PFuncList funcList,
@@ -2426,7 +2452,7 @@ error_code cellSaveDataListLoad(ppu_thread& ppu, u32 version, PSetList setList, 
 	cellSaveData.warning("cellSaveDataListLoad(version=%d, setList=*0x%x, setBuf=*0x%x, funcList=*0x%x, funcStat=*0x%x, funcFile=*0x%x, container=0x%x)",
 		version, setList, setBuf, funcList, funcStat, funcFile, container);
 
-	return savedata_op(ppu, SAVEDATA_OP_LIST_LOAD, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, funcList, vm::null, funcStat, funcFile, container, 2, vm::null, 0, vm::null);
+	return savedata_op(ppu, SAVEDATA_OP_LIST_LOAD, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, funcList, vm::null, funcStat, funcFile, container, 0, vm::null, 0, vm::null);
 }
 
 error_code cellSaveDataFixedSave2(ppu_thread& ppu, u32 version, PSetList setList, PSetBuf setBuf, PFuncFixed funcFixed,
@@ -2453,7 +2479,7 @@ error_code cellSaveDataFixedSave(ppu_thread& ppu, u32 version, PSetList setList,
 	cellSaveData.warning("cellSaveDataFixedSave(version=%d, setList=*0x%x, setBuf=*0x%x, funcFixed=*0x%x, funcStat=*0x%x, funcFile=*0x%x, container=0x%x)",
 		version, setList, setBuf, funcFixed, funcStat, funcFile, container);
 
-	return savedata_op(ppu, SAVEDATA_OP_FIXED_SAVE, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, vm::null, funcFixed, funcStat, funcFile, container, 2, vm::null, 0, vm::null);
+	return savedata_op(ppu, SAVEDATA_OP_FIXED_SAVE, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, vm::null, funcFixed, funcStat, funcFile, container, 0, vm::null, 0, vm::null);
 }
 
 error_code cellSaveDataFixedLoad(ppu_thread& ppu, u32 version, PSetList setList, PSetBuf setBuf, PFuncFixed funcFixed,
@@ -2462,7 +2488,7 @@ error_code cellSaveDataFixedLoad(ppu_thread& ppu, u32 version, PSetList setList,
 	cellSaveData.warning("cellSaveDataFixedLoad(version=%d, setList=*0x%x, setBuf=*0x%x, funcFixed=*0x%x, funcStat=*0x%x, funcFile=*0x%x, container=0x%x)",
 		version, setList, setBuf, funcFixed, funcStat, funcFile, container);
 
-	return savedata_op(ppu, SAVEDATA_OP_FIXED_LOAD, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, vm::null, funcFixed, funcStat, funcFile, container, 2, vm::null, 0, vm::null);
+	return savedata_op(ppu, SAVEDATA_OP_FIXED_LOAD, version, vm::null, CELL_SAVEDATA_ERRDIALOG_ALWAYS, setList, setBuf, vm::null, funcFixed, funcStat, funcFile, container, 0, vm::null, 0, vm::null);
 }
 
 error_code cellSaveDataAutoSave2(ppu_thread& ppu, u32 version, vm::cptr<char> dirName, u32 errDialog, PSetBuf setBuf,
@@ -2489,7 +2515,7 @@ error_code cellSaveDataAutoSave(ppu_thread& ppu, u32 version, vm::cptr<char> dir
 	cellSaveData.warning("cellSaveDataAutoSave(version=%d, dirName=%s, errDialog=%d, setBuf=*0x%x, funcStat=*0x%x, funcFile=*0x%x, container=0x%x)",
 		version, dirName, errDialog, setBuf, funcStat, funcFile, container);
 
-	return savedata_op(ppu, SAVEDATA_OP_AUTO_SAVE, version, dirName, errDialog, vm::null, setBuf, vm::null, vm::null, funcStat, funcFile, container, 2, vm::null, 0, vm::null);
+	return savedata_op(ppu, SAVEDATA_OP_AUTO_SAVE, version, dirName, errDialog, vm::null, setBuf, vm::null, vm::null, funcStat, funcFile, container, 0, vm::null, 0, vm::null);
 }
 
 error_code cellSaveDataAutoLoad(ppu_thread& ppu, u32 version, vm::cptr<char> dirName, u32 errDialog, PSetBuf setBuf,
@@ -2498,7 +2524,7 @@ error_code cellSaveDataAutoLoad(ppu_thread& ppu, u32 version, vm::cptr<char> dir
 	cellSaveData.warning("cellSaveDataAutoLoad(version=%d, dirName=%s, errDialog=%d, setBuf=*0x%x, funcStat=*0x%x, funcFile=*0x%x, container=0x%x)",
 		version, dirName, errDialog, setBuf, funcStat, funcFile, container);
 
-	return savedata_op(ppu, SAVEDATA_OP_AUTO_LOAD, version, dirName, errDialog, vm::null, setBuf, vm::null, vm::null, funcStat, funcFile, container, 2, vm::null, 0, vm::null);
+	return savedata_op(ppu, SAVEDATA_OP_AUTO_LOAD, version, dirName, errDialog, vm::null, setBuf, vm::null, vm::null, funcStat, funcFile, container, 0, vm::null, 0, vm::null);
 }
 
 error_code cellSaveDataListAutoSave(ppu_thread& ppu, u32 version, u32 errDialog, PSetList setList, PSetBuf setBuf, PFuncFixed funcFixed, PFuncStat funcStat, PFuncFile funcFile, u32 container, vm::ptr<void> userdata)
@@ -2821,8 +2847,26 @@ void cellSysutil_SaveData_init()
 	REG_FUNC(cellSysutil, cellSaveDataAutoSave);
 }
 
+error_code cellSaveDataDuplicate_039511AB()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellSaveDataDuplicate_BBEE1221()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 {
+	static ppu_static_module cellSaveDataDuplicate("cellSaveDataDuplicate", []()
+	{
+		REG_FNID(cellSaveDataDuplicate, 0x039511AB, cellSaveDataDuplicate_039511AB);
+		REG_FNID(cellSaveDataDuplicate, 0xBBEE1221, cellSaveDataDuplicate_BBEE1221);
+	});
+
 	// libsysutil_savedata functions:
 	REG_FUNC(cellSaveData, cellSaveDataUserGetListItem);
 	REG_FUNC(cellSaveData, cellSaveDataGetListItem);
@@ -2838,17 +2882,90 @@ DECLARE(ppu_module_manager::cellSaveData)("cellSaveData", []()
 	REG_FUNC(cellSaveData, cellSaveDataListImport);
 });
 
+error_code cellMinisSaveDataAutoDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataAutoLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataAutoSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataFixedLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataFixedSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListAutoLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListAutoSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListLoad()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataListSave()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
+error_code cellMinisSaveDataSingleDelete()
+{
+	UNIMPLEMENTED_FUNC(cellSaveData);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellMinisSaveData)("cellMinisSaveData", []()
 {
-	// libsysutil_savedata_psp functions:
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataDelete); // 0x6eb168b3
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListDelete); // 0xe63eb964
-
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedLoad); // 0x66515c18
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedSave); // 0xf3f974b8
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListLoad); // 0xba161d45
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListSave); // 0xa342a73f
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoLoad); // 0x22f2a553
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoSave); // 0xa931356e
-	//REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoLoad); // 0xfc3045d9
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataAutoSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataFixedSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListAutoSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListDelete);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListLoad);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataListSave);
+	REG_FUNC(cellMinisSaveData, cellMinisSaveDataSingleDelete);
 });

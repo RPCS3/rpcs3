@@ -186,7 +186,7 @@ namespace rsx
 		layout.height = REGS(m_ctx)->surface_clip_height();
 
 		// NOTE: rtt_config_no_attachments is intentionally not reset.
-		m_ctx->graphics_state.clear(rsx::rtt_config_contested | rsx::rtt_config_valid);
+		m_ctx->graphics_state.clear(rsx::rtt_config_contested | rsx::rtt_config_valid | rsx::rtt_config_aliased);
 		m_ctx->fb.current_context = context;
 
 		if (layout.width == 0 || layout.height == 0)
@@ -209,6 +209,7 @@ namespace rsx
 			REGS(m_ctx)->surface_pitch(3),
 		};
 
+		layout.color_memory_owner = { 0, 1, 2, 3 };
 		layout.color_format = REGS(m_ctx)->surface_color();
 		layout.depth_format = REGS(m_ctx)->surface_depth_fmt();
 		layout.target = REGS(m_ctx)->surface_color_target();
@@ -424,6 +425,8 @@ namespace rsx
 			layout.actual_zeta_pitch = layout.zeta_pitch;
 		}
 
+		const bool check_for_color_aliasing = mrt_buffers.size() > 1 && !RSX(m_ctx)->get_backend_config().supports_aliased_framebuffer_image;
+
 		for (const auto &index : rsx::utility::get_rtt_indexes(layout.target))
 		{
 			if (color_buffer_unused)
@@ -480,6 +483,32 @@ namespace rsx
 						// Use address for color data
 						layout.zeta_address = 0;
 					}
+				}
+			}
+
+			if (check_for_color_aliasing)
+			{
+				// In case of color aliasing, blank the masked slot; the later slot wins ties.
+				// Backends keep blanked slots in place so shader outputs still map to their MRT position.
+				if (const auto alias = std::find_if(mrt_buffers.begin(), mrt_buffers.end(), FN(x < index && layout.color_addresses[x] == layout.color_addresses[index]));
+					alias != mrt_buffers.end())
+				{
+					rsx_log.warning("Framebuffer at 0x%X has aliasing color targets, color_index=%d, alias_index=%d, context=%d",
+						layout.color_addresses[index], index, *alias, static_cast<u32>(context));
+
+					m_ctx->graphics_state |= (rsx::rtt_config_contested | rsx::rtt_config_aliased);
+
+					if (!layout.color_write_enabled[index])
+					{
+						layout.color_addresses[index] = 0;
+						layout.color_memory_owner[index] = *alias;
+						continue;
+					}
+
+					// Slots that were reading through the alias now read through this one
+					layout.color_addresses[*alias] = 0;
+					layout.actual_color_pitch[*alias] = 0;
+					std::replace(layout.color_memory_owner.begin(), layout.color_memory_owner.end(), *alias, index);
 				}
 			}
 
@@ -1195,6 +1224,13 @@ namespace rsx
 		switch (REGS(m_ctx)->surface_color())
 		{
 		case rsx::surface_color_format::w16z16y16x16:
+			if ((m_ctx->program.fragment_program.ctrl & CELL_GCM_SHADER_CONTROL_32_BITS_EXPORTS) &&
+				g_cfg.video.shader_precision != gpu_preset_level::low)
+			{
+				// F32 values need to be narrowed into RSX-compliant F16 storage (ROP stage)
+				m_ctx->program.fragment_program.ctrl |= RSX_SHADER_CONTROL_F16_FRAMEBUFFER;
+			}
+			break; // Technically fall through is also correct here
 		case rsx::surface_color_format::w32z32y32x32:
 		case rsx::surface_color_format::x32:
 			// These behave very differently from "normal" formats.

@@ -237,7 +237,15 @@ error_code cellJpgDecDecodeData(u32 mainHandle, u32 subHandle, vm::ptr<u8> data,
 		return CELL_JPGDEC_ERROR_STREAM_FORMAT;
 
 	const bool flip = current_outParam.outputMode == CELL_JPGDEC_BOTTOM_TO_TOP;
-	const int bytesPerLine = static_cast<int>(dataCtrlParam->outputBytesPerLine);
+	const u64 outputBytesPerLine = dataCtrlParam->outputBytesPerLine;
+
+	// The line size is used as a host copy size, so a negative value as int would overflow the host buffers
+	if (outputBytesPerLine > static_cast<u64>(INT32_MAX))
+	{
+		return { CELL_JPGDEC_ERROR_ARG, "outputBytesPerLine=0x%llx", outputBytesPerLine };
+	}
+
+	const int bytesPerLine = static_cast<int>(outputBytesPerLine);
 	usz image_size = width * height;
 
 	switch(current_outParam.outputColorSpace)
@@ -380,6 +388,42 @@ error_code cellJpgDecExtSetParameter()
 }
 
 
+error_code cellJpgDecSpSetOpenMode()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_2040B89D()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_CD06942A()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_D92D2667()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_DB9AFFCE()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
+error_code cellJpgDec_DDC1202A()
+{
+	UNIMPLEMENTED_FUNC(cellJpgDec);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellJpgDec)("cellJpgDec", []()
 {
 	REG_FUNC(cellJpgDec, cellJpgDecCreate);
@@ -395,4 +439,10 @@ DECLARE(ppu_module_manager::cellJpgDec)("cellJpgDec", []()
 	REG_FUNC(cellJpgDec, cellJpgDecExtReadHeader);
 	REG_FUNC(cellJpgDec, cellJpgDecExtSetParameter);
 	REG_FUNC(cellJpgDec, cellJpgDecExtDecodeData);
+	REG_FUNC(cellJpgDec, cellJpgDecSpSetOpenMode);
+	REG_FNID(cellJpgDec, 0x2040B89D, cellJpgDec_2040B89D);
+	REG_FNID(cellJpgDec, 0xCD06942A, cellJpgDec_CD06942A);
+	REG_FNID(cellJpgDec, 0xD92D2667, cellJpgDec_D92D2667);
+	REG_FNID(cellJpgDec, 0xDB9AFFCE, cellJpgDec_DB9AFFCE);
+	REG_FNID(cellJpgDec, 0xDDC1202A, cellJpgDec_DDC1202A);
 });

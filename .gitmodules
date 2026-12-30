@@ -111,4 +111,11 @@
 [submodule "3rdparty/zarchive/zarchive"]
 	path = 3rdparty/zarchive/zarchive
 	url = ../../Exzap/ZArchive.git
+[submodule "3rdparty/OpenXR/OpenXR-SDK"]
+	path = 3rdparty/OpenXR/OpenXR-SDK
+	url = ../../KhronosGroup/OpenXR-SDK.git
+	ignore = dirty
+[submodule "3rdparty/libchdr/libchdr"]
+	path = 3rdparty/libchdr/libchdr
+	url = ../../rtissera/libchdr.git
 	ignore = dirty

@@ -21,19 +21,39 @@ LOG_CHANNEL(sys_log, "SYS");
 
 void WIN32_module_verifier::run_module_verification()
 {
+	enum class module_arch
+	{
+		x64,
+		arm64,
+		any
+	};
+
 	struct module_info_t
 	{
 		std::wstring_view name;
 		std::string_view package_name;
 		std::string_view dl_link;
+		module_arch arch;
 	};
 
+	// The modules we load must match the architecture of this binary, not of the host OS (prism).
+#if defined(ARCH_ARM64)
+	constexpr module_arch binary_arch = module_arch::arm64;
+#else
+	constexpr module_arch binary_arch = module_arch::x64;
+#endif
+
 	const std::vector<module_info_t> special_module_infos = {
-		{ L"vulkan-1.dll", "Vulkan Runtime", "https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime.exe" },
-		{ L"msvcp140.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe" },
-		{ L"vcruntime140.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe" },
-		{ L"msvcp140_1.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe" },
-		{ L"vcruntime140_1.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe" }
+		{ L"vulkan-1.dll", "Vulkan Runtime", "https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime.exe", module_arch::x64 },
+		{ L"vulkan-1.dll", "Vulkan Runtime", "https://sdk.lunarg.com/sdk/download/latest/warm/vulkan-runtime.exe", module_arch::arm64 },
+		{ L"msvcp140.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe", module_arch::x64 },
+		{ L"msvcp140.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.arm64.exe", module_arch::arm64 },
+		{ L"vcruntime140.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe", module_arch::x64 },
+		{ L"vcruntime140.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.arm64.exe", module_arch::arm64 },
+		{ L"msvcp140_1.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe", module_arch::x64 },
+		{ L"msvcp140_1.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.arm64.exe", module_arch::arm64 },
+		{ L"vcruntime140_1.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.x64.exe", module_arch::x64 },
+		{ L"vcruntime140_1.dll", "Microsoft Visual C++ 2015-2022 Redistributable", "https://aka.ms/vs/17/release/VC_redist.arm64.exe", module_arch::arm64 }
 	};
 
 	WCHAR windir[MAX_PATH];
@@ -44,6 +64,11 @@ void WIN32_module_verifier::run_module_verification()
 
 	for (const auto& module : special_module_infos)
 	{
+		if (module.arch != module_arch::any && module.arch != binary_arch)
+		{
+			continue;
+		}
+
 		const HMODULE hModule = GetModuleHandle(module.name.data());
 		if (hModule == NULL)
 		{
