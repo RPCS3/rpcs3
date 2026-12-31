@@ -11,7 +11,7 @@
 
 bool is_iso_file(const std::string& path, u64* size = nullptr, bool* is_raw_device = nullptr);
 
-void load_iso(const std::string& path);
+bool load_iso(const std::string& path);
 void unload_iso();
 
 // Why the image currently loaded cannot be read back. Either failure turns every read into garbage, so both are
@@ -269,6 +269,7 @@ public:
 	~iso_device() override = default;
 
 	const std::string& get_loaded_iso() const { return m_path; }
+	bool is_valid() const { return m_archive.is_valid(); }
 	iso_key_status get_key_status() { return m_archive.get_key_status(); }
 
 	bool stat(const std::string& path, fs::stat_t& info) override;

@@ -2016,17 +2016,25 @@ std::unique_ptr<fs::dir_base> iso_device::open_dir(const std::string& path)
 // Set while an image is loaded, so that a boot failing over its decryption key can be told apart
 static atomic_t<iso_key_status> s_iso_key_status = iso_key_status::OK;
 
-void load_iso(const std::string& path)
+bool load_iso(const std::string& path)
 {
 	sys_log.notice("Loading ISO '%s'", path);
 
 	stx::shared_ptr<iso_device> device = stx::make_shared<iso_device>(path);
+
+	if (!device->is_valid())
+	{
+		sys_log.error("Failed to load ISO '%s'", path);
+		unload_iso();
+		return false;
+	}
 
 	s_iso_key_status = device->get_key_status();
 
 	fs::set_virtual_device("iso_overlay_fs_dev", std::move(device));
 
 	vfs::mount("/dev_bdvd/"sv, iso_device::virtual_device_name + "/");
+	return true;
 }
 
 void unload_iso()
