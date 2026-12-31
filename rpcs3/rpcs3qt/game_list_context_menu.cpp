@@ -39,6 +39,7 @@ game_list_context_menu::game_list_context_menu(game_list_frame* frame)
 	, m_emu_settings(ensure(frame->get_emu_settings()))
 	, m_persistent_settings(ensure(frame->get_persistent_settings()))
 {
+	setToolTipsVisible(true);
 }
 
 game_list_context_menu::~game_list_context_menu()
