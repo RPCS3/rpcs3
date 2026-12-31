@@ -18,10 +18,9 @@ void unload_iso();
 // worth reporting to the user on their own instead of letting the boot fail later on for an unrelated reason
 enum class iso_key_status
 {
-	OK,         // Either the image needs no key at all, or the one it is read back with does decrypt it
-	MISSING,    // The image is encrypted and no key was found for it
-	INVALID,    // A key file was found for the image, but it does not decrypt it: it belongs to another disc
-	UNSUPPORTED // The image is an encrypted CHD: only the ones holding decrypted data can be read back
+	OK,      // Either the image needs no key at all, or the one it is read back with does decrypt it
+	MISSING, // The image is encrypted and no key was found for it
+	INVALID  // A key file was found for the image, but it does not decrypt it: it belongs to another disc
 };
 
 iso_key_status get_iso_key_status();
@@ -32,17 +31,17 @@ constexpr u64 ISO_SECTOR_SIZE = 2048;
 constexpr u64 ISO_DESCRIPTORS_OFFSET = ISO_SECTOR_SIZE * 16;
 
 /*
-- Hijacked the "iso_archive::iso_archive" method to test if the ".iso" file is encrypted and sets a flag.
+- Hijacked the "iso_archive::iso_archive" method to test if the ".iso" (or ".chd") file is encrypted and sets a flag.
   The flag is set according to the first matching encryption type found following the order below:
-  - Redump: ".dkey" or ".key" (as alternative) file, with the same name of the ".iso" file,
-            exists in the same folder of the ".iso" file
+  - Redump: ".dkey" or ".key" (as alternative) file, with the same name of the ".iso" (or ".chd") file,
+            exists in the same folder of the ".iso" (or ".chd") file
   - 3k3y:   3k3y watermark exists at offset 0xF70
   If the flag is set then the "iso_file::read" method will decrypt the data on the fly
 
 - Supported ISO encryption type:
-  - Decrypted (.iso)
-  - 3k3y (decrypted / encrypted) (.iso)
-  - Redump (encrypted) (.iso + .dkey / .key)
+  - Decrypted (.iso / .chd)
+  - 3k3y (decrypted / encrypted) (.iso / .chd)
+  - Redump (encrypted) (.iso / .chd + .dkey / .key)
 
 - Unsupported ISO encryption type:
   - Encrypted split ISO files
@@ -216,7 +215,6 @@ private:
 	std::string m_path;
 	std::shared_ptr<fs::file> m_source;
 	bool m_raw_device = false;
-	bool m_is_chd = false;
 	iso_fs_node m_root {};
 	std::shared_ptr<iso_file_decryption> m_dec;
 
@@ -234,7 +232,6 @@ public:
 	bool set_disc_key(const std::array<u8, 16>& disc_key);
 
 	bool is_raw_device() const { return m_raw_device; }
-	bool is_chd() const { return m_is_chd; }
 	std::shared_ptr<fs::file> source() const { return m_source; }
 	const std::string& path() const { return m_path; }
 	const iso_fs_node& root() const { return m_root; }

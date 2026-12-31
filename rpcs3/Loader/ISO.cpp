@@ -61,12 +61,11 @@ static void* get_aligned_buf()
 	return ensure(s_aligned_buf.buf);
 }
 
-static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device, bool& is_chd)
+static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device)
 {
 	fs::file file(path);
-	is_chd = file && !raw_device && is_chd_image(file);
 
-	if (is_chd)
+	if (file && !raw_device && is_chd_image(file))
 	{
 		file = fs::file(open_chd_image(std::move(file), path));
 	}
@@ -594,19 +593,6 @@ bool iso_file_decryption::init(const std::string& path, iso_archive* archive)
 		m_region_info[i].region_last_addr = (static_cast<u64>(read_from_ptr<be_t<u32>>(sec0_sec1, 12 + (i * 4))) - modulo_2) * ISO_SECTOR_SIZE + ISO_SECTOR_SIZE - 1ULL;
 	}
 
-	if (archive && archive->is_chd())
-	{
-		// A CHD is only supported when it holds decrypted data, so no key is ever looked up for it. The region
-		// information stored above is what lets "get_key_status()" recognize one that is still encrypted
-		if (std::memcmp(&sec0_sec1[0xF70], "Encrypted 3K BLD", 16) == 0)
-		{
-			iso_log.error("init: Encrypted CHD is unsupported: '%s'", path);
-			return false;
-		}
-
-		return true;
-	}
-
 	//
 	// Check for Redump type
 	//
@@ -801,15 +787,6 @@ iso_key_status iso_file_decryption::get_key_status(iso_archive& archive)
 	if (m_enc_type == iso_encryption_type::NONE && m_region_info.size() > 1 &&
 		read_magic_blocks(archive, blocks) == iso_type_status::REDUMP_ISO && is_any_block_encrypted(blocks))
 	{
-		if (archive.is_chd())
-		{
-			m_key_status = iso_key_status::UNSUPPORTED;
-
-			iso_log.error("get_key_status: The CHD holds encrypted data, which is unsupported: '%s'", archive.path());
-
-			return *m_key_status;
-		}
-
 		m_key_status = iso_key_status::MISSING;
 
 		iso_log.error("get_key_status: The image is encrypted and no matching decryption key was found: '%s'", archive.path());
@@ -1390,7 +1367,7 @@ iso_archive::iso_archive(const std::string& path)
 
 	// "m_path" is updated with the raw device path in case "path" points to a BD drive
 	m_raw_device = fs::get_optical_raw_device(path, &m_path);
-	m_source = open_iso_source(m_path, m_raw_device, m_is_chd);
+	m_source = open_iso_source(m_path, m_raw_device);
 	::iso_file probe(m_source, m_raw_device, { .name = m_path, .extents = {{0, *m_source ? m_source->size() : 0}} });
 
 	// Recognize and parse the same opened source, including optical drives.

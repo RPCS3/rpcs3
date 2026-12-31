@@ -216,7 +216,7 @@ TEST_F(iso_test, ChdConcurrentCursorAndPositionalReads)
 	EXPECT_EQ(decoded.pos(), m_image.size());
 }
 
-TEST_F(iso_test, ChdRejectsUnsupportedHeadersAndEncryption)
+TEST_F(iso_test, ChdRejectsUnsupportedHeaders)
 {
 	const auto chd_path = (m_directory / "invalid.chd").string();
 	for (usz field : {usz{15}, usz{60}, usz{104}, usz{16}})
@@ -227,22 +227,130 @@ TEST_F(iso_test, ChdRejectsUnsupportedHeadersAndEncryption)
 		EXPECT_FALSE(open_chd_image(fs::file(chd_path), chd_path));
 		EXPECT_FALSE(is_iso_file(chd_path));
 	}
-	std::memcpy(m_image.data() + 0xF70, "Encrypted 3K BLD", 16);
-	save(chd_path, wrap_chd(m_image, 4096));
-	iso_archive encrypted(chd_path);
-	EXPECT_FALSE(encrypted.is_valid());
-	std::fill_n(m_image.data() + 0xF70, 16, 0);
-	save(chd_path, wrap_chd(m_image, 4096));
+}
+
+TEST_F(iso_test, ChdDecryptsEncryptedContent)
+{
+	auto record = [&](usz offset, std::string_view name, u8 sector, u32 size, u8 flags)
 	{
-		std::ofstream key((m_directory / "invalid.dkey").string());
-		key << "00000000000000000000000000000000";
+		m_image[offset] = static_cast<u8>(33 + name.size() + (name.size() % 2 == 0));
+		m_image[offset + 2] = m_image[offset + 9] = sector;
+		for (u32 i = 0; i < 4; i++)
+		{
+			m_image[offset + 10 + i] = m_image[offset + 17 - i] = static_cast<u8>(size >> (i * 8));
+		}
+		m_image[offset + 18] = 126;
+		m_image[offset + 19] = 9;
+		m_image[offset + 20] = 4;
+		m_image[offset + 25] = flags;
+		m_image[offset + 32] = static_cast<u8>(name.size());
+		std::copy(name.begin(), name.end(), m_image.begin() + offset + 33);
+	};
+	constexpr u32 eboot_sector = 22;
+	constexpr u32 eboot_size = 2 * ISO_SECTOR_SIZE;
+	record(18 * ISO_SECTOR_SIZE + 2 * 34, "PS3_GAME", 19, ISO_SECTOR_SIZE, 2); // Replaces TEST.BIN
+	record(19 * ISO_SECTOR_SIZE, "USRDIR", 21, ISO_SECTOR_SIZE, 2);
+	record(21 * ISO_SECTOR_SIZE, "EBOOT.BIN;1", eboot_sector, eboot_size, 0);
+	// Two unencrypted regions around an encrypted one holding the executable (sectors 22 and 23).
+	m_image[3] = 2;
+	m_image[15] = 21;
+	m_image[19] = 24;
+	m_image[23] = 24;
+
+	std::vector<u8> eboot(eboot_size);
+	for (usz i = 0; i < eboot.size(); i++)
+	{
+		eboot[i] = static_cast<u8>(i % 251);
 	}
-	iso_archive decrypted(chd_path);
-	ASSERT_TRUE(decrypted.is_valid());
-	fs::file member(decrypted.open("TEST.BIN"));
-	char byte = 0;
-	EXPECT_EQ(member.read(&byte, 1), 1);
-	EXPECT_EQ(byte, 'a');
+	std::memcpy(eboot.data(), "SCE", 4);
+
+	std::array<u8, 16> key{};
+	for (u8 i = 0; i < key.size(); i++)
+	{
+		key[i] = i + 1;
+	}
+
+	const auto chd_path = (m_directory / "content.chd").string();
+	const auto key_path = (m_directory / "content.key").string();
+	const auto store = [&](bool encrypted, bool watermark, const std::array<u8, 16>& data_key)
+	{
+		auto image = m_image;
+		std::copy(eboot.begin(), eboot.end(), image.begin() + eboot_sector * ISO_SECTOR_SIZE);
+		if (encrypted)
+		{
+			aes_context aes{};
+			ASSERT_EQ(aes_setkey_enc(&aes, data_key.data(), 128), 0);
+			for (u32 sector = eboot_sector; sector < eboot_sector + 2; sector++)
+			{
+				std::array<u8, 16> iv{};
+				iv[15] = static_cast<u8>(sector);
+				u8* data = image.data() + sector * ISO_SECTOR_SIZE;
+				ASSERT_EQ(aes_crypt_cbc(&aes, AES_ENCRYPT, ISO_SECTOR_SIZE, iv.data(), data, data), 0);
+			}
+		}
+		if (watermark)
+		{
+			std::memcpy(image.data() + 0xF70, "Encrypted 3K BLD", 16);
+			std::copy(key.begin(), key.end(), image.begin() + 0xF80); // D1
+		}
+		save(chd_path, wrap_chd(image, 4096));
+	};
+	const auto expect_readable = [&](iso_archive& archive)
+	{
+		ASSERT_TRUE(archive.is_valid());
+		EXPECT_EQ(archive.get_key_status(), iso_key_status::OK);
+		fs::file member(archive.open("PS3_GAME/USRDIR/EBOOT.BIN"));
+		ASSERT_TRUE(member);
+		std::vector<u8> data(eboot_size);
+		ASSERT_EQ(member.read_at(0, data.data(), data.size()), data.size());
+		EXPECT_EQ(data, eboot);
+		// Neither end is aligned to a sector or to a cipher block.
+		std::array<u8, 100> part{};
+		ASSERT_EQ(member.read_at(ISO_SECTOR_SIZE - 37, part.data(), part.size()), part.size());
+		EXPECT_TRUE(std::equal(part.begin(), part.end(), eboot.begin() + ISO_SECTOR_SIZE - 37));
+	};
+
+	{
+		SCOPED_TRACE("missing key");
+		store(true, false, key);
+		iso_archive archive(chd_path);
+		ASSERT_TRUE(archive.is_valid());
+		EXPECT_EQ(archive.get_key_status(), iso_key_status::MISSING);
+	}
+	{
+		SCOPED_TRACE("matching key");
+		save(key_path, std::vector<u8>(key.begin(), key.end()));
+		iso_archive archive(chd_path);
+		expect_readable(archive);
+	}
+	{
+		SCOPED_TRACE("key next to decrypted content");
+		store(false, false, key);
+		iso_archive archive(chd_path);
+		expect_readable(archive);
+	}
+	{
+		SCOPED_TRACE("wrong key");
+		store(true, false, key);
+		save(key_path, std::vector<u8>(16, 0xff));
+		iso_archive archive(chd_path);
+		ASSERT_TRUE(archive.is_valid());
+		EXPECT_EQ(archive.get_key_status(), iso_key_status::INVALID);
+	}
+	{
+		SCOPED_TRACE("3k3y");
+		std::filesystem::remove(key_path);
+		// The disc key comes out of encrypting D1 with these constants.
+		std::array<u8, 16> d1_key{0x38, 0x0b, 0xcf, 0x0b, 0x53, 0x45, 0x5b, 0x3c, 0x78, 0x17, 0xab, 0x4f, 0xa3, 0xba, 0x90, 0xed};
+		std::array<u8, 16> d1_iv{0x69, 0x47, 0x47, 0x72, 0xaf, 0x6f, 0xda, 0xb3, 0x42, 0x74, 0x3a, 0xef, 0xaa, 0x18, 0x62, 0x87};
+		std::array<u8, 16> disc_key{};
+		aes_context aes{};
+		ASSERT_EQ(aes_setkey_enc(&aes, d1_key.data(), 128), 0);
+		ASSERT_EQ(aes_crypt_cbc(&aes, AES_ENCRYPT, 16, d1_iv.data(), key.data(), disc_key.data()), 0);
+		store(true, true, disc_key);
+		iso_archive archive(chd_path);
+		expect_readable(archive);
+	}
 }
 
 TEST_F(iso_test, ChdRejectsInvalidInnerIso)
