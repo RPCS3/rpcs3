@@ -190,14 +190,14 @@ void fmt_class_string<cfg_mode>::format(std::string& out, u64 arg)
 	});
 }
 
-void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up, bool track_emu_state, u64 stop_ctr, std::source_location src_loc) const
+void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up, bool track_emu_state, stop_counter_t stop_ctr, std::source_location src_loc) const
 {
 	ensure(func);
 
 	std::function<void()> final_func = [this, before = IsStopped(true), track_emu_state, thread_name = thread_ctrl::get_name(), src = src_loc
-		, count = (stop_ctr == umax ? +m_stop_ctr : stop_ctr), func = std::move(func)]
+		, count = (stop_ctr == stop_counter_t{u64{umax}} ? GetEmulationIdentifier() : stop_ctr), func = std::move(func)]
 	{
-		const bool call_it = (!track_emu_state || (count == m_stop_ctr && before == IsStopped(true)));
+		const bool call_it = (!track_emu_state || (count == GetEmulationIdentifier() && before == IsStopped(true)));
 
 		sys_log.trace("Callback from thread '%s' at [%s] is %s", thread_name, src, call_it ? "called" : "skipped");
 
@@ -216,7 +216,7 @@ void Emulator::BlockingCallFromMainThread(std::function<void()>&& func, bool tra
 
 	sys_log.trace("Blocking Callback from thread '%s' at [%s] is queued", thread_ctrl::get_name(), src_loc);
 
-	CallFromMainThread(std::move(func), &wake_up, track_emu_state, umax, src_loc);
+	CallFromMainThread(std::move(func), &wake_up, track_emu_state, stop_counter_t{u64{umax}}, src_loc);
 
 	bool logged = false;
 
@@ -1048,7 +1048,7 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 		return game_boot_result::currently_restricted;
 	}
 
-	auto save_args = std::make_tuple(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config);
+	auto save_args = std::make_tuple(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config, m_boot_argv);
 
 	auto restore_on_no_boot = [&](game_boot_result result)
 	{
@@ -1058,7 +1058,7 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 
 			if (m_state == system_state::stopped)
 			{
-				std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
+				std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config, m_boot_argv) = std::move(save_args);
 
 				if (result != game_boot_result::no_errors)
 				{
@@ -1073,7 +1073,7 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 				// Execute after Kill() is done
 				Emu.after_kill_callback = [this, result, save_args = std::move(save_args)]() mutable
 				{
-					std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
+					std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config, m_boot_argv) = std::move(save_args);
 
 					if (result != game_boot_result::no_errors)
 					{
@@ -1091,6 +1091,12 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 	m_config_mode = config_mode;
 	m_config_path = config_path;
 	m_db_config = db_config;
+
+	if (config_mode != cfg_mode::continuous)
+	{
+		// Load() adds more arguments later on, so keep a copy of the original ones
+		m_boot_argv = argv;
+	}
 
 	// Handle files and special paths inside Load unmodified
 	if (direct || !fs::is_dir(path) || is_iso_file(path))
@@ -3348,7 +3354,7 @@ void Emulator::GracefulShutdown(bool allow_autoexit, bool async_op, bool savesta
 			CallFromMainThread([this]()
 			{
 				Resume();
-			}, nullptr, true, read_counter);
+			}, info);
 
 			std::shared_lock rlock(id_manager::g_mutex, std::defer_lock);
 
@@ -4031,7 +4037,7 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
 			}
 			else
 			{
-				std::string old_path = path.substr(0, path.find_last_not_of(fs::delim));
+				std::string old_path = path.substr(0, path.find_last_not_of(fs::delim) + 1);
 				std::string old_path2 = old_path;
 
 				old_path2.insert(old_path.find_last_of(fs::delim) + 1, "old-"sv);
@@ -4298,7 +4304,7 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 		return game_boot_result::still_running;
 	}
 
-	Emu.after_kill_callback = [this, reset_path]
+	Emu.after_kill_callback = [this, reset_path, config_mode = m_config_mode, config_path = m_config_path]
 	{
 		// Reset boot path in case of ISO
 		if (m_path.starts_with(iso_device::virtual_device_name))
@@ -4319,6 +4325,16 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 		// Allow Boot (guarded by GracefulShutdown, which is the scope of this callback)
 		m_restrict_emu_state_change = 0;
 
+		// Restore explicitly selected configs.
+		if (config_mode != cfg_mode::custom && config_mode != cfg_mode::continuous)
+		{
+			m_config_mode = config_mode;
+			m_config_path = config_path;
+		}
+
+		// Restore the arguments of the initial boot
+		argv = m_boot_argv;
+
 		// Reload with prior configs.
 		if (const auto error = Load(m_title_id); error != game_boot_result::no_errors)
 		{
@@ -4328,14 +4344,10 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 
 	if (!IsStopped())
 	{
-		auto save_args = std::make_tuple(argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config);
-
 		if (graceful)
 			GracefulShutdown(false, false);
 		else
 			Kill(false);
-
-		std::tie(argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
 	}
 	else
 	{
@@ -4344,6 +4356,29 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 	}
 
 	return game_boot_result::no_errors;
+}
+
+void Emulator::ShutdownForExit()
+{
+	// Try a couple of times, e.g. if a pending savestate failed and the game is still running
+	constexpr int max_attempts = 3;
+
+	for (int attempt = 1; attempt <= max_attempts && !IsStopped(true); attempt++)
+	{
+		sys_log.notice("Shutting down emulation before exiting (attempt=%d/%d, state=%d)", attempt, max_attempts, static_cast<u32>(m_state.load()));
+
+		// Do not boot into any game or mode after the shutdown
+		SetContinuousMode(false);
+		after_kill_callback = nullptr;
+		g_big_picture_mode_active = false;
+
+		GracefulShutdown(false);
+	}
+
+	if (!IsStopped(true))
+	{
+		sys_log.error("Failed to stop the emulation before exiting (state=%d)", static_cast<u32>(m_state.load()));
+	}
 }
 
 bool Emulator::Quit(bool force_quit)

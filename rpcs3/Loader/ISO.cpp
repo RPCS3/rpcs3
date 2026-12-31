@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "ISO.h"
+#include "CHD.h"
 #include "Emu/VFS.h"
 #include "Emu/system_utils.hpp"
 #include "Emu/System.h"
@@ -60,6 +61,19 @@ static void* get_aligned_buf()
 	return ensure(s_aligned_buf.buf);
 }
 
+static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device, bool& is_chd)
+{
+	fs::file file(path);
+	is_chd = file && !raw_device && is_chd_image(file);
+
+	if (is_chd)
+	{
+		file = fs::file(open_chd_image(std::move(file), path));
+	}
+
+	return std::make_shared<fs::file>(std::move(file));
+}
+
 static bool is_iso_file(iso_file& file, u64* size = nullptr)
 {
 	// The standard identifier ("CD001") follows the type of the first volume descriptor
@@ -112,7 +126,27 @@ bool is_iso_file(const std::string& path, u64* size, bool* is_raw_device)
 		*is_raw_device = raw_device;
 	}
 
-	iso_file file(new_path);
+	fs::file image(new_path);
+
+	if (!raw_device && is_chd_image(image))
+	{
+		const u64 physical_size = image.size();
+
+		if (!is_supported_chd_image(std::move(image), new_path))
+		{
+			return false;
+		}
+
+		if (size)
+		{
+			*size = physical_size;
+		}
+
+		return true;
+	}
+
+	auto source = std::make_shared<fs::file>(std::move(image));
+	iso_file file(source, raw_device, { .name = new_path, .extents = {{0, *source ? source->size() : 0}} });
 
 	return is_iso_file(file, size);
 }
@@ -241,7 +275,7 @@ static iso_type_status read_magic_blocks(iso_archive& archive, std::vector<iso_m
 
 	// One handle serves every block: it is pointed at each of the files in turn, which costs nothing but the
 	// metadata of the node, while building a file object per node would open the image again for each of them
-	iso_file iso_file(archive.path());
+	iso_file iso_file(archive.source(), archive.is_raw_device(), {});
 
 	if (!iso_file)
 	{
@@ -462,6 +496,11 @@ iso_type_status iso_file_decryption::check_type(const std::string& path, std::st
 		return iso_type_status::NOT_ISO;
 	}
 
+	return find_key(path, key_path, aes_ctx);
+}
+
+iso_type_status iso_file_decryption::find_key(const std::string& path, std::string* key_path, aes_context* aes_ctx)
+{
 	// Remove file extension from file path
 	const usz ext_pos = path.rfind('.');
 	const std::string name_path = ext_pos == umax ? path : path.substr(0, ext_pos);
@@ -503,7 +542,9 @@ bool iso_file_decryption::init(const std::string& path, iso_archive* archive)
 	// Store the ISO region information (needed by both the "Redump" type (only on "decrypt()" method) and "3k3y" type)
 	//
 
-	iso_file iso_file(path);
+	iso_file iso_file = archive
+		? ::iso_file(archive->m_source, archive->m_raw_device, { .name = path, .extents = {{0, archive->m_source->size()}} })
+		: ::iso_file(path);
 
 	if (!is_iso_file(iso_file))
 	{
@@ -574,7 +615,7 @@ bool iso_file_decryption::init(const std::string& path, iso_archive* archive)
 	else
 	{
 		// Try to detect the Redump type. If so, the decryption context is set into "m_aes_dec"
-		status = check_type(path, &key_path, &m_aes_dec);
+		status = find_key(path, &key_path, &m_aes_dec);
 	}
 
 	switch (status)
@@ -819,11 +860,6 @@ bool iso_file_decryption::decrypt(u64 offset, const std::span<u8> buffer, const 
 	return true;
 }
 
-iso_file_encrypted::iso_file_encrypted(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node, std::shared_ptr<iso_file_decryption> dec)
-	: iso_file(path, mode, node), m_dec(dec)
-{
-}
-
 u64 iso_file_encrypted::read_at(u64 offset, void* buffer, u64 size)
 {
 	// IMPORTANT NOTES:
@@ -893,7 +929,7 @@ u64 iso_file_encrypted::read_at(u64 offset, void* buffer, u64 size)
 		first_sec.address_aligned = first_sec.lba_address;
 	}
 
-	u64 total_read = m_file.read_at(first_sec.address_aligned, &reinterpret_cast<u8*>(aligned_buf)[first_sec.offset_aligned], first_sec.size_aligned);
+	u64 total_read = m_file->read_at(first_sec.address_aligned, &reinterpret_cast<u8*>(aligned_buf)[first_sec.offset_aligned], first_sec.size_aligned);
 
 	m_dec->decrypt(first_sec.address_aligned, {&reinterpret_cast<u8*>(aligned_buf)[first_sec.offset_aligned], first_sec.size_aligned}, m_meta.name);
 	std::memcpy(buffer, &reinterpret_cast<u8*>(aligned_buf)[first_sec.offset], first_sec.size);
@@ -930,7 +966,7 @@ u64 iso_file_encrypted::read_at(u64 offset, void* buffer, u64 size)
 		{
 			const u64 inner_sector_size = (sector_count - 2) * ISO_SECTOR_SIZE;
 
-			total_read += m_file.read_at(first_sec.lba_address + ISO_SECTOR_SIZE, &reinterpret_cast<u8*>(buffer)[first_sec.size], inner_sector_size);
+			total_read += m_file->read_at(first_sec.lba_address + ISO_SECTOR_SIZE, &reinterpret_cast<u8*>(buffer)[first_sec.size], inner_sector_size);
 
 			m_dec->decrypt(first_sec.lba_address + ISO_SECTOR_SIZE, {&reinterpret_cast<u8*>(buffer)[first_sec.size], inner_sector_size}, m_meta.name);
 		}
@@ -942,7 +978,7 @@ u64 iso_file_encrypted::read_at(u64 offset, void* buffer, u64 size)
 			{
 				const u64 block_size = std::min<u64>(inner_sector_size - inner_sector_offset, ISO_RAW_READ_SIZE);
 
-				total_read += m_file.read_at(first_sec.lba_address + ISO_SECTOR_SIZE + inner_sector_offset, aligned_buf, block_size);
+				total_read += m_file->read_at(first_sec.lba_address + ISO_SECTOR_SIZE + inner_sector_offset, aligned_buf, block_size);
 
 				m_dec->decrypt(first_sec.lba_address + ISO_SECTOR_SIZE + inner_sector_offset, {reinterpret_cast<u8*>(aligned_buf), block_size}, m_meta.name);
 				std::memcpy(&reinterpret_cast<u8*>(buffer)[first_sec.size + inner_sector_offset], aligned_buf, block_size);
@@ -967,7 +1003,7 @@ u64 iso_file_encrypted::read_at(u64 offset, void* buffer, u64 size)
 		last_sec.size_aligned = ISO_SECTOR_SIZE;
 	}
 
-	total_read += m_file.read_at(last_sec.address_aligned, aligned_buf, last_sec.size_aligned);
+	total_read += m_file->read_at(last_sec.address_aligned, aligned_buf, last_sec.size_aligned);
 
 	m_dec->decrypt(last_sec.address_aligned, {reinterpret_cast<u8*>(aligned_buf), last_sec.size_aligned}, m_meta.name);
 	std::memcpy(&reinterpret_cast<u8*>(buffer)[max_size - last_sec.size], aligned_buf, last_sec.size);
@@ -1331,23 +1367,19 @@ iso_archive::iso_archive(const std::string& path)
 	m_path = path;
 
 	// "m_path" is updated with the raw device path in case "path" points to a BD drive
-	fs::get_optical_raw_device(path, &m_path);
+	m_raw_device = fs::get_optical_raw_device(path, &m_path);
+	m_source = open_iso_source(m_path, m_raw_device, m_is_chd);
+	::iso_file probe(m_source, m_raw_device, { .name = m_path, .extents = {{0, *m_source ? m_source->size() : 0}} });
 
-	// NOTE: the file is opened once here and then handed over to the parsing below. Recognizing the ISO through its
-	//       path (i.e. "is_iso_file(m_path)") would open it and read its volume descriptor a second time, which is a
-	//       physical read when the path points to an optical drive
-	auto file = std::make_unique<iso_file>(m_path);
-
-	if (!is_iso_file(*file))
+	// Recognize and parse the same opened source, including optical drives.
+	if (!is_iso_file(probe))
 	{
 		iso_log.error("iso_archive: Failed to recognize ISO file: '%s'", path);
 		invalidate();
 		return;
 	}
 
-	// NOTE: "is_iso_file()" reads through "read_at()", which does not move the position, so the file is still at its
-	//       beginning here
-	fs::file iso_file(std::move(file));
+	fs::file iso_file(std::make_unique<::iso_file>(std::move(probe)));
 
 	if (!iso_parse_file_system(iso_file, m_root, path))
 	{
@@ -1357,6 +1389,19 @@ iso_archive::iso_archive(const std::string& path)
 
 	// Only when the archive object is fully set, we can finally initialize the decryption object needing the archive object
 	m_dec = std::make_shared<iso_file_decryption>();
+
+	if (m_is_chd)
+	{
+		// CHDs expose decrypted bytes. Never activate decryption from a sidecar key.
+		std::array<char, 16> watermark{};
+		if (m_source->read_at(0xF70, watermark.data(), watermark.size()) != watermark.size()
+			|| std::memcmp(watermark.data(), "Encrypted 3K BLD", 16) == 0)
+		{
+			iso_log.error("iso_archive: Encrypted or unreadable CHD is unsupported: '%s'", path);
+			invalidate();
+		}
+		return;
+	}
 
 	if (!m_dec->init(m_path, this))
 	{
@@ -1452,6 +1497,7 @@ void iso_archive::invalidate()
 {
 	m_root = {};
 	m_dec.reset();
+	m_source.reset();
 }
 
 bool iso_archive::is_valid() const
@@ -1476,8 +1522,14 @@ bool iso_archive::is_file(const std::string& path)
 	return !file_node->metadata.is_directory;
 }
 
-std::unique_ptr<fs::file_base> iso_archive::get_iso_file(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node)
+std::unique_ptr<fs::file_base> iso_archive::get_iso_file(bs_t<fs::open_mode> mode, const iso_fs_node& node)
 {
+	if (mode & (fs::write + fs::create + fs::trunc + fs::append))
+	{
+		fs::g_tls_error = fs::error::readonly;
+		return nullptr;
+	}
+
 	if (!is_valid())
 	{
 		return nullptr;
@@ -1485,10 +1537,10 @@ std::unique_ptr<fs::file_base> iso_archive::get_iso_file(const std::string& path
 
 	if (m_dec->get_enc_type() == iso_encryption_type::NONE)
 	{
-		return std::make_unique<iso_file>(path, mode, node);
+		return std::make_unique<iso_file>(m_source, m_raw_device, node.metadata);
 	}
 
-	return std::make_unique<iso_file_encrypted>(path, mode, node, m_dec);
+	return std::make_unique<iso_file_encrypted>(m_source, m_raw_device, node.metadata, m_dec);
 }
 
 std::unique_ptr<fs::file_base> iso_archive::open(const std::string& path)
@@ -1501,7 +1553,7 @@ std::unique_ptr<fs::file_base> iso_archive::open(const std::string& path)
 		return nullptr;
 	}
 
-	return get_iso_file(m_path, fs::read, *node);
+	return get_iso_file(fs::read, *node);
 }
 
 psf::registry iso_archive::open_psf(const std::string& path)
@@ -1513,16 +1565,16 @@ psf::registry iso_archive::open_psf(const std::string& path)
 		return psf::registry();
 	}
 
-	const fs::file psf_file(get_iso_file(m_path, fs::read, *node));
+	const fs::file psf_file(get_iso_file(fs::read, *node));
 
 	return psf::load_object(psf_file, path);
 }
 
-iso_file::iso_file(const std::string& path, bs_t<fs::open_mode> mode)
+iso_file::iso_file(const std::string& path)
 {
-	m_file = fs::file(path, mode);
+	m_file = std::make_shared<fs::file>(path);
 
-	if (!m_file)
+	if (!*m_file)
 	{
 		// Should never happen... TODO: throw something?
 		iso_log.error("iso_file: Failed to open file: '%s'", path);
@@ -1530,26 +1582,7 @@ iso_file::iso_file(const std::string& path, bs_t<fs::open_mode> mode)
 	}
 
 	m_meta.name = path;
-	m_meta.extents.push_back({0, m_file.size()});
-
-	m_file.seek(m_meta.extents[0].start * ISO_SECTOR_SIZE);
-
-	m_raw_device = fs::is_optical_raw_device(path);
-}
-
-iso_file::iso_file(const std::string& path, bs_t<fs::open_mode> mode, const iso_fs_node& node)
-	: m_meta(node.metadata)
-{
-	m_file = fs::file(path, mode);
-
-	if (!m_file)
-	{
-		// Should never happen... TODO: throw something?
-		iso_log.error("iso_file: Failed to open file: '%s'", path);
-		return;
-	}
-
-	m_file.seek(::at32(m_meta.extents, 0).start * ISO_SECTOR_SIZE);
+	m_meta.extents.push_back({0, m_file->size()});
 
 	m_raw_device = fs::is_optical_raw_device(path);
 }
@@ -1558,11 +1591,16 @@ void iso_file::rebind(const iso_fs_node& node)
 {
 	m_meta = node.metadata;
 	m_pos = 0;
+}
 
-	if (m_file && !m_meta.extents.empty())
-	{
-		m_file.seek(m_meta.extents.front().start * ISO_SECTOR_SIZE);
-	}
+iso_file::iso_file(std::shared_ptr<fs::file> source, bool raw_device, const iso_fs_metadata& metadata)
+	: m_file(std::move(source)), m_meta(metadata), m_raw_device(raw_device)
+{
+}
+
+iso_file_encrypted::iso_file_encrypted(std::shared_ptr<fs::file> source, bool raw_device, const iso_fs_metadata& metadata, std::shared_ptr<iso_file_decryption> dec)
+	: iso_file(std::move(source), raw_device, metadata), m_dec(std::move(dec))
+{
 }
 
 fs::stat_t iso_file::get_stat()
@@ -1644,7 +1682,7 @@ u64 iso_file::read_at(u64 offset, void* buffer, u64 size)
 	// If it's not a raw device
 	if (!m_raw_device)
 	{
-		u64 total_read = m_file.read_at(archive_first_offset, buffer, max_size);
+		u64 total_read = m_file->read_at(archive_first_offset, buffer, max_size);
 
 		if (total_read != max_size)
 		{
@@ -1701,7 +1739,7 @@ u64 iso_file::read_at(u64 offset, void* buffer, u64 size)
 	// First sector
 	//
 
-	u64 total_read = m_file.read_at(first_sec.lba_address, aligned_buf, ISO_SECTOR_SIZE);
+	u64 total_read = m_file->read_at(first_sec.lba_address, aligned_buf, ISO_SECTOR_SIZE);
 
 	std::memcpy(buffer, &reinterpret_cast<u8*>(aligned_buf)[first_sec.offset], first_sec.size);
 
@@ -1739,7 +1777,7 @@ u64 iso_file::read_at(u64 offset, void* buffer, u64 size)
 		{
 			const u64 block_size = std::min<u64>(inner_sector_size - sector_offset, ISO_RAW_READ_SIZE);
 
-			total_read += m_file.read_at(first_sec.lba_address + ISO_SECTOR_SIZE + sector_offset, aligned_buf, block_size);
+			total_read += m_file->read_at(first_sec.lba_address + ISO_SECTOR_SIZE + sector_offset, aligned_buf, block_size);
 
 			std::memcpy(&reinterpret_cast<u8*>(buffer)[first_sec.size + sector_offset], aligned_buf, block_size);
 
@@ -1751,7 +1789,7 @@ u64 iso_file::read_at(u64 offset, void* buffer, u64 size)
 	// Last sector
 	//
 
-	total_read += m_file.read_at(last_sec.address_aligned, aligned_buf, ISO_SECTOR_SIZE);
+	total_read += m_file->read_at(last_sec.address_aligned, aligned_buf, ISO_SECTOR_SIZE);
 
 	std::memcpy(&reinterpret_cast<u8*>(buffer)[max_size - last_sec.size], aligned_buf, last_sec.size);
 
@@ -1797,9 +1835,10 @@ u64 iso_file::seek(s64 offset, fs::seek_mode whence)
 		return -1;
 	}
 
-	if (m_file.seek(file_offset(new_pos)) == umax)
+	if (file_offset(new_pos) > static_cast<u64>(s64{smax}))
 	{
-		return umax;
+		fs::g_tls_error = fs::error::inval;
+		return -1;
 	}
 
 	m_pos = new_pos;
@@ -1820,7 +1859,7 @@ u64 iso_file::size()
 
 void iso_file::release()
 {
-	m_file.release();
+	m_file.reset();
 }
 
 bool iso_dir::read(fs::dir_entry& entry)
@@ -1949,7 +1988,7 @@ std::unique_ptr<fs::file_base> iso_device::open(const std::string& path, bs_t<fs
 		return nullptr;
 	}
 
-	return m_archive.get_iso_file(m_archive.path(), mode, *node);
+	return m_archive.get_iso_file(mode, *node);
 }
 
 std::unique_ptr<fs::dir_base> iso_device::open_dir(const std::string& path)
