@@ -594,6 +594,19 @@ bool iso_file_decryption::init(const std::string& path, iso_archive* archive)
 		m_region_info[i].region_last_addr = (static_cast<u64>(read_from_ptr<be_t<u32>>(sec0_sec1, 12 + (i * 4))) - modulo_2) * ISO_SECTOR_SIZE + ISO_SECTOR_SIZE - 1ULL;
 	}
 
+	if (archive && archive->is_chd())
+	{
+		// A CHD is only supported when it holds decrypted data, so no key is ever looked up for it. The region
+		// information stored above is what lets "get_key_status()" recognize one that is still encrypted
+		if (std::memcmp(&sec0_sec1[0xF70], "Encrypted 3K BLD", 16) == 0)
+		{
+			iso_log.error("init: Encrypted CHD is unsupported: '%s'", path);
+			return false;
+		}
+
+		return true;
+	}
+
 	//
 	// Check for Redump type
 	//
@@ -788,6 +801,15 @@ iso_key_status iso_file_decryption::get_key_status(iso_archive& archive)
 	if (m_enc_type == iso_encryption_type::NONE && m_region_info.size() > 1 &&
 		read_magic_blocks(archive, blocks) == iso_type_status::REDUMP_ISO && is_any_block_encrypted(blocks))
 	{
+		if (archive.is_chd())
+		{
+			m_key_status = iso_key_status::UNSUPPORTED;
+
+			iso_log.error("get_key_status: The CHD holds encrypted data, which is unsupported: '%s'", archive.path());
+
+			return *m_key_status;
+		}
+
 		m_key_status = iso_key_status::MISSING;
 
 		iso_log.error("get_key_status: The image is encrypted and no matching decryption key was found: '%s'", archive.path());
@@ -1389,19 +1411,6 @@ iso_archive::iso_archive(const std::string& path)
 
 	// Only when the archive object is fully set, we can finally initialize the decryption object needing the archive object
 	m_dec = std::make_shared<iso_file_decryption>();
-
-	if (m_is_chd)
-	{
-		// CHDs expose decrypted bytes. Never activate decryption from a sidecar key.
-		std::array<char, 16> watermark{};
-		if (m_source->read_at(0xF70, watermark.data(), watermark.size()) != watermark.size()
-			|| std::memcmp(watermark.data(), "Encrypted 3K BLD", 16) == 0)
-		{
-			iso_log.error("iso_archive: Encrypted or unreadable CHD is unsupported: '%s'", path);
-			invalidate();
-		}
-		return;
-	}
 
 	if (!m_dec->init(m_path, this))
 	{

@@ -1173,6 +1173,11 @@ static game_boot_result check_disc_key(const std::string& path)
 		sys_log.error("The key file found for the disc image '%s' does not decrypt it: it belongs to another disc", path);
 		return game_boot_result::disc_key_invalid;
 	}
+	case iso_key_status::UNSUPPORTED:
+	{
+		sys_log.error("The CHD '%s' holds encrypted data: only decrypted disc images can be used as CHD", path);
+		return game_boot_result::unsupported_disc_type;
+	}
 	}
 
 	return game_boot_result::no_errors;

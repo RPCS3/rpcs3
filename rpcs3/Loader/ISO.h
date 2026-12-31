@@ -18,9 +18,10 @@ void unload_iso();
 // worth reporting to the user on their own instead of letting the boot fail later on for an unrelated reason
 enum class iso_key_status
 {
-	OK,      // Either the image needs no key at all, or the one it is read back with does decrypt it
-	MISSING, // The image is encrypted and no key was found for it
-	INVALID  // A key file was found for the image, but it does not decrypt it: it belongs to another disc
+	OK,         // Either the image needs no key at all, or the one it is read back with does decrypt it
+	MISSING,    // The image is encrypted and no key was found for it
+	INVALID,    // A key file was found for the image, but it does not decrypt it: it belongs to another disc
+	UNSUPPORTED // The image is an encrypted CHD: only the ones holding decrypted data can be read back
 };
 
 iso_key_status get_iso_key_status();
@@ -233,6 +234,7 @@ public:
 	bool set_disc_key(const std::array<u8, 16>& disc_key);
 
 	bool is_raw_device() const { return m_raw_device; }
+	bool is_chd() const { return m_is_chd; }
 	std::shared_ptr<fs::file> source() const { return m_source; }
 	const std::string& path() const { return m_path; }
 	const iso_fs_node& root() const { return m_root; }
