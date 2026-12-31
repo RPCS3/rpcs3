@@ -293,7 +293,7 @@ namespace gl
 					// 4 bytes/texel, D24 unorm
 					pack_type = texture::type::uint_24_8;
 				}
-				else if (type == texture::type::f32) 
+				else if (type == texture::type::f32 && (src->aspect() & image_aspect::depth))
 				{
 					// 2 bytes/texel, read as f16 [e5m10] which is incorrect for most values.
 					pack_type = texture::type::f16;
