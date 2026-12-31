@@ -119,6 +119,17 @@ bool is_iso_file(const std::string& path, u64* size, bool* is_raw_device)
 		return false;
 	}
 
+	// Recognizing a container fully means reading its whole index: what it holds is checked once it is opened
+	if (is_iso_container(path))
+	{
+		if (size)
+		{
+			*size = fs::file(path).size();
+		}
+
+		return true;
+	}
+
 	std::string new_path = path;
 
 	// "new_path" is updated with the raw device path in case "path" points to a BD drive
@@ -347,8 +358,11 @@ static bool decrypts_all_blocks(aes_context& aes_ctx, std::vector<iso_magic_bloc
 
 iso_type_status iso_file_decryption::get_key(const std::string& key_path, aes_context* aes_ctx)
 {
-	fs::file key_file(key_path);
+	return get_key(fs::file(key_path), key_path, aes_ctx);
+}
 
+iso_type_status iso_file_decryption::get_key(const fs::file& key_file, std::string_view key_name, aes_context* aes_ctx)
+{
 	// If no ".dkey" and ".key" file exists
 	if (!key_file)
 	{
@@ -375,7 +389,7 @@ iso_type_status iso_file_decryption::get_key(const std::string& key_path, aes_co
 
 			if (!error.empty())
 			{
-				iso_log.error("get_key(%s): %s", key_path, error);
+				iso_log.error("get_key(%s): %s", key_name, error);
 				return iso_type_status::ERROR_PROCESSING_KEY;
 			}
 		}
@@ -616,9 +630,17 @@ bool iso_file_decryption::init(const std::string& path, iso_archive* archive)
 	// (if present) the first key that allows decrypting a sector of the ISO file
 	const bool scan_keys_folder = fs::is_optical_raw_device(path) && archive;
 
+	// A key stored in the container of the image comes first, then the key files found the same way as for an image
+	const fs::file container_key = archive && archive->container() ? archive->container()->open_key() : fs::file();
+
 	if (scan_keys_folder)
 	{
 		status = retrieve_key(*archive, key_path, m_aes_dec, content_encrypted);
+	}
+	else if (container_key)
+	{
+		key_path = path + " (stored key)";
+		status = get_key(container_key, key_path, &m_aes_dec);
 	}
 	else
 	{
@@ -1378,11 +1400,35 @@ bool iso_archive::iso_parse_file_system(fs::file& file, iso_fs_node& root, const
 iso_archive::iso_archive(const std::string& path)
 {
 	m_path = path;
+	m_container = open_iso_container(path);
 
-	// "m_path" is updated with the raw device path in case "path" points to a BD drive
-	m_raw_device = fs::get_optical_raw_device(path, &m_path);
+	if (m_container && !m_container->is_image())
+	{
+		if (!m_container->form_hierarchy(m_root))
+		{
+			iso_log.error("iso_archive: Corrupt container '%s': Failed to form hierarchy", path);
+			invalidate();
+			return;
+		}
+
+		// The files of a disc folder layout are never encrypted
+		m_dec = std::make_shared<iso_file_decryption>();
+		return;
+	}
+
 	bool is_chd = false;
-	m_source = open_iso_source(m_path, m_raw_device, &is_chd);
+
+	if (m_container)
+	{
+		m_source = std::make_shared<fs::file>(m_container->open_image());
+	}
+	else
+	{
+		// "m_path" is updated with the raw device path in case "path" points to a BD drive
+		m_raw_device = fs::get_optical_raw_device(path, &m_path);
+		m_source = open_iso_source(m_path, m_raw_device, &is_chd);
+	}
+
 	::iso_file probe(m_source, m_raw_device, { .name = m_path, .extents = {{0, *m_source ? m_source->size() : 0}} });
 
 	// Recognize and parse the same opened source, including optical drives.
@@ -1547,6 +1593,11 @@ std::unique_ptr<fs::file_base> iso_archive::get_iso_file(const std::string&, bs_
 	if (!is_valid())
 	{
 		return nullptr;
+	}
+
+	if (m_container && !m_container->is_image())
+	{
+		return m_container->open_file(node).release();
 	}
 
 	if (m_dec->get_enc_type() == iso_encryption_type::NONE)
