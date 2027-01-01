@@ -5,13 +5,14 @@
 #endif
 
 #include "Emu/Audio/AudioBackend.h"
+#include "Emu/Audio/win_endpoint_notifier.h"
 
 #include <initguid.h>
 #include <xaudio2.h>
 #include <wrl/client.h>
 #include <MMDeviceAPI.h>
 
-class XAudio2Backend final : public AudioBackend, public IXAudio2VoiceCallback, public IXAudio2EngineCallback, public IMMNotificationClient
+class XAudio2Backend final : public AudioBackend, public IXAudio2VoiceCallback, public IXAudio2EngineCallback
 {
 public:
 	XAudio2Backend();
@@ -44,14 +45,12 @@ private:
 
 	Microsoft::WRL::ComPtr<IMMDeviceEnumerator> m_device_enumerator{};
 
-	// Protected by state callback mutex
-	std::string m_current_device{};
-	bool m_default_dev_changed = false;
-
 	std::vector<u8> m_data_buf{};
 	std::array<u8, sizeof(float) * static_cast<u32>(AudioChannelCnt::SURROUND_7_1)> m_last_sample{};
 
 	atomic_t<bool> m_reset_req = false;
+
+	win_endpoint_notifier m_notifier;
 
 	// XAudio voice callbacks
 	void OnVoiceProcessingPassStart(UINT32 BytesRequired) noexcept override;
@@ -66,16 +65,6 @@ private:
 	void OnProcessingPassStart() noexcept override {};
 	void OnProcessingPassEnd() noexcept override {};
 	void OnCriticalError(HRESULT Error) noexcept override;
-
-	// IMMNotificationClient callbacks
-	IFACEMETHODIMP_(ULONG) AddRef() override { return 1; };
-	IFACEMETHODIMP_(ULONG) Release() override { return 1; };
-	IFACEMETHODIMP QueryInterface(REFIID /*iid*/, void** /*object*/) override { return E_NOINTERFACE; };
-	IFACEMETHODIMP OnPropertyValueChanged(LPCWSTR /*device_id*/, const PROPERTYKEY /*key*/) override { return S_OK; };
-	IFACEMETHODIMP OnDeviceAdded(LPCWSTR /*device_id*/) override { return S_OK; };
-	IFACEMETHODIMP OnDeviceRemoved(LPCWSTR /*device_id*/) override { return S_OK; };
-	IFACEMETHODIMP OnDeviceStateChanged(LPCWSTR /*device_id*/, DWORD /*new_state*/) override { return S_OK; };
-	IFACEMETHODIMP OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR new_default_device_id) override;
 
 	void CloseUnlocked();
 };

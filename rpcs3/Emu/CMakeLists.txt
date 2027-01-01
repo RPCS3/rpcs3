@@ -141,6 +141,7 @@ target_sources(rpcs3_emu PRIVATE
     ../Loader/IRD.cpp
     ../Loader/IRD_validation.cpp
     ../Loader/ISO.cpp
+    ../Loader/CHD.cpp
     ../Loader/iso_cache.cpp
     ../Loader/content_validation.cpp
     ../Loader/TROPUSR.cpp
@@ -175,6 +176,10 @@ if(WIN32)
     target_sources(rpcs3_emu PRIVATE
         Audio/XAudio2/XAudio2Backend.cpp
         Audio/XAudio2/xaudio2_enumerator.cpp
+        Audio/WindowsSpatial/SpatialAudioBackend.cpp
+        Audio/WindowsSpatial/spatial_enumerator.cpp
+        Audio/win_audio_enumerator.cpp
+        Audio/win_endpoint_notifier.cpp
     )
     target_compile_definitions(rpcs3_emu PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
     target_link_libraries(rpcs3_emu PRIVATE pdh bcrypt dbghelp)
@@ -760,6 +765,7 @@ target_link_libraries(rpcs3_emu
         3rdparty::yaml-cpp
         3rdparty::zlib
         3rdparty::zstd
+        3rdparty::chdr
         3rdparty::libcurl
 )
 

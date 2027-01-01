@@ -317,7 +317,14 @@ void fmt_class_string<const char*>::format(std::string& out, u64 arg)
 
 void fmt_class_string<const wchar_t*>::format(std::string& out, u64 arg)
 {
-	out += wchar_to_utf8(reinterpret_cast<const wchar_t*>(arg));
+	if (arg)
+	{
+		out += wchar_to_utf8(reinterpret_cast<const wchar_t*>(arg));
+	}
+	else
+	{
+		out += "(NULLSTR)";
+	}
 }
 
 template <>

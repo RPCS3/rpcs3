@@ -279,7 +279,7 @@ error_code sys_mmapper_allocate_fixed_address(ppu_thread& ppu)
 
 	sys_mmapper.warning("sys_mmapper_allocate_fixed_address()");
 
-	if (!vm::map(0xB0000000, 0x10000000, SYS_MEMORY_PAGE_SIZE_1M))
+	if (!vm::map(0xB0000000, 0x10000000, vm::mapping_comp | SYS_MEMORY_PAGE_SIZE_1M))
 	{
 		return CELL_EEXIST;
 	}
