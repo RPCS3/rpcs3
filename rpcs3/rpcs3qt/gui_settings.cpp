@@ -8,6 +8,7 @@
 
 #include <QCheckBox>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QMessageBox>
 
 LOG_CHANNEL(cfg_log, "CFG");
@@ -507,15 +508,21 @@ bool gui_settings::GetBootConfirmation(QWidget* parent, const gui_save& gui_save
 	// Ensure no game has booted inbetween
 	const auto guard = Emu.MakeEmulationStateGuard();
 
-	const auto info = Emu.GetEmulationIdentifier();
-	const auto old_status = Emu.GetStatus(false);
+	QElapsedTimer timer;
+	timer.start();
 
-	qt_events_aware_op(16, [&]()
+	qt_events_aware_op(16, [&timer, last_elapsec_sec = s64{0}]() mutable
 	{
 		if (Emu.GetStatus(false) != system_state::stopping)
 		{
-			ensure(info == Emu.GetEmulationIdentifier(old_status == system_state::stopping));
 			return true;
+		}
+
+		// Log once per second
+		if (const s64 elapsec_sec = timer.elapsed() / 1000; elapsec_sec > last_elapsec_sec)
+		{
+			last_elapsec_sec = elapsec_sec;
+			cfg_log.notice("Waiting for the current emulation to stop... (%ds)", elapsec_sec);
 		}
 
 		return false;
