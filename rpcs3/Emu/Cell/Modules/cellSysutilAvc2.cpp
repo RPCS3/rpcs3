@@ -14,7 +14,7 @@
 #include "sceNp2.h"
 #include "cellSysutilAvc2.h"
 #include "cellSysutil.h"
-#include "cellMic.h"
+#include "voice_chat_utils.h"
 
 #include <array>
 #include <cmath>
@@ -336,20 +336,6 @@ namespace
 		usz used = 0;
 	};
 
-	static constexpr std::array<s16, 89> ima_step_table = {
-		7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
-		34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
-		157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
-		724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024,
-		3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899,
-		15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
-	};
-
-	static constexpr std::array<s8, 16> ima_index_table = {
-		-1, -1, -1, -1, 2, 4, 6, 8,
-		-1, -1, -1, -1, 2, 4, 6, 8
-	};
-
 	template <typename T>
 	void append_le(std::vector<u8>& data, T value)
 	{
@@ -372,57 +358,6 @@ namespace
 		return true;
 	}
 
-	u8 ima_encode_sample(s16 sample, s32& predictor, s32& index)
-	{
-		const s32 step = ima_step_table[index];
-		s32 difference = static_cast<s32>(sample) - predictor;
-		u8 nibble = 0;
-
-		if (difference < 0)
-		{
-			nibble = 8;
-			difference = -difference;
-		}
-
-		s32 delta = step >> 3;
-		if (difference >= step)
-		{
-			nibble |= 4;
-			difference -= step;
-			delta += step;
-		}
-		if (difference >= (step >> 1))
-		{
-			nibble |= 2;
-			difference -= step >> 1;
-			delta += step >> 1;
-		}
-		if (difference >= (step >> 2))
-		{
-			nibble |= 1;
-			delta += step >> 2;
-		}
-
-		predictor += (nibble & 8) ? -delta : delta;
-		predictor = std::clamp(predictor, -32768, 32767);
-		index = std::clamp(index + ima_index_table[nibble], 0, 88);
-		return nibble;
-	}
-
-	s16 ima_decode_sample(u8 nibble, s32& predictor, s32& index)
-	{
-		const s32 step = ima_step_table[index];
-		s32 delta = step >> 3;
-		if (nibble & 4) delta += step;
-		if (nibble & 2) delta += step >> 1;
-		if (nibble & 1) delta += step >> 2;
-
-		predictor += (nibble & 8) ? -delta : delta;
-		predictor = std::clamp(predictor, -32768, 32767);
-		index = std::clamp(index + ima_index_table[nibble & 0xf], 0, 88);
-		return static_cast<s16>(predictor);
-	}
-
 	struct avc2_encoded_frame
 	{
 		s16 predictor = 0;
@@ -435,47 +370,15 @@ namespace
 		avc2_encoded_frame result;
 		result.predictor = static_cast<s16>(predictor);
 		result.step_index = static_cast<u8>(index);
-
-		for (u32 i = 0; i < avc2_frame_samples; i++)
-		{
-			const u8 nibble = ima_encode_sample(pcm[i], predictor, index);
-			if (i & 1)
-				result.data[i / 2] |= nibble << 4;
-			else
-				result.data[i / 2] = nibble;
-		}
-
+		voice_chat::ima_encode(pcm, result.data.data(), predictor, index);
 		return result;
 	}
 
 	std::array<s16, avc2_frame_samples> decode_frame(s16 predictor_value, u8 step_index, const u8* data)
 	{
 		std::array<s16, avc2_frame_samples> pcm{};
-		s32 predictor = predictor_value;
-		s32 index = std::min<s32>(step_index, 88);
-
-		for (u32 i = 0; i < avc2_frame_samples; i++)
-		{
-			const u8 byte = data[i / 2];
-			const u8 nibble = (i & 1) ? byte >> 4 : byte & 0xf;
-			pcm[i] = ima_decode_sample(nibble, predictor, index);
-		}
-
+		voice_chat::ima_decode(data, pcm, predictor_value, step_index);
 		return pcm;
-	}
-
-	u32 signal_level(const std::array<s16, avc2_frame_samples>& pcm)
-	{
-		f64 sum = 0.0;
-		for (const s16 sample : pcm)
-		{
-			const f64 normalized = static_cast<f64>(sample) / 32768.0;
-			sum += normalized * normalized;
-		}
-
-		const f64 rms = std::sqrt(sum / pcm.size());
-		const f64 db = 20.0 * std::log10(std::max(rms, 0.00001));
-		return static_cast<u32>(std::clamp(std::lround((db + 60.0) / 4.0), 0l, 10l));
 	}
 }
 
@@ -794,8 +697,7 @@ private:
 	avc2_ring_buffer output_audio;
 	avc2_ring_buffer shared_mic_audio;
 
-	microphone_device microphone{};
-	bool microphone_open = false;
+	voice_chat::microphone microphone;
 	bool loaded = false;
 	bool joined = false;
 	bool streaming = false;
@@ -879,43 +781,26 @@ private:
 			return false;
 		}
 
-		const std::vector<std::string> devices = fmt::split(g_cfg.audio.microphone_devices.to_string(), {"@@@"});
-		if (devices.empty() || devices[0].empty())
+		if (!voice_chat::microphone::is_configured())
 		{
 			cellSysutilAvc2.warning("No microphone device is configured for AV Chat2");
 			return false;
 		}
 
-		const microphone_handler type = g_cfg.audio.microphone_type.get();
-		microphone = microphone_device(type);
-		microphone.set_registered(true);
-		microphone.add_device(devices[0]);
-		if (type == microphone_handler::singstar && devices.size() > 1 && !devices[1].empty())
-		{
-			microphone.add_device(devices[1]);
-		}
-
-		const u8 channels = (type == microphone_handler::singstar || type == microphone_handler::real_singstar) ? 2 : 1;
-		if (microphone.open_microphone(CELLMIC_SIGTYPE_RAW, avc2_sample_rate, avc2_sample_rate, channels) != CELL_OK ||
-			microphone.start_microphone() != CELL_OK)
+		if (!microphone.open(avc2_sample_rate))
 		{
 			cellSysutilAvc2.error("Failed to open configured microphone for AV Chat2");
-			microphone.close_microphone();
 			return false;
 		}
 
-		microphone_open = true;
-		cellSysutilAvc2.notice("AV Chat2 microphone opened: '%s' (%d Hz, %d channel(s))", microphone.get_device_name(), microphone.get_raw_samplingrate(), microphone.get_num_channels());
+		const microphone_device& device = microphone.get_device();
+		cellSysutilAvc2.notice("AV Chat2 microphone opened: '%s' (%d Hz, %d channel(s))", device.get_device_name(), device.get_raw_samplingrate(), device.get_num_channels());
 		return true;
 	}
 
 	void close_microphone_nl()
 	{
-		if (microphone_open)
-		{
-			microphone.close_microphone();
-			microphone_open = false;
-		}
+		microphone.close();
 	}
 
 	u8 microphone_status_nl() const
@@ -925,10 +810,9 @@ private:
 			return CELL_AVC2_MIC_STATUS_DETACHED;
 		}
 
-		if (!microphone_open)
+		if (!microphone.is_open())
 		{
-			const std::vector<std::string> devices = fmt::split(g_cfg.audio.microphone_devices.to_string(), {"@@@"});
-			if (!streaming && g_cfg.audio.microphone_type != microphone_handler::null && !devices.empty() && !devices[0].empty())
+			if (!streaming && voice_chat::microphone::is_configured())
 			{
 				return CELL_AVC2_MIC_STATUS_ATTACHED_OFF;
 			}
@@ -939,58 +823,21 @@ private:
 
 	void capture_nl()
 	{
-		if (!microphone_open)
+		const usz captured_from = capture_pending.size();
+		if (!microphone.read(capture_pending))
 		{
 			return;
 		}
 
-		microphone.update_audio();
-		std::array<u8, 8192> raw{};
-		const u32 bytes = microphone.read_raw(raw.data(), raw.size());
-		const u32 channels = microphone.get_num_channels();
-		const u32 frame_bytes = channels * sizeof(s16);
-		if (!bytes || !frame_bytes)
+		if (mic_out_stream_sharing)
 		{
-			return;
-		}
-
-		const f32 mic_gain = audio::get_voice_chat_mic_volume();
-		std::vector<be_t<f32>> shared_samples;
-		shared_samples.reserve(bytes / frame_bytes);
-		for (u32 offset = 0; offset + frame_bytes <= bytes; offset += frame_bytes)
-		{
-			s32 mixed = 0;
-			for (u32 channel = 0; channel < channels; channel++)
+			std::vector<be_t<f32>> shared_samples;
+			shared_samples.reserve(capture_pending.size() - captured_from);
+			for (usz i = captured_from; i < capture_pending.size(); i++)
 			{
-				s16 sample = 0;
-				if (microphone.get_datatype() == 0)
-				{
-					le_t<s16> value{};
-					std::memcpy(&value, raw.data() + offset + channel * sizeof(s16), sizeof(value));
-					sample = value;
-				}
-				else
-				{
-					be_t<s16> value{};
-					std::memcpy(&value, raw.data() + offset + channel * sizeof(s16), sizeof(value));
-					sample = value;
-				}
-				mixed += sample;
+				shared_samples.emplace_back(static_cast<f32>(capture_pending[i]) / 32768.0f);
 			}
-
-			const f32 scaled = static_cast<f32>(mixed / static_cast<s32>(channels)) * mic_gain;
-			const s16 mono = static_cast<s16>(std::clamp(scaled, -32768.0f, 32767.0f));
-			capture_pending.push_back(mono);
-			if (mic_out_stream_sharing)
-			{
-				shared_samples.emplace_back(static_cast<f32>(mono) / 32768.0f);
-			}
-		}
-
-		if (!shared_samples.empty())
-		{
-			const u64 size = shared_samples.size() * sizeof(be_t<f32>);
-			shared_mic_audio.push_overwrite(shared_samples.data(), size);
+			shared_mic_audio.push_overwrite(shared_samples.data(), shared_samples.size() * sizeof(be_t<f32>));
 		}
 
 		const bool user_muted = g_fxo->get<audio::audio_fxo>().voice_chat_mic_muted;
@@ -1002,7 +849,7 @@ private:
 			std::copy_n(capture_pending.begin() + consumed, avc2_frame_samples, frame.begin());
 			consumed += avc2_frame_samples;
 
-			const u32 level = signal_level(frame);
+			const u32 level = voice_chat::signal_level(frame);
 			if (!logged_first_capture.exchange(true))
 			{
 				cellSysutilAvc2.notice("AV Chat2 captured the first microphone frame (level=%u)", level);
@@ -1336,7 +1183,7 @@ private:
 				const auto frame = frame_it->second;
 				peer.next_sequence = static_cast<u16>(frame_it->first + 1);
 				peer.frames.erase(frame_it);
-				peer.level = signal_level(frame);
+				peer.level = voice_chat::signal_level(frame);
 				maybe_emit_voice_event_nl(member_id, peer.level, peer.talking, peer.last_event);
 
 				if (muted_players.contains(member_id) || user_muted_npids.contains(peer.npid))
@@ -1467,6 +1314,16 @@ void cellSysutilAvc2MixVoice(f32* out_buffer, u32 sample_count, u32 channel_coun
 	{
 		engine->mix(out_buffer, sample_count, channel_count, master_volume);
 	}
+}
+
+bool cellSysutilAvc2IsLoaded()
+{
+	if (auto settings = g_fxo->try_get<avc2_settings>())
+	{
+		reader_lock lock(settings->mutex);
+		return settings->loaded;
+	}
+	return false;
 }
 
 std::vector<avc2_voice_chat_member> cellSysutilAvc2GetVoiceChatMembers()

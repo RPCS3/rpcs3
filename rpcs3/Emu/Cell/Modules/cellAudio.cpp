@@ -16,6 +16,7 @@
 #include "sysPrxForUser.h"
 #include "cellAudio.h"
 #include "cellSysutilAvc2.h"
+#include "cellVoice.h"
 #include "util/video_provider.h"
 
 #include <cmath>
@@ -1505,6 +1506,7 @@ void cell_audio_thread::mix(float* out_buffer, s32 offset)
 	}
 
 	cellSysutilAvc2MixVoice(out_buffer, AUDIO_BUFFER_SAMPLES, out_channels, master_volume);
+	cellVoiceMixOutput(out_buffer, AUDIO_BUFFER_SAMPLES, out_channels, master_volume);
 }
 
 void cell_audio_thread::finish_port_volume_stepping()
