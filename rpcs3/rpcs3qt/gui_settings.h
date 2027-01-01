@@ -348,6 +348,8 @@ namespace gui
 
 	const gui_save nav_enabled = gui_save(navigation, "pad_input_enabled",      true);
 	const gui_save nav_global  = gui_save(navigation, "allow_global_pad_input", false);
+
+	const gui_save pads_bt_disconnect = gui_save(pad_settings, "disconnect_bluetooth_on_exit", false);
 }
 
 /** Class for GUI settings..

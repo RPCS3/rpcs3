@@ -894,6 +894,9 @@
     <ClCompile Include="QTGeneratedFiles\Release\moc_log_viewer.cpp">
       <Filter>Generated Files\Release</Filter>
     </ClCompile>
+    <ClCompile Include="Input\bluetooth_disconnect.cpp">
+      <Filter>Io</Filter>
+    </ClCompile>
     <ClCompile Include="Input\hid_instance.cpp">
       <Filter>Io</Filter>
     </ClCompile>
@@ -1438,6 +1441,9 @@
     </ClInclude>
     <ClInclude Include="rpcs3qt\progress_dialog.h">
       <Filter>Gui\misc dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="Input\bluetooth_disconnect.h">
+      <Filter>Io</Filter>
     </ClInclude>
     <ClInclude Include="Input\hid_instance.h">
       <Filter>Io</Filter>

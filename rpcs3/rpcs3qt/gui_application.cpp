@@ -20,6 +20,7 @@
 #include "_discord_utils.h"
 #endif
 
+#include "Input/bluetooth_disconnect.h"
 #ifdef HAVE_SDL3
 #include "Input/sdl_camera_handler.h"
 #endif
@@ -765,6 +766,11 @@ void gui_application::create_callbacks()
 			{
 				// Close main window in order to save its window state
 				m_main_window->close();
+			}
+
+			if (m_gui_settings->GetValue(gui::pads_bt_disconnect).toBool())
+			{
+				bluetooth::disconnect_controllers();
 			}
 
 			gui_log.notice("Quitting gui application (force_quit=%d, no-gui=%d)", force_quit, no_gui);

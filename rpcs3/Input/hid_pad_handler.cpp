@@ -5,6 +5,7 @@
 #include "skateboard_pad_handler.h"
 #include "ps_move_handler.h"
 #include "hid_instance.h"
+#include "bluetooth_disconnect.h"
 #include "util/logs.hpp"
 #include "Utilities/Timer.h"
 #include "Emu/System.h"
@@ -296,6 +297,32 @@ void hid_pad_handler<Device>::update_devices()
 
 	bool warn_about_drivers = false;
 
+	// Remember new Bluetooth controllers, so that they can be disconnected on exit
+	const auto register_bluetooth_device = [this](const hid_enumerated_device_type& path)
+	{
+		const auto it = std::find_if(m_controllers.cbegin(), m_controllers.cend(), [&path](const auto& c) { return c.second && c.second->hidDevice && c.second->path == path; });
+		if (it == m_controllers.cend())
+			return;
+
+		// The bus type may be unknown if a custom driver is used, so only skip USB devices
+		const hid_device_info* info = hid_get_device_info(it->second->hidDevice);
+		if (!info || info->bus_type == HID_API_BUS_USB)
+			return;
+
+		std::string serial;
+		if (info->serial_number)
+		{
+			for (const wchar_t ch : std::wstring_view(info->serial_number))
+				serial += static_cast<char>(ch);
+		}
+
+#ifdef ANDROID
+		bluetooth::register_controller(serial);
+#else
+		bluetooth::register_controller(serial, path);
+#endif
+	};
+
 	// Find and add new devices
 	for (const auto& path : m_enumerated_devices)
 	{
@@ -311,6 +338,7 @@ void hid_pad_handler<Device>::update_devices()
 		if (m_type == pad_handler::move)
 		{
 			check_add_device(nullptr, path, m_enumerated_serials[path]);
+			register_bluetooth_device(path);
 			continue;
 		}
 #endif
@@ -338,6 +366,7 @@ void hid_pad_handler<Device>::update_devices()
 			}
 
 			check_add_device(dev, path, m_enumerated_serials[path]);
+			register_bluetooth_device(path);
 		}
 		else
 		{

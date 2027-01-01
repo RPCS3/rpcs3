@@ -244,6 +244,7 @@ public:
 		const QString uuid               = tr("This is the ID used for hardware statistics.\nIt should only be reset if you change your hardware configuration or if you copied RPCS3 to another PC.");
 		const QString pad_navigation     = tr("Use the game pad that is configured for player 1 to navigate in the GUI.");
 		const QString global_navigation  = tr("Keep control over pad navigation if RPCS3 is not the active window.");
+		const QString bluetooth_disconnect = tr("Disconnects the Bluetooth controllers that were detected by the configured pad handlers when RPCS3 is closed. Most controllers turn off when they are disconnected.\nThis is not supported for the XInput and MMJoystick handlers.");
 		const QString gui_volume         = tr("Set the audio volume of the user interface. This does not affect the ingame audio.");
 
 		// input
