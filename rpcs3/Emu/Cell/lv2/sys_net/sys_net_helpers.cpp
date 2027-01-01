@@ -6,8 +6,10 @@
 #include "sys_net_helpers.h"
 #include "network_context.h"
 
-#ifdef _WIN32
 #include "Emu/NP/np_handler.h"
+#include "Emu/Cell/Modules/cellNetCtl.h"
+
+#ifdef _WIN32
 #include "Emu/NP/np_helpers.h"
 #endif
 
@@ -375,4 +377,273 @@ std::vector<u8> make_dhcp_reply(const std::vector<u8>& request, u32 ip, u32 netm
 	reply.resize(std::max<usz>(reply.size(), 300));
 
 	return reply;
+}
+
+namespace
+{
+	// Constants and layouts below follow NetBSD 2.0 (sys/socket.h, net/route.h, net/if.h, net/if_dl.h, net/if_types.h),
+	// which is what the getifaddrs() implementation of the PS3's libnet parses
+	constexpr u8 sys_net_rtm_version = 3;
+	constexpr u8 sys_net_rtm_get = 0x4;
+	constexpr u8 sys_net_rtm_newaddr = 0xc;
+	constexpr u8 sys_net_rtm_ifinfo = 0xf;
+
+	constexpr s32 sys_net_rta_dst = 0x1;
+	constexpr s32 sys_net_rta_gateway = 0x2;
+	constexpr s32 sys_net_rta_netmask = 0x4;
+	constexpr s32 sys_net_rta_ifp = 0x10;
+	constexpr s32 sys_net_rta_ifa = 0x20;
+	constexpr s32 sys_net_rta_brd = 0x80;
+
+	constexpr s32 sys_net_iff_up = 0x1;
+	constexpr s32 sys_net_iff_broadcast = 0x2;
+	constexpr s32 sys_net_iff_loopback = 0x8;
+	constexpr s32 sys_net_iff_running = 0x40;
+	constexpr s32 sys_net_iff_simplex = 0x800;
+	constexpr s32 sys_net_iff_multicast = 0x8000;
+
+	constexpr s32 sys_net_link_state_down = 1;
+	constexpr s32 sys_net_link_state_up = 2;
+
+	constexpr u8 sys_net_ift_ether = 0x6;
+	constexpr u8 sys_net_ift_loop = 0x18;
+
+	struct sys_net_if_data
+	{
+		u8 ifi_type;
+		u8 ifi_addrlen;
+		u8 ifi_hdrlen;
+		be_t<s32> ifi_link_state;
+		be_t<u64> ifi_mtu;
+		be_t<u64> ifi_metric;
+		be_t<u64> ifi_baudrate;
+		be_t<u64> ifi_stats[11]; // ipackets, ierrors, opackets, oerrors, collisions, ibytes, obytes, imcasts, omcasts, iqdrops, noproto
+		be_t<u64> ifi_lastchange_sec;
+		be_t<u64> ifi_lastchange_usec;
+	};
+
+	struct sys_net_if_msghdr
+	{
+		be_t<u16> ifm_msglen;
+		u8 ifm_version;
+		u8 ifm_type;
+		be_t<s32> ifm_addrs;
+		be_t<s32> ifm_flags;
+		be_t<u16> ifm_index;
+		sys_net_if_data ifm_data;
+	};
+
+	struct sys_net_ifa_msghdr
+	{
+		be_t<u16> ifam_msglen;
+		u8 ifam_version;
+		u8 ifam_type;
+		be_t<s32> ifam_addrs;
+		be_t<s32> ifam_flags;
+		be_t<u16> ifam_index;
+		be_t<s32> ifam_metric;
+	};
+
+	struct sys_net_rt_msghdr
+	{
+		be_t<u16> rtm_msglen;
+		u8 rtm_version;
+		u8 rtm_type;
+		be_t<u16> rtm_index;
+		be_t<s32> rtm_flags;
+		be_t<s32> rtm_addrs;
+		u8 rtm_unused[0x68]; // pid, seq, errno, use, inits and metrics, which libnet doesn't read
+	};
+
+	CHECK_SIZE(sys_net_rt_msghdr, 0x78);
+	CHECK_SIZE(sys_net_if_data, 0x88);
+	CHECK_SIZE(sys_net_if_msghdr, 0x98);
+	CHECK_SIZE(sys_net_ifa_msghdr, 0x14);
+	CHECK_SIZE(sys_net_sockaddr_dl, 0x14);
+	CHECK_SIZE(sys_net_sockaddr_in, 0x10);
+
+	// Route flags
+	constexpr s32 sys_net_rtf_up = 0x1;
+	constexpr s32 sys_net_rtf_gateway = 0x2;
+	constexpr s32 sys_net_rtf_static = 0x800;
+
+	// Indexes of the interfaces, in the order in which sysctl reports them
+	constexpr u16 sys_net_eth0_index = 2;
+
+	struct sys_net_iface_desc
+	{
+		std::string_view name;
+		u8 type;
+		u8 hdrlen;
+		s32 flags;
+		s32 link_state;
+		u64 mtu;
+		std::array<u8, 6> mac;
+		u8 mac_len;
+		u32 ip;      // Network byte order, 0 if the interface has no address
+		u32 netmask; // Network byte order
+		bool has_broadcast;
+	};
+
+	template <typename T>
+	void sys_net_append(std::vector<u8>& buf, const T& value)
+	{
+		const u8* ptr = reinterpret_cast<const u8*>(&value);
+		buf.insert(buf.end(), ptr, ptr + sizeof(T));
+	}
+} // namespace
+
+bool is_net_connected()
+{
+	return g_fxo->get<named_thread<np::np_handler>>().get_net_status() == CELL_NET_CTL_STATE_IPObtained;
+}
+
+s32 get_net_interface_flags(std::string_view name)
+{
+	if (name == "lo0")
+	{
+		return sys_net_iff_up | sys_net_iff_loopback | sys_net_iff_running | sys_net_iff_multicast;
+	}
+
+	if (name == "eth0")
+	{
+		const s32 flags = sys_net_iff_up | sys_net_iff_broadcast | sys_net_iff_simplex | sys_net_iff_multicast;
+		return is_net_connected() ? flags | sys_net_iff_running : flags;
+	}
+
+	return 0;
+}
+
+sys_net_sockaddr_in make_sys_net_sockaddr_in(u32 addr)
+{
+	sys_net_sockaddr_in sin{};
+	sin.sin_len = static_cast<u8>(sizeof(sys_net_sockaddr_in));
+	sin.sin_family = static_cast<u8>(SYS_NET_AF_INET);
+	sin.sin_addr = std::bit_cast<be_t<u32>>(addr);
+	return sin;
+}
+
+// Builds the reply of sysctl({CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST, 0}): for every interface an RTM_IFINFO message
+// (followed by the link level address) and, if the interface has an address, an RTM_NEWADDR message
+// (followed by the netmask, address and broadcast address)
+std::vector<u8> make_iflist_reply()
+{
+	auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+
+	const bool connected = is_net_connected();
+
+	std::vector<sys_net_iface_desc> ifaces;
+
+	sys_net_iface_desc& lo = ifaces.emplace_back();
+	lo.name = "lo0";
+	lo.type = sys_net_ift_loop;
+	lo.flags = get_net_interface_flags(lo.name);
+	lo.link_state = sys_net_link_state_up;
+	lo.mtu = 16384;
+	lo.ip = std::bit_cast<u32, be_t<u32>>(0x7f000001);
+	lo.netmask = std::bit_cast<u32, be_t<u32>>(0xff000000);
+
+	sys_net_iface_desc& eth = ifaces.emplace_back();
+	eth.name = "eth0";
+	eth.type = sys_net_ift_ether;
+	eth.hdrlen = 14;
+	eth.flags = get_net_interface_flags(eth.name);
+	eth.link_state = connected ? sys_net_link_state_up : sys_net_link_state_down;
+	eth.mtu = 1500;
+	eth.mac = nph.get_ether_addr();
+	eth.mac_len = 6;
+
+	if (connected)
+	{
+		eth.ip = nph.get_local_ip_addr();
+		eth.netmask = nph.get_netmask();
+		eth.has_broadcast = true;
+	}
+
+	std::vector<u8> buf;
+
+	u16 index = 0;
+
+	for (const sys_net_iface_desc& iface : ifaces)
+	{
+		index++;
+
+		sys_net_sockaddr_dl sdl{};
+		sdl.sdl_len = static_cast<u8>(sizeof(sys_net_sockaddr_dl));
+		sdl.sdl_family = static_cast<u8>(SYS_NET_AF_LINK);
+		sdl.sdl_index = index;
+		sdl.sdl_type = iface.type;
+		sdl.sdl_nlen = static_cast<u8>(iface.name.size());
+		sdl.sdl_alen = iface.mac_len;
+		std::memcpy(sdl.sdl_data, iface.name.data(), iface.name.size());
+		std::memcpy(sdl.sdl_data + iface.name.size(), iface.mac.data(), iface.mac_len);
+
+		sys_net_if_msghdr ifm{};
+		ifm.ifm_msglen = static_cast<u16>(sizeof(sys_net_if_msghdr) + sizeof(sys_net_sockaddr_dl));
+		ifm.ifm_version = sys_net_rtm_version;
+		ifm.ifm_type = sys_net_rtm_ifinfo;
+		ifm.ifm_addrs = sys_net_rta_ifp;
+		ifm.ifm_flags = iface.flags;
+		ifm.ifm_index = index;
+		ifm.ifm_data.ifi_type = iface.type;
+		ifm.ifm_data.ifi_addrlen = iface.mac_len;
+		ifm.ifm_data.ifi_hdrlen = iface.hdrlen;
+		ifm.ifm_data.ifi_link_state = iface.link_state;
+		ifm.ifm_data.ifi_mtu = iface.mtu;
+
+		sys_net_append(buf, ifm);
+		sys_net_append(buf, sdl);
+
+		if (!iface.ip)
+		{
+			continue;
+		}
+
+		sys_net_ifa_msghdr ifam{};
+		ifam.ifam_version = sys_net_rtm_version;
+		ifam.ifam_type = sys_net_rtm_newaddr;
+		ifam.ifam_addrs = sys_net_rta_netmask | sys_net_rta_ifa | (iface.has_broadcast ? sys_net_rta_brd : 0);
+		ifam.ifam_index = index;
+		ifam.ifam_msglen = static_cast<u16>(sizeof(sys_net_ifa_msghdr) + sizeof(sys_net_sockaddr_in) * (iface.has_broadcast ? 3 : 2));
+
+		sys_net_append(buf, ifam);
+		sys_net_append(buf, make_sys_net_sockaddr_in(iface.netmask));
+		sys_net_append(buf, make_sys_net_sockaddr_in(iface.ip));
+
+		if (iface.has_broadcast)
+		{
+			sys_net_append(buf, make_sys_net_sockaddr_in(iface.ip | ~iface.netmask));
+		}
+	}
+
+	return buf;
+}
+
+// Builds the reply of sysctl({CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0}): the routing table, reduced to the default route
+// (the message is followed by the destination, gateway and netmask addresses)
+std::vector<u8> make_route_dump_reply()
+{
+	std::vector<u8> buf;
+
+	if (!is_net_connected())
+	{
+		return buf;
+	}
+
+	auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+
+	sys_net_rt_msghdr rtm{};
+	rtm.rtm_msglen = static_cast<u16>(sizeof(sys_net_rt_msghdr) + sizeof(sys_net_sockaddr_in) * 3);
+	rtm.rtm_version = sys_net_rtm_version;
+	rtm.rtm_type = sys_net_rtm_get;
+	rtm.rtm_index = sys_net_eth0_index;
+	rtm.rtm_flags = sys_net_rtf_up | sys_net_rtf_gateway | sys_net_rtf_static;
+	rtm.rtm_addrs = sys_net_rta_dst | sys_net_rta_gateway | sys_net_rta_netmask;
+
+	sys_net_append(buf, rtm);
+	sys_net_append(buf, make_sys_net_sockaddr_in(0));
+	sys_net_append(buf, make_sys_net_sockaddr_in(nph.get_default_route()));
+	sys_net_append(buf, make_sys_net_sockaddr_in(0));
+
+	return buf;
 }

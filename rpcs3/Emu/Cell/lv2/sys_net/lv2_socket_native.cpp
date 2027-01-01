@@ -355,6 +355,12 @@ std::pair<s32, sys_net_sockaddr> lv2_socket_native::getsockname()
 {
 	std::lock_guard lock(mutex);
 
+	// The host socket of the DHCP client is bound to the loopback interface, the guest expects the address it asked for
+	if (is_dhcp_client)
+	{
+		return {CELL_OK, last_bound_addr};
+	}
+
 	::sockaddr_storage native_addr;
 	::socklen_t native_addrlen = sizeof(native_addr);
 
@@ -1215,7 +1221,7 @@ s32 lv2_socket_native::shutdown(s32 how)
 
 void lv2_socket_native::poll(sys_net_pollfd& sn_pfd, pollfd& native_pfd)
 {
-	if (sn_pfd.events & SYS_NET_POLLIN)
+	if (sn_pfd.events & SYS_NET_POLLIN && is_dhcp_client)
 	{
 		std::lock_guard lock(mutex);
 
@@ -1252,7 +1258,7 @@ void lv2_socket_native::poll(sys_net_pollfd& sn_pfd, pollfd& native_pfd)
 
 std::tuple<bool, bool, bool> lv2_socket_native::select(bs_t<lv2_socket::poll_t> selected, pollfd& native_pfd)
 {
-	if (selected & lv2_socket::poll_t::read)
+	if (selected & lv2_socket::poll_t::read && is_dhcp_client)
 	{
 		std::lock_guard lock(mutex);
 

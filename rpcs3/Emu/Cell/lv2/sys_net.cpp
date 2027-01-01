@@ -32,7 +32,6 @@
 
 #include "Emu/NP/np_handler.h"
 #include "Emu/NP/np_helpers.h"
-#include "Emu/Cell/Modules/cellNetCtl.h"
 #include "Emu/Cell/timers.hpp"
 #include <shared_mutex>
 
@@ -1226,6 +1225,13 @@ error_code sys_net_bnet_socket(ppu_thread& ppu, lv2_socket_family family, lv2_so
 		return -SYS_NET_EPROTONOSUPPORT;
 	}
 
+	// libnet opens the link level socket, which it uses for ARP, with the INET family
+	if (type == SYS_NET_SOCK_LINK && family != SYS_NET_AF_INET)
+	{
+		sys_net.error("sys_net_bnet_socket(): unsupported family of a link level socket (%s)", family);
+		return -SYS_NET_EAFNOSUPPORT;
+	}
+
 	shared_ptr<lv2_socket> sock_lv2;
 
 	switch (type)
@@ -1869,23 +1875,6 @@ error_code sys_net_abort(ppu_thread& ppu, s32 type, u64 arg, s32 flags)
 	return CELL_OK;
 }
 
-struct net_infoctl_cmd_6_t
-{
-	be_t<s32> sock_id;
-	be_t<u32> zero_0;
-	be_t<u32> zero_1;
-	vm::bptr<sys_net_sockinfo_t> sock_info;
-	be_t<s32> n;
-	be_t<u32> zero_2;
-};
-
-struct net_infoctl_cmd_9_t
-{
-	be_t<u32> zero;
-	vm::bptr<char> server_name;
-	// More (TODO)
-};
-
 static void net_write_sockinfo(s32 s, lv2_socket& sock, sys_net_sockinfo_t& info)
 {
 	info = {};
@@ -1925,52 +1914,62 @@ static void net_write_sockinfo(s32 s, lv2_socket& sock, sys_net_sockinfo_t& info
 	sys_net.trace("sys_net_infoctl(cmd=6): %s", info);
 }
 
-namespace
+// Event queue in which libnet waits for the events of the network interface (registered with sys_net_infoctl)
+struct sys_net_if_events
 {
-	// Link speed and duplex: one bit per link type, in the order of CELL_NET_CTL_LINK_TYPE_* (0 means no link)
-	constexpr u32 sys_net_link_100base_full = 0x8;
+	atomic_t<u32> equeue_id = 0;
+	atomic_t<u64> event_key = 0;
 
-	// Second value (data2) of an interface event: link up, data3 holds the link speed and duplex
-	constexpr u64 sys_net_if_event_link_up = 4;
+	sys_net_if_events() = default;
 
-	// Argument of the infoctl commands 55 (register the event queue of an interface) and 56 (unregister it)
-	struct sys_net_if_events_arg
+	sys_net_if_events(utils::serial& ar)
 	{
-		be_t<u64> equeue_id;
-		be_t<u64> key; // Sent as the first value (data1) of each event
-		be_t<u64> ifname;
-	};
-
-	CHECK_SIZE(sys_net_if_events_arg, 0x18);
-
-	// Event queue registered by the VSH network daemon
-	atomic_t<u32> g_sys_net_if_equeue_id{};
-	atomic_t<u64> g_sys_net_if_event_key{};
-
-	bool sys_net_is_connected()
-	{
-		return g_fxo->get<named_thread<np::np_handler>>().get_net_status() == CELL_NET_CTL_STATE_IPObtained;
-	}
-
-	void sys_net_send_link_up_event()
-	{
-		const u32 equeue_id = g_sys_net_if_equeue_id;
-
-		if (!equeue_id || !sys_net_is_connected())
+		if (GET_SERIALIZATION_VERSION(lv2_net) >= 4)
 		{
-			return;
-		}
-
-		if (const auto queue = idm::get_unlocked<lv2_obj, lv2_event_queue>(equeue_id))
-		{
-			queue->send(0, g_sys_net_if_event_key, sys_net_if_event_link_up, sys_net_link_100base_full);
+			ar(equeue_id, event_key);
 		}
 	}
-} // namespace
+
+	void save(utils::serial& ar)
+	{
+		USING_SERIALIZATION_VERSION(lv2_net);
+
+		ar(equeue_id, event_key);
+	}
+
+	SAVESTATE_INIT_POS(56);
+};
 
 error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 {
 	ppu.state += cpu_flag::wait;
+
+	struct net_infoctl_cmd_6_t
+	{
+		be_t<s32> sock_id;
+		be_t<u32> zero_0;
+		be_t<u32> zero_1;
+		vm::bptr<sys_net_sockinfo_t> sock_info;
+		be_t<s32> n;
+		be_t<u32> zero_2;
+	};
+
+	struct net_infoctl_cmd_9_t
+	{
+		be_t<u32> zero;
+		vm::bptr<char> server_name;
+		// More (TODO)
+	};
+
+	// Registers the event queue of a network interface (command 56 unregisters it)
+	struct net_infoctl_cmd_55_t
+	{
+		be_t<u64> equeue_id;
+		be_t<u64> event_key; // Sent as the first value (data1) of each event
+		be_t<u64> ifname;
+	};
+
+	CHECK_SIZE(net_infoctl_cmd_55_t, 0x18);
 
 	if (cmd == 6 || cmd == 9 || cmd == 55 || cmd == 56)
 		sys_net.notice("sys_net_infoctl(cmd=%d, arg=*0x%x)", cmd, arg);
@@ -2064,14 +2063,16 @@ error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 			return -SYS_NET_EINVAL;
 		}
 
-		const auto cmd_arg = vm::static_ptr_cast<sys_net_if_events_arg>(arg);
-		g_sys_net_if_event_key = cmd_arg->key;
-		g_sys_net_if_equeue_id = static_cast<u32>(cmd_arg->equeue_id);
+		vm::ptr<net_infoctl_cmd_55_t> cmd_arg = vm::static_ptr_cast<net_infoctl_cmd_55_t>(arg);
+
+		auto& events = g_fxo->get<sys_net_if_events>();
+		events.event_key = cmd_arg->event_key;
+		events.equeue_id = static_cast<u32>(cmd_arg->equeue_id);
 		break;
 	}
 	case 56:
 	{
-		g_sys_net_if_equeue_id = 0;
+		g_fxo->get<sys_net_if_events>().equeue_id = 0;
 		break;
 	}
 	default: break;
@@ -2080,144 +2081,80 @@ error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 	return CELL_OK;
 }
 
-namespace
-{
-	// sys_net_control command used by the VSH to read the link speed and duplex of the network device
-	constexpr u32 sys_net_control_link_type = 0x80020001;
-
-	// Sets the media type (speed and duplex, 0x80 = automatic) of the network device, which renegotiates the link
-	constexpr u32 sys_net_control_set_media = 0x81020000;
-} // namespace
-
-error_code sys_net_control(ppu_thread& ppu, u32 arg1, s32 arg2, vm::ptr<void> arg3, s32 arg4)
+error_code sys_net_control(ppu_thread& ppu, u32 arg1, s32 cmd, vm::ptr<void> buf, s32 len)
 {
 	ppu.state += cpu_flag::wait;
 
-	if (static_cast<u32>(arg2) == sys_net_control_link_type && arg3 && arg4 == 4)
-	{
-		sys_net.trace("sys_net_control(0x%x, link type, *0x%x, %d)", arg1, arg3, arg4);
+	// Read the link speed and duplex of the network device
+	constexpr u32 cmd_get_link_type = 0x80020001;
+	// Set the media type (speed and duplex, 0x80 = automatic) of the network device, which renegotiates the link
+	constexpr u32 cmd_set_media = 0x81020000;
 
-		*vm::static_ptr_cast<u32>(arg3) = sys_net_is_connected() ? sys_net_link_100base_full : 0;
+	// Link speed and duplex: one bit per link type, in the order of CELL_NET_CTL_LINK_TYPE_* (0 means no link)
+	constexpr u32 link_100base_full = 0x8;
+
+	const auto send_link_up_event = [&]()
+	{
+		// Second value (data2) of an interface event: link up, data3 holds the link speed and duplex
+		constexpr u64 event_link_up = 4;
+
+		auto& events = g_fxo->get<sys_net_if_events>();
+		const u32 equeue_id = events.equeue_id;
+
+		if (!equeue_id || !is_net_connected())
+		{
+			return;
+		}
+
+		if (const auto queue = idm::get_unlocked<lv2_obj, lv2_event_queue>(equeue_id))
+		{
+			queue->send(0, events.event_key, event_link_up, link_100base_full);
+		}
+	};
+
+	switch (static_cast<u32>(cmd))
+	{
+	case cmd_get_link_type:
+	{
+		if (!buf || len != 4)
+		{
+			break;
+		}
+
+		sys_net.trace("sys_net_control(0x%x, link type, *0x%x, %d)", arg1, buf, len);
+
+		*vm::static_ptr_cast<u32>(buf) = is_net_connected() ? link_100base_full : 0;
 		return CELL_OK;
 	}
-
-	if (static_cast<u32>(arg2) == sys_net_control_set_media)
+	case cmd_set_media:
 	{
-		sys_net.notice("sys_net_control(0x%x, set media, *0x%x, %d)", arg1, arg3, arg4);
+		sys_net.notice("sys_net_control(0x%x, set media, *0x%x, %d)", arg1, buf, len);
 
 		// libnet waits for the link up event of the renegotiation before it configures the IP address
-		sys_net_send_link_up_event();
+		send_link_up_event();
 		return CELL_OK;
 	}
+	default: break;
+	}
 
-	sys_net.todo("sys_net_control(0x%x, %d, *0x%x, %d)", arg1, arg2, arg3, arg4);
+	sys_net.todo("sys_net_control(0x%x, 0x%x, *0x%x, %d)", arg1, cmd, buf, len);
 	return CELL_OK;
 }
 
-namespace
+error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 {
-	// Constants and layouts below follow NetBSD 2.0 (sys/socket.h, net/route.h, net/if.h, net/if_dl.h, net/if_types.h),
-	// which is what the getifaddrs() implementation of the PS3's libnet parses
-	constexpr s32 sys_net_ctl_net = 4;
-	constexpr s32 sys_net_net_rt_iflist = 4;
+	ppu.state += cpu_flag::wait;
 
-	constexpr s32 sys_net_net_rt_dump = 1;
+	// ioctl requests of NetBSD on interfaces
+	constexpr u32 siocsifflags = 0x80206910;
+	constexpr u32 siocgifflags = 0xc0206911;
+	constexpr u32 siocgifaddr = 0xc0206921;
+	constexpr u32 siocgifnetmask = 0xc0206925;
+	constexpr u32 siocgifmtu = 0xc020697e;
+	constexpr u32 siocsifmtu = 0x8020697f;
+	constexpr u32 siocgiflladdr = 0xc020698c; // Returns the MAC address at offset 2 of the union (the sa_data of its sockaddr)
 
-	constexpr u8 sys_net_rtm_version = 3;
-	constexpr u8 sys_net_rtm_get = 0x4;
-	constexpr u8 sys_net_rtm_newaddr = 0xc;
-	constexpr u8 sys_net_rtm_ifinfo = 0xf;
-
-	constexpr s32 sys_net_rta_dst = 0x1;
-	constexpr s32 sys_net_rta_gateway = 0x2;
-	constexpr s32 sys_net_rta_netmask = 0x4;
-	constexpr s32 sys_net_rta_ifp = 0x10;
-	constexpr s32 sys_net_rta_ifa = 0x20;
-	constexpr s32 sys_net_rta_brd = 0x80;
-
-	constexpr s32 sys_net_iff_up = 0x1;
-	constexpr s32 sys_net_iff_broadcast = 0x2;
-	constexpr s32 sys_net_iff_loopback = 0x8;
-	constexpr s32 sys_net_iff_running = 0x40;
-	constexpr s32 sys_net_iff_simplex = 0x800;
-	constexpr s32 sys_net_iff_multicast = 0x8000;
-
-	constexpr s32 sys_net_link_state_down = 1;
-	constexpr s32 sys_net_link_state_up = 2;
-
-	constexpr u8 sys_net_ift_ether = 0x6;
-	constexpr u8 sys_net_ift_loop = 0x18;
-
-	struct sys_net_if_data
-	{
-		u8 ifi_type;
-		u8 ifi_addrlen;
-		u8 ifi_hdrlen;
-		be_t<s32> ifi_link_state;
-		be_t<u64> ifi_mtu;
-		be_t<u64> ifi_metric;
-		be_t<u64> ifi_baudrate;
-		be_t<u64> ifi_stats[11]; // ipackets, ierrors, opackets, oerrors, collisions, ibytes, obytes, imcasts, omcasts, iqdrops, noproto
-		be_t<u64> ifi_lastchange_sec;
-		be_t<u64> ifi_lastchange_usec;
-	};
-
-	struct sys_net_if_msghdr
-	{
-		be_t<u16> ifm_msglen;
-		u8 ifm_version;
-		u8 ifm_type;
-		be_t<s32> ifm_addrs;
-		be_t<s32> ifm_flags;
-		be_t<u16> ifm_index;
-		sys_net_if_data ifm_data;
-	};
-
-	struct sys_net_ifa_msghdr
-	{
-		be_t<u16> ifam_msglen;
-		u8 ifam_version;
-		u8 ifam_type;
-		be_t<s32> ifam_addrs;
-		be_t<s32> ifam_flags;
-		be_t<u16> ifam_index;
-		be_t<s32> ifam_metric;
-	};
-
-	struct sys_net_rt_msghdr
-	{
-		be_t<u16> rtm_msglen;
-		u8 rtm_version;
-		u8 rtm_type;
-		be_t<u16> rtm_index;
-		be_t<s32> rtm_flags;
-		be_t<s32> rtm_addrs;
-		u8 rtm_unused[0x68]; // pid, seq, errno, use, inits and metrics, which libnet doesn't read
-	};
-
-	CHECK_SIZE(sys_net_rt_msghdr, 0x78);
-	CHECK_SIZE(sys_net_if_data, 0x88);
-	CHECK_SIZE(sys_net_if_msghdr, 0x98);
-	CHECK_SIZE(sys_net_ifa_msghdr, 0x14);
-	CHECK_SIZE(sys_net_sockaddr_dl, 0x14);
-	CHECK_SIZE(sys_net_sockaddr_in, 0x10);
-
-	// ioctl requests on interfaces (the first argument is a struct ifreq: char ifr_name[16] followed by a 16 bytes union)
-	constexpr s32 sys_net_rtf_up = 0x1;
-	constexpr s32 sys_net_rtf_gateway = 0x2;
-	constexpr s32 sys_net_rtf_static = 0x800;
-
-	// Indexes of the interfaces, in the order in which sysctl reports them
-	constexpr u16 sys_net_eth0_index = 2;
-
-	constexpr u32 sys_net_siocgifaddr = 0xc0206921;
-	constexpr u32 sys_net_siocgifnetmask = 0xc0206925;
-	constexpr u32 sys_net_siocgifmtu = 0xc020697e;
-	constexpr u32 sys_net_siocsifflags = 0x80206910;
-	constexpr u32 sys_net_siocgifflags = 0xc0206911;
-	constexpr u32 sys_net_siocsifmtu = 0x8020697f;
-	constexpr u32 sys_net_siocgiflladdr = 0xc020698c; // Returns the MAC address at offset 2 of the union (the sa_data of its sockaddr)
-
+	// struct ifreq, the argument of the requests above
 	struct sys_net_ifreq
 	{
 		char ifr_name[16];
@@ -2226,192 +2163,15 @@ namespace
 
 	CHECK_SIZE(sys_net_ifreq, 0x20);
 
-	s32 sys_net_iface_flags(std::string_view name)
-	{
-		if (name == "lo0")
-		{
-			return sys_net_iff_up | sys_net_iff_loopback | sys_net_iff_running | sys_net_iff_multicast;
-		}
-
-		if (name == "eth0")
-		{
-			const s32 flags = sys_net_iff_up | sys_net_iff_broadcast | sys_net_iff_simplex | sys_net_iff_multicast;
-			return sys_net_is_connected() ? flags | sys_net_iff_running : flags;
-		}
-
-		return 0;
-	}
-
-	struct sys_net_iface_desc
-	{
-		std::string_view name;
-		u8 type;
-		u8 hdrlen;
-		s32 flags;
-		s32 link_state;
-		u64 mtu;
-		std::array<u8, 6> mac;
-		u8 mac_len;
-		u32 ip;      // Network byte order, 0 if the interface has no address
-		u32 netmask; // Network byte order
-		bool has_broadcast;
-	};
-
-	template <typename T>
-	void sys_net_append(std::vector<u8>& buf, const T& value)
-	{
-		const u8* ptr = reinterpret_cast<const u8*>(&value);
-		buf.insert(buf.end(), ptr, ptr + sizeof(T));
-	}
-
-	sys_net_sockaddr_in sys_net_make_sockaddr_in(u32 addr)
-	{
-		sys_net_sockaddr_in sin{};
-		sin.sin_len = static_cast<u8>(sizeof(sys_net_sockaddr_in));
-		sin.sin_family = static_cast<u8>(SYS_NET_AF_INET);
-		sin.sin_addr = std::bit_cast<be_t<u32>>(addr);
-		return sin;
-	}
-
-	// Builds the reply of sysctl({CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST, 0}): for every interface an RTM_IFINFO message
-	// (followed by the link level address) and, if the interface has an address, an RTM_NEWADDR message
-	// (followed by the netmask, address and broadcast address)
-	std::vector<u8> sys_net_build_iflist()
-	{
-		auto& nph = g_fxo->get<named_thread<np::np_handler>>();
-
-		const bool connected = sys_net_is_connected();
-
-		std::vector<sys_net_iface_desc> ifaces;
-
-		sys_net_iface_desc& lo = ifaces.emplace_back();
-		lo.name = "lo0";
-		lo.type = sys_net_ift_loop;
-		lo.flags = sys_net_iface_flags(lo.name);
-		lo.link_state = sys_net_link_state_up;
-		lo.mtu = 16384;
-		lo.ip = std::bit_cast<u32, be_t<u32>>(0x7f000001);
-		lo.netmask = std::bit_cast<u32, be_t<u32>>(0xff000000);
-
-		sys_net_iface_desc& eth = ifaces.emplace_back();
-		eth.name = "eth0";
-		eth.type = sys_net_ift_ether;
-		eth.hdrlen = 14;
-		eth.flags = sys_net_iface_flags(eth.name);
-		eth.link_state = connected ? sys_net_link_state_up : sys_net_link_state_down;
-		eth.mtu = 1500;
-		eth.mac = nph.get_ether_addr();
-		eth.mac_len = 6;
-
-		if (connected)
-		{
-			eth.ip = nph.get_local_ip_addr();
-			eth.netmask = nph.get_netmask();
-			eth.has_broadcast = true;
-		}
-
-		std::vector<u8> buf;
-
-		u16 index = 0;
-
-		for (const sys_net_iface_desc& iface : ifaces)
-		{
-			index++;
-
-			sys_net_sockaddr_dl sdl{};
-			sdl.sdl_len = static_cast<u8>(sizeof(sys_net_sockaddr_dl));
-			sdl.sdl_family = static_cast<u8>(SYS_NET_AF_LINK);
-			sdl.sdl_index = index;
-			sdl.sdl_type = iface.type;
-			sdl.sdl_nlen = static_cast<u8>(iface.name.size());
-			sdl.sdl_alen = iface.mac_len;
-			std::memcpy(sdl.sdl_data, iface.name.data(), iface.name.size());
-			std::memcpy(sdl.sdl_data + iface.name.size(), iface.mac.data(), iface.mac_len);
-
-			sys_net_if_msghdr ifm{};
-			ifm.ifm_msglen = static_cast<u16>(sizeof(sys_net_if_msghdr) + sizeof(sys_net_sockaddr_dl));
-			ifm.ifm_version = sys_net_rtm_version;
-			ifm.ifm_type = sys_net_rtm_ifinfo;
-			ifm.ifm_addrs = sys_net_rta_ifp;
-			ifm.ifm_flags = iface.flags;
-			ifm.ifm_index = index;
-			ifm.ifm_data.ifi_type = iface.type;
-			ifm.ifm_data.ifi_addrlen = iface.mac_len;
-			ifm.ifm_data.ifi_hdrlen = iface.hdrlen;
-			ifm.ifm_data.ifi_link_state = iface.link_state;
-			ifm.ifm_data.ifi_mtu = iface.mtu;
-
-			sys_net_append(buf, ifm);
-			sys_net_append(buf, sdl);
-
-			if (!iface.ip)
-			{
-				continue;
-			}
-
-			sys_net_ifa_msghdr ifam{};
-			ifam.ifam_version = sys_net_rtm_version;
-			ifam.ifam_type = sys_net_rtm_newaddr;
-			ifam.ifam_addrs = sys_net_rta_netmask | sys_net_rta_ifa | (iface.has_broadcast ? sys_net_rta_brd : 0);
-			ifam.ifam_index = index;
-			ifam.ifam_msglen = static_cast<u16>(sizeof(sys_net_ifa_msghdr) + sizeof(sys_net_sockaddr_in) * (iface.has_broadcast ? 3 : 2));
-
-			sys_net_append(buf, ifam);
-			sys_net_append(buf, sys_net_make_sockaddr_in(iface.netmask));
-			sys_net_append(buf, sys_net_make_sockaddr_in(iface.ip));
-
-			if (iface.has_broadcast)
-			{
-				sys_net_append(buf, sys_net_make_sockaddr_in(iface.ip | ~iface.netmask));
-			}
-		}
-
-		return buf;
-	}
-
-	// Builds the reply of sysctl({CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0}): the routing table, reduced to the default route
-	// (the message is followed by the destination, gateway and netmask addresses)
-	std::vector<u8> sys_net_build_route_dump()
-	{
-		std::vector<u8> buf;
-
-		if (!sys_net_is_connected())
-		{
-			return buf;
-		}
-
-		auto& nph = g_fxo->get<named_thread<np::np_handler>>();
-
-		sys_net_rt_msghdr rtm{};
-		rtm.rtm_msglen = static_cast<u16>(sizeof(sys_net_rt_msghdr) + sizeof(sys_net_sockaddr_in) * 3);
-		rtm.rtm_version = sys_net_rtm_version;
-		rtm.rtm_type = sys_net_rtm_get;
-		rtm.rtm_index = sys_net_eth0_index;
-		rtm.rtm_flags = sys_net_rtf_up | sys_net_rtf_gateway | sys_net_rtf_static;
-		rtm.rtm_addrs = sys_net_rta_dst | sys_net_rta_gateway | sys_net_rta_netmask;
-
-		sys_net_append(buf, rtm);
-		sys_net_append(buf, sys_net_make_sockaddr_in(0));
-		sys_net_append(buf, sys_net_make_sockaddr_in(nph.get_default_route()));
-		sys_net_append(buf, sys_net_make_sockaddr_in(0));
-
-		return buf;
-	}
-} // namespace
-
-error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
-{
-	ppu.state += cpu_flag::wait;
-
 	switch (arg2)
 	{
-	case sys_net_siocgifaddr:
-	case sys_net_siocgifnetmask:
-	case sys_net_siocgifmtu:
-	case sys_net_siocsifflags:
-	case sys_net_siocgifflags:
-	case sys_net_siocsifmtu:
-	case sys_net_siocgiflladdr:
+	case siocgifaddr:
+	case siocgifnetmask:
+	case siocgifmtu:
+	case siocsifflags:
+	case siocgifflags:
+	case siocsifmtu:
+	case siocgiflladdr:
 	{
 		sys_net.trace("sys_net_bnet_ioctl(%d, 0x%x, 0x%x)", arg1, arg2, arg3);
 
@@ -2424,22 +2184,21 @@ error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 
 		const std::string_view name(ifr->ifr_name, strnlen(ifr->ifr_name, sizeof(ifr->ifr_name)));
 
-		if (arg2 == sys_net_siocgifflags && (name == "lo0" || name == "eth0"))
+		if (arg2 == siocgifflags && (name == "lo0" || name == "eth0"))
 		{
-			const be_t<u16> flags = static_cast<u16>(sys_net_iface_flags(name));
+			const be_t<u16> flags = static_cast<u16>(get_net_interface_flags(name));
 			std::memcpy(ifr->ifr_data, &flags, sizeof(flags));
 		}
-		else if (arg2 == sys_net_siocgiflladdr && name == "eth0")
+		else if (arg2 == siocgiflladdr && name == "eth0")
 		{
 			const std::array<u8, 6> mac = g_fxo->get<named_thread<np::np_handler>>().get_ether_addr();
 			std::memcpy(ifr->ifr_data + 2, mac.data(), mac.size());
 		}
-
-		else if ((arg2 == sys_net_siocgifaddr || arg2 == sys_net_siocgifnetmask) && (name == "lo0" || name == "eth0"))
+		else if ((arg2 == siocgifaddr || arg2 == siocgifnetmask) && (name == "lo0" || name == "eth0"))
 		{
 			const bool is_loopback = name == "lo0";
 
-			if (!is_loopback && !sys_net_is_connected())
+			if (!is_loopback && !is_net_connected())
 			{
 				return -SYS_NET_EADDRNOTAVAIL;
 			}
@@ -2448,7 +2207,7 @@ error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 
 			u32 address = 0;
 
-			if (arg2 == sys_net_siocgifaddr)
+			if (arg2 == siocgifaddr)
 			{
 				address = is_loopback ? std::bit_cast<u32, be_t<u32>>(0x7f000001) : nph.get_local_ip_addr();
 			}
@@ -2457,10 +2216,10 @@ error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 				address = is_loopback ? std::bit_cast<u32, be_t<u32>>(0xff000000) : nph.get_netmask();
 			}
 
-			const sys_net_sockaddr_in sin = sys_net_make_sockaddr_in(address);
+			const sys_net_sockaddr_in sin = make_sys_net_sockaddr_in(address);
 			std::memcpy(ifr->ifr_data, &sin, sizeof(sin));
 		}
-		else if (arg2 == sys_net_siocgifmtu && (name == "lo0" || name == "eth0"))
+		else if (arg2 == siocgifmtu && (name == "lo0" || name == "eth0"))
 		{
 			const be_t<s32> mtu = name == "lo0" ? 16384 : 1500;
 			std::memcpy(ifr->ifr_data, &mtu, sizeof(mtu));
@@ -2480,6 +2239,11 @@ error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen,
 {
 	ppu.state += cpu_flag::wait;
 
+	// NetBSD management information base of the routing socket
+	constexpr s32 ctl_net = 4;
+	constexpr s32 net_rt_dump = 1;
+	constexpr s32 net_rt_iflist = 4;
+
 	std::array<s32, 6> mib{};
 
 	if (name && namelen == mib.size())
@@ -2489,9 +2253,9 @@ error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen,
 			mib[i] = name[i];
 		}
 
-		const bool is_route_query = mib[0] == sys_net_ctl_net && mib[1] == SYS_NET_AF_ROUTE;
-		const bool is_iflist = is_route_query && mib[4] == sys_net_net_rt_iflist;
-		const bool is_route_dump = is_route_query && mib[4] == sys_net_net_rt_dump && (mib[3] == 0 || mib[3] == SYS_NET_AF_INET);
+		const bool is_route_query = mib[0] == ctl_net && mib[1] == SYS_NET_AF_ROUTE;
+		const bool is_iflist = is_route_query && mib[4] == net_rt_iflist;
+		const bool is_route_dump = is_route_query && mib[4] == net_rt_dump && (mib[3] == 0 || mib[3] == SYS_NET_AF_INET);
 
 		// libnet calls these twice: first with oldp = null to get the required size, then with a buffer of that size
 		if (is_iflist || is_route_dump)
@@ -2508,7 +2272,7 @@ error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen,
 				return -SYS_NET_EFAULT;
 			}
 
-			const std::vector<u8> reply = is_iflist ? sys_net_build_iflist() : sys_net_build_route_dump();
+			const std::vector<u8> reply = is_iflist ? make_iflist_reply() : make_route_dump_reply();
 
 			if (!oldp)
 			{

@@ -82,6 +82,6 @@ private:
 	bool feign_tcp_conn_failure = false; // Savestate load related
 
 	// DHCP client of the system (socket bound to port 68) and the replies of the emulated server which it has not received yet
-	bool is_dhcp_client = false;
+	atomic_t<bool> is_dhcp_client = false;
 	std::queue<std::vector<u8>> dhcp_replies;
 };
