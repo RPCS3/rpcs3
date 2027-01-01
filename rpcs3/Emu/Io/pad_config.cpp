@@ -392,6 +392,24 @@ bool cfg_input_configurations::load()
 	return false;
 }
 
+std::string cfg_input_configurations::get_assigned_global_config(const std::string& title_id)
+{
+	if (title_id.empty())
+	{
+		return {};
+	}
+
+	std::string config_file = active_configs.get_value(title_id);
+
+	// The title id itself represents the custom configuration of the title
+	if (config_file.empty() || config_file == title_id || !fs::is_file(rpcs3::utils::get_input_config_dir() + config_file + ".yml"))
+	{
+		return {};
+	}
+
+	return config_file;
+}
+
 void cfg_input_configurations::save() const
 {
 	input_log.notice("Saving input configurations config to '%s'", path);

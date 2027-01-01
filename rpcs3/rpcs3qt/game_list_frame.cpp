@@ -12,6 +12,7 @@
 #include "game_list_grid_item.h"
 #include "config_database.h"
 
+#include "Emu/Io/pad_config.h"
 #include "Emu/System.h"
 #include "Emu/system_utils.hpp"
 #include "util/types.hpp"
@@ -605,9 +606,14 @@ void game_list_frame::OnRefreshFinished()
 	// Also try to find updated game icons and movies
 	m_game_enumeration.apply_patches();
 
+	// Load the input configurations that are assigned to the games
+	cfg_input_configurations input_configs;
+	input_configs.load();
+
 	// Get final enumerated games
 	for (gui_game_info& game : m_game_enumeration.take_games())
 	{
+		game.has_custom_pad_config |= !input_configs.get_assigned_global_config(game.serial).empty();
 		m_game_data.push_back(std::make_shared<gui_game_info>(std::move(game)));
 	}
 

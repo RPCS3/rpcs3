@@ -138,6 +138,7 @@ private Q_SLOTS:
 private:
 	std::unique_ptr<Ui::pad_settings_dialog> ui;
 	std::string m_title_id;
+	QString m_window_title;
 	std::shared_ptr<gui_settings> m_gui_settings;
 
 	QObject* m_clear_binding_object = nullptr;
@@ -186,6 +187,7 @@ private:
 	std::string m_device_name;
 	std::string m_buddy_device_name;
 	std::string m_config_file;
+	bool m_read_only = false; // True if a global configuration is selected in the dialog of a game
 	QTimer m_timer_pad_refresh;
 	int m_last_player_id = 0;
 
@@ -282,6 +284,9 @@ private:
 
 	/** Used to keep all tooltip subscriptions in one place. */
 	void SubscribeTooltips();
+
+	/** Shows a warning in the window title if the changes of the selected configuration have no effect on the running game */
+	void UpdateWindowTitle();
 
 protected:
 	void showEvent(QShowEvent* event) override;

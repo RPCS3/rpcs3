@@ -320,6 +320,7 @@ public:
 		const QString mmjoy       = tr("The MMJoystick handler should work with almost any controller recognized by Windows. However, it is recommended that you use the more specific handlers if you have a controller that supports them.");
 		const QString sdl         = tr("The SDL handler supports a variety of controllers across different platforms.");
 
+		const QString config_files       = tr("Select the configuration that is used by this game.<br>The first entry is the custom configuration of this game. The other entries are the global configurations, which can only be changed in the global gamepad settings.");
 		const QString orientation_reset  = tr("Resets the sensor orientation when pressed.<br>Toggle the checkbox to enable or disable the orientation feature.<br>Currently only used for PS Move interactions.");
 		const QString skateboard_buttons = tr("Assigns the infrared sensors and tilt values of the Tony Hawk RIDE skateboard.<br>Analog inputs like triggers or sticks are recommended, since the skateboard reports gradual values.<br>Only used if the device class is set to Skateboard.");
 		const QString analog_limiter     = tr("Applies the stick multipliers while this special button is pressed.<br>Enable \"Toggle\" if you want to toggle the analog limiter on button press instead.<br>If no button has been assigned, the stick multipliers are always applied.");

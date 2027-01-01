@@ -242,6 +242,9 @@ struct cfg_input_configurations final : cfg::node
 	bool load();
 	void save() const;
 
+	/** Returns the name of the existing global configuration that is assigned to this title. Empty if there is none. */
+	std::string get_assigned_global_config(const std::string& title_id);
+
 	const std::string path;
 	const std::string global_key = "global";
 	const std::string default_config = "Default";
