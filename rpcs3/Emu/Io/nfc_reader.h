@@ -6,15 +6,24 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <span>
 #include <unordered_map>
 #include <vector>
+
+class buzzer_player;
 
 // NFC controller host protocol
 class nfc_reader
 {
 public:
 	nfc_reader();
+	~nfc_reader();
+
+	nfc_reader(const nfc_reader&) = delete;
+	nfc_reader& operator=(const nfc_reader&) = delete;
+	nfc_reader(nfc_reader&&) = delete;
+	nfc_reader& operator=(nfc_reader&&) = delete;
 
 	// Get the buffer size required by write_buffer
 	usz get_buffer_size() const;
@@ -30,6 +39,9 @@ public:
 	static constexpr usz mifare_4k_blocks = 256;
 
 private:
+	// Buzzer audio player
+	std::unique_ptr<buzzer_player> m_buzzer;
+
 	// Mifare Classic authentication key type
 	enum class auth_key : u8
 	{
