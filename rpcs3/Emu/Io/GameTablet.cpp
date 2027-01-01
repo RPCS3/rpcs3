@@ -257,6 +257,24 @@ void usb_device_gametablet::interrupt_transfer(u32 buf_size, u8* buf, u32 /*endp
 					}
 				}
 			}
+
+			for (const AnalogSensor& sensor : pad->m_sensors)
+			{
+				switch (sensor.m_offset)
+				{
+				case CELL_PAD_BTN_OFFSET_SENSOR_X:
+					gt.accel_x = sensor.m_value;
+					break;
+				case CELL_PAD_BTN_OFFSET_SENSOR_Y:
+					gt.accel_y = sensor.m_value;
+					break;
+				case CELL_PAD_BTN_OFFSET_SENSOR_Z:
+					gt.accel_z = sensor.m_value;
+					break;
+				default:
+					break;
+				}
+			}
 		}
 	}
 
