@@ -277,19 +277,24 @@ bool GLGSRender::on_framebuffer_bound(const rsx::framebuffer_layout& layout)
 		break;
 
 	case rsx::surface_target::surfaces_a_b:
-		m_draw_fbo->draw_buffers({ m_draw_fbo->color[0], m_draw_fbo->color[1] });
-		m_draw_fbo->read_buffer(m_draw_fbo->color[0]);
-		break;
-
 	case rsx::surface_target::surfaces_a_b_c:
-		m_draw_fbo->draw_buffers({ m_draw_fbo->color[0], m_draw_fbo->color[1], m_draw_fbo->color[2] });
-		m_draw_fbo->read_buffer(m_draw_fbo->color[0]);
-		break;
-
 	case rsx::surface_target::surfaces_a_b_c_d:
-		m_draw_fbo->draw_buffers({ m_draw_fbo->color[0], m_draw_fbo->color[1], m_draw_fbo->color[2], m_draw_fbo->color[3] });
+	{
+		// Disable unused MRT slots - it matters in cases of aliasing
+		const auto count = rsx::utility::get_mrt_buffers_count(layout.target);
+		std::array<GLenum, rsx::limits::color_buffers_count> buffer_ids{};
+
+		for (u8 i = 0; i < count; ++i)
+		{
+			buffer_ids[i] = color_targets[i]
+				? m_draw_fbo->color[i].id()
+				: GL_NONE;
+		}
+
+		m_draw_fbo->draw_buffers({ buffer_ids.data(), count });
 		m_draw_fbo->read_buffer(m_draw_fbo->color[0]);
 		break;
+	}
 	}
 
 	if (!m_draw_fbo->check())
@@ -544,6 +549,19 @@ void gl::render_target::memory_barrier(gl::command_context& cmd, rsx::surface_ac
 	auto dst_img = (samples() > 1) ? get_resolve_target_safe(cmd) : this;
 	const bool dst_is_depth = !!(aspect() & gl::image_aspect::depth);
 	const auto dst_bpp = get_bpp();
+
+	// Resolve sources whose pending inheritance would advance their tag, so the sort below sees final tags.
+	for (auto& section : old_contents)
+	{
+		auto src_texture = gl::as_rtt(section.source);
+		if (!src_texture->has_newer_old_contents<gl::render_target>())
+		{
+			continue;
+		}
+
+		src_texture->memory_barrier(cmd, rsx::surface_access::transfer_read);
+	}
+
 	unsigned first = prepare_rw_barrier_for_transfer(this);
 	bool optimize_copy = true;
 	u64 newest_tag = 0;

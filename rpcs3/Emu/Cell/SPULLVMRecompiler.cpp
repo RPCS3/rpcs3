@@ -240,6 +240,36 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 	// Function chunk list for processing
 	std::vector<u32> m_function_queue;
 
+	// GHC integer slots on x86-64: R13, RBP (PC), R12, RBX (LS), R14, RSI (thread + thread_bias).
+#ifdef ARCH_X64
+	static constexpr unsigned thread_arg = 5, ls_arg = 3, pc_arg = 1, first_vector_arg = 6;
+	static constexpr auto object_suffix = "-rsi128-rbx-rbp-pp.obj";
+#else
+	static constexpr unsigned thread_arg = 0, ls_arg = 1, pc_arg = 2, first_vector_arg = 3;
+	static constexpr auto object_suffix = ".obj";
+#endif
+
+	template <typename Result, typename Pc, typename... Extra>
+	llvm::FunctionType* spu_function_type()
+	{
+#ifdef ARCH_X64
+		return get_ftype<Result, u64, Pc, u64, u8*, u64, u8*, Extra...>();
+#else
+		return get_ftype<Result, u8*, u8*, Pc, Extra...>();
+#endif
+	}
+
+	template <typename... Extra>
+	auto spu_call_args(llvm::Value* pc, Extra... extra)
+	{
+#ifdef ARCH_X64
+		const auto undef = llvm::UndefValue::get(get_type<u64>());
+		return std::array<llvm::Value*, first_vector_arg + sizeof...(Extra)>{undef, pc, undef, m_lsptr, undef, m_function->getArg(thread_arg), extra...};
+#else
+		return std::array<llvm::Value*, first_vector_arg + sizeof...(Extra)>{m_thread, m_lsptr, pc, extra...};
+#endif
+	}
+
 	// Add or get the function chunk
 	function_info* add_function(u32 addr)
 	{
@@ -251,15 +281,10 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 			return &empl.first->second;
 		}
 
-		// Chunk function type
-		// 0. Result (tail call target)
-		// 1. Thread context
-		// 2. Local storage pointer
-		// 3.
 #if 0
-		const auto chunk_type = get_ftype<u8*, u8*, u8*, u32>();
+		const auto chunk_type = spu_function_type<u8*, u32>();
 #else
-		const auto chunk_type = get_ftype<void, u8*, u8*, u32>();
+		const auto chunk_type = spu_function_type<void, u32>();
 #endif
 
 		// Get function chunk name
@@ -268,8 +293,8 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 
 		// Set parameters
 		result->setLinkage(llvm::GlobalValue::InternalLinkage);
-		result->addParamAttr(0, llvm::Attribute::NoAlias);
-		result->addParamAttr(1, llvm::Attribute::NoAlias);
+		result->addParamAttr(thread_arg, llvm::Attribute::NoAlias);
+		result->addParamAttr(ls_arg, llvm::Attribute::NoAlias);
 #if 1
 		result->setCallingConv(llvm::CallingConv::GHC);
 #endif
@@ -283,17 +308,15 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 
 			if (ffound != m_funcs.end() && ffound->second.good)
 			{
-				// Real function type (not equal to chunk type)
-				// 4. $SP
-				// 5. $3
-				const auto func_type = get_ftype<u32[4], u8*, u8*, u32, u32[4], u32[4]>();
+				// Real functions also receive $SP and $3 by value.
+				const auto func_type = spu_function_type<u32[4], u32, u32[4], u32[4]>();
 
 				const std::string fname = fmt::format("__spu-fx%05x-%s", addr, fmt::base57(be_t<u64>{m_hash_start}));
 				llvm::Function* fn = llvm::cast<llvm::Function>(m_module->getOrInsertFunction(fname, func_type).getCallee());
 
 				fn->setLinkage(llvm::GlobalValue::InternalLinkage);
-				fn->addParamAttr(0, llvm::Attribute::NoAlias);
-				fn->addParamAttr(1, llvm::Attribute::NoAlias);
+				fn->addParamAttr(thread_arg, llvm::Attribute::NoAlias);
+				fn->addParamAttr(ls_arg, llvm::Attribute::NoAlias);
 #if 1
 				fn->setCallingConv(llvm::CallingConv::GHC);
 #endif
@@ -305,6 +328,17 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 		m_function_queue.push_back(addr);
 
 		return &empl.first->second;
+	}
+
+	// Patchpoints supply their own address. The x86 dispatcher clears it on unlinked exits.
+	template <typename T>
+	llvm::Value* unlinked_pc()
+	{
+#ifdef ARCH_X64
+		return llvm::UndefValue::get(get_type<T>());
+#else
+		return llvm::ConstantInt::get(get_type<T>(), 0);
+#endif
 	}
 
 	// Create tail call to the function chunk (non-tail calls are just out of question)
@@ -335,11 +369,11 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 			}
 
 			callee = ppfunc;
-			base_pc = m_ir->getInt32(0);
+			base_pc = unlinked_pc<u32>();
 		}
 
 		ensure(callee);
-		auto call = m_ir->CreateCall(callee, {m_thread, m_lsptr, base_pc ? base_pc : m_base_pc});
+		auto call = m_ir->CreateCall(callee, spu_call_args(base_pc ? base_pc : m_base_pc));
 		auto func = m_finfo ? m_finfo->chunk : llvm::dyn_cast<llvm::Function>(callee.getCallee());
 		call->setCallingConv(func->getCallingConv());
 		call->setTailCall();
@@ -374,7 +408,7 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 			r3 = get_reg_fixed<u32[4]>(3).value;
 		}
 
-		const auto _call = m_ir->CreateCall(ensure(fn), {m_thread, m_lsptr, m_base_pc, sp, r3});
+		const auto _call = m_ir->CreateCall(ensure(fn), spu_call_args(m_base_pc, sp, r3));
 
 		_call->setCallingConv(fn->getCallingConv());
 
@@ -413,20 +447,31 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 		m_ir->CreateRet(get_reg_fixed<u32[4]>(3).value);
 	}
 
-	void set_function(llvm::Function* func)
+	void init_function_args(llvm::Function* func)
 	{
 		m_function = func;
-		m_thread = func->getArg(0);
-		m_lsptr = func->getArg(1);
-		m_base_pc = func->getArg(2);
+		m_thread = func->getArg(m_interp_magn ? 0 : thread_arg);
+		m_lsptr = func->getArg(m_interp_magn ? 1 : ls_arg);
+		m_base_pc = func->getArg(m_interp_magn ? 2 : pc_arg);
+		m_ir->SetInsertPoint(llvm::BasicBlock::Create(m_context, "", func));
+#ifdef ARCH_X64
+		// Forward the biased argument between chunks. Native helpers use the real thread.
+		if (!m_interp_magn)
+		{
+			m_thread = m_ir->CreateConstGEP1_64(get_type<u8>(), m_thread, -spu_runtime::thread_bias);
+		}
+#endif
+		m_memptr = m_ir->CreateLoad(get_type<u8*>(), spu_ptr(&spu_thread::memory_base_addr));
+	}
 
+	void set_function(llvm::Function* func)
+	{
 		m_reg_addr.fill(nullptr);
 		m_block = nullptr;
 		m_finfo = nullptr;
 		m_blocks.clear();
 		m_block_queue.clear();
-		m_ir->SetInsertPoint(llvm::BasicBlock::Create(m_context, "", m_function));
-		m_memptr = m_ir->CreateLoad(get_type<u8*>(), spu_ptr(&spu_thread::memory_base_addr));
+		init_function_args(func);
 	}
 
 	// Add block with current block as a predecessor
@@ -444,12 +489,7 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 				call_function(fn, true);
 
 				m_finfo->fn = fn;
-				m_function = fn;
-				m_thread = fn->getArg(0);
-				m_lsptr = fn->getArg(1);
-				m_base_pc = fn->getArg(2);
-				m_ir->SetInsertPoint(llvm::BasicBlock::Create(m_context, "", fn));
-				m_memptr = m_ir->CreateLoad(get_type<u8*>(), spu_ptr(&spu_thread::memory_base_addr));
+				init_function_args(fn);
 
 				// Load registers at the entry chunk
 				for (u32 i = 0; i < s_reg_max; i++)
@@ -464,10 +504,10 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
 				}
 
 				// Load $SP
-				m_finfo->load[s_reg_sp] = fn->getArg(3);
+				m_finfo->load[s_reg_sp] = fn->getArg(first_vector_arg);
 
 				// Load first args
-				m_finfo->load[3] = fn->getArg(4);
+				m_finfo->load[3] = fn->getArg(first_vector_arg + 1);
 			}
 		}
 		else if (m_block_info[target / 4] && m_entry_info[target / 4] && !(pred_found && m_entry == target) && (!m_finfo->fn || !m_ret_info[target / 4]))
@@ -1653,7 +1693,8 @@ public:
 					.use_stack_frames = false,   // We don't need this since the SPU GW allocates global scratch on the stack
 					.hypervisor_context_offset = ::offset32(&spu_thread::hv_ctx),
 					.exclusion_callback = should_exclude_function,
-					.base_register_lookup = {}   // Unused, always x19 on SPU
+					.base_register_lookup = {},  // Unused, always x19 on SPU
+					.faux_function_list = {"spu_dispatch", "spu_dispatcher"}
 				};
 
 				// Create transform pass
@@ -1684,7 +1725,6 @@ public:
 
 		reset_transforms();
 
-		const u32 start0 = _func.entry_point;
 		const usz func_size = _func.data.size();
 
 		const auto add_loc = m_spurt->add_empty(std::move(_func));
@@ -1696,16 +1736,33 @@ public:
 
 		const spu_program& func = add_loc->data;
 
-		if (func.entry_point != start0)
+		// Avoid building the same program more than once
+		for (auto state = add_loc->llvm_state.compare_and_swap(spu_item::llvm_build_state::pending, spu_item::llvm_build_state::building);
+			state != spu_item::llvm_build_state::pending;
+			state = add_loc->llvm_state.compare_and_swap(spu_item::llvm_build_state::pending, spu_item::llvm_build_state::building))
 		{
-			// Wait for the duplicate
-			while (!add_loc->compiled)
+			if (state == spu_item::llvm_build_state::built)
 			{
-				add_loc->compiled.wait(nullptr);
+				return add_loc->compiled;
 			}
 
-			return add_loc->compiled;
+			// Wait for another thread to finish building it
+			add_loc->llvm_state.wait(spu_item::llvm_build_state::building);
 		}
+
+		// Make sure to reset the state if the build failed (state is still building at the end of scope)
+		struct llvm_build_guard_t
+		{
+			atomic_t<spu_item::llvm_build_state>& state;
+
+			~llvm_build_guard_t()
+			{
+				if (state.compare_and_swap_test(spu_item::llvm_build_state::building, spu_item::llvm_build_state::pending))
+				{
+					state.notify_all();
+				}
+			}
+		} llvm_build_guard{add_loc->llvm_state};
 
 		bool add_to_file = false;
 
@@ -1796,7 +1853,7 @@ public:
 		m_engine->clearAllGlobalMappings();
 
 		// Create LLVM module
-		std::unique_ptr<Module> _module = std::make_unique<Module>(m_hash + ".obj", m_context);
+		std::unique_ptr<Module> _module = std::make_unique<Module>(m_hash + object_suffix, m_context);
 		_module->setTargetTriple(Triple(jit_compiler::triple2()));
 		_module->setDataLayout(m_jit.get_engine().getTargetMachine()->createDataLayout());
 		m_module = _module.get();
@@ -1806,8 +1863,8 @@ public:
 		m_ir = &irb;
 
 		// Add entry function (contains only state/code check)
-		const auto main_func = llvm::cast<llvm::Function>(m_module->getOrInsertFunction(m_hash, get_ftype<void, u8*, u8*, u64>()).getCallee());
-		const auto main_arg2 = main_func->getArg(2);
+		const auto main_func = llvm::cast<llvm::Function>(m_module->getOrInsertFunction(m_hash, spu_function_type<void, u64>()).getCallee());
+		const auto patch_addr = main_func->getArg(pc_arg);
 		main_func->setCallingConv(CallingConv::GHC);
 		set_function(main_func);
 
@@ -2660,17 +2717,17 @@ public:
 
 		// Call the entry function chunk
 		const auto entry_chunk = add_function(m_pos);
-		const auto entry_call = m_ir->CreateCall(entry_chunk->chunk, {m_thread, m_lsptr, m_base_pc});
+		const auto entry_call = m_ir->CreateCall(entry_chunk->chunk, spu_call_args(m_base_pc));
 		entry_call->setCallingConv(entry_chunk->chunk->getCallingConv());
 
-		const auto dispatcher = llvm::cast<llvm::Function>(m_module->getOrInsertFunction("spu_dispatcher", main_func->getType()).getCallee());
+		const auto dispatcher = llvm::cast<llvm::Function>(m_module->getOrInsertFunction("spu_dispatcher", main_func->getFunctionType()).getCallee());
 		m_engine->updateGlobalMapping("spu_dispatcher", reinterpret_cast<u64>(spu_runtime::tr_all));
 		dispatcher->setCallingConv(main_func->getCallingConv());
 
 		// Proceed to the next code
 		if (entry_chunk->chunk->getReturnType() != get_type<void>())
 		{
-			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), entry_call, {m_thread, m_lsptr, m_ir->getInt64(0)});
+			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), entry_call, spu_call_args(unlinked_pc<u64>()));
 			next_call->setCallingConv(main_func->getCallingConv());
 			next_call->setTailCall();
 		}
@@ -2691,7 +2748,10 @@ public:
 		{
 			const auto pbfail = spu_ptr(&spu_thread::block_failure);
 			m_ir->CreateStore(m_ir->CreateAdd(m_ir->CreateLoad(get_type<u64>(), pbfail), m_ir->getInt64(1)), pbfail);
-			const auto dispci = call("spu_dispatch", spu_runtime::tr_dispatch, m_thread, m_lsptr, main_arg2);
+			auto dispatch = m_module->getOrInsertFunction("spu_dispatch", main_func->getFunctionType());
+			llvm::cast<Function>(dispatch.getCallee())->setCallingConv(CallingConv::GHC);
+			m_engine->updateGlobalMapping("spu_dispatch", reinterpret_cast<u64>(spu_runtime::tr_dispatch));
+			const auto dispci = m_ir->CreateCall(dispatch, spu_call_args(patch_addr));
 			dispci->setCallingConv(CallingConv::GHC);
 			dispci->setTailCall();
 			m_ir->CreateRetVoid();
@@ -2708,7 +2768,7 @@ public:
 
 		if (entry_chunk->chunk->getReturnType() == get_type<void>())
 		{
-			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), dispatcher, {m_thread, m_lsptr, m_ir->getInt64(0)});
+			const auto next_call = m_ir->CreateCall(main_func->getFunctionType(), dispatcher, spu_call_args(unlinked_pc<u64>()));
 			next_call->setCallingConv(main_func->getCallingConv());
 			next_call->setTailCall();
 			m_ir->CreateRetVoid();
@@ -4289,6 +4349,9 @@ public:
 
 		// Install unconditionally, possibly replacing existing one from spu_fast
 		add_loc->compiled = fn;
+
+		add_loc->llvm_state = spu_item::llvm_build_state::built;
+		add_loc->llvm_state.notify_all();
 
 		// Rebuild trampoline if necessary
 		if (!m_spurt->rebuild_ubertrampoline(func.data[0]))
@@ -9408,11 +9471,12 @@ public:
 			// For approximate, create a pattern but do not optimize yet
 			register_intrinsic("spu_re", [&](llvm::CallInst* ci)
 			{
+				// (exponent==0)? FLT_MAX : sub_sat(253, exponent)
 				const auto a = bitcast<u32[4]>(value<f32[4]>(ci->getOperand(0)));
 				const auto a_fraction = (a >> splat<u32[4]>(18)) & splat<u32[4]>(0x1F);
 				const auto a_exponent = (a & splat<u32[4]>(0x7F800000u));
 				const auto r_exponent = sub_sat(build<u16[8]>(0000, 0x7E80, 0000, 0x7E80, 0000, 0x7E80, 0000, 0x7E80), bitcast<u16[8]>(a_exponent));
-				const auto fix_exponent = select((a_exponent > 0), bitcast<u32[4]>(r_exponent), splat<u32[4]>(0x7F800000u));
+				const auto fix_exponent = select((a_exponent > 0), bitcast<u32[4]>(r_exponent), splat<u32[4]>(0x7f7fffffu));
 				const auto a_sign = (a & splat<u32[4]>(0x80000000));
 				value_t<u32[4]> b = eval(splat<u32[4]>(0));
 
@@ -9437,24 +9501,22 @@ public:
 					}
 				}
 
+				// Adjustment isn't needed since base is always larger (see fraction LUT)
 				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
 				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
-				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
-				const auto bnew = (base - ymul) >> (comparison + 9); // Shift one less bit if exponent is adjusted
-				const auto adjust_expo = (fix_exponent | a_sign) - (comparison & (1 << 23)); // exponent adjustement for negative bnew
-				const auto result_expo = clamp_smax(eval(bitcast<f32[4]>(adjust_expo)));
-				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
+				const auto bnew = (base - ymul) >> 9;
+				return eval(bitcast<f32[4]>(a_sign | fix_exponent | bnew)); // Clamped exponent overwrites mantissa
 			});
 
 			register_intrinsic("spu_rsqrte", [&](llvm::CallInst* ci)
 			{
 				const auto a = bitcast<u32[4]>(value<f32[4]>(ci->getOperand(0)));
 
-				// (exponent==0)? 0xFF : 190 - (exponent + 1) / 2
+				// (exponent==0)? FLT_MAX : 190 - (exponent + 1) / 2
 				const auto a_exponent = a & splat<u32[4]>(0xFF << 23);
 				const auto h_exponent = (a_exponent + (a_exponent & splat<u32[4]>(1 << 23))) >> splat<u32[4]>(1);
 				const auto r_exponent = splat<u32[4]>(190 << 23) - h_exponent;
-				const auto final_exponent = select(a_exponent == 0, splat<u32[4]>(0xFF << 23), r_exponent);
+				const auto final_exponent = select(a_exponent == 0, splat<u32[4]>(0x7f7fffffu), r_exponent);
 
 				const auto a_fraction = (a >> splat<u32[4]>(18)) & splat<u32[4]>(0x3F);
 				value_t<u32[4]> final_fraction = eval(splat<u32[4]>(0));
@@ -9468,13 +9530,11 @@ public:
 
 				const auto b = final_fraction;
 
+				// Adjustment isn't needed since base is always larger (see fraction LUT)
 				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
 				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
-				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
-				const auto bnew = (base - ymul) >> (comparison + 9); // Shift one less bit if exponent is adjusted
-				const auto adjust_expo = final_exponent - (comparison & (1 << 23)); // exponent adjustement for negative bnew
-				const auto result_expo = clamp_positive_smax(eval(bitcast<f32[4]>(adjust_expo)));
-				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
+				const auto bnew = (base - ymul) >> 9;
+				return eval(bitcast<f32[4]>(final_exponent | bnew)); // Clamped exponent overwrites mantissa
 			});
 			break;
 		}

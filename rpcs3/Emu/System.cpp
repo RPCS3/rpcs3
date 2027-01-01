@@ -8,6 +8,7 @@
 #include "Emu/system_utils.hpp"
 #include "Emu/perf_meter.hpp"
 #include "Emu/perf_monitor.hpp"
+#include "Emu/Io/openxr/openxr_thread.h"
 #include "Emu/vfs_config.h"
 #include "Emu/IPC_config.h"
 #include "Emu/savestate_utils.hpp"
@@ -189,14 +190,14 @@ void fmt_class_string<cfg_mode>::format(std::string& out, u64 arg)
 	});
 }
 
-void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up, bool track_emu_state, u64 stop_ctr, std::source_location src_loc) const
+void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* wake_up, bool track_emu_state, stop_counter_t stop_ctr, std::source_location src_loc) const
 {
 	ensure(func);
 
 	std::function<void()> final_func = [this, before = IsStopped(true), track_emu_state, thread_name = thread_ctrl::get_name(), src = src_loc
-		, count = (stop_ctr == umax ? +m_stop_ctr : stop_ctr), func = std::move(func)]
+		, count = (stop_ctr == stop_counter_t{u64{umax}} ? GetEmulationIdentifier() : stop_ctr), func = std::move(func)]
 	{
-		const bool call_it = (!track_emu_state || (count == m_stop_ctr && before == IsStopped(true)));
+		const bool call_it = (!track_emu_state || (count == GetEmulationIdentifier() && before == IsStopped(true)));
 
 		sys_log.trace("Callback from thread '%s' at [%s] is %s", thread_name, src, call_it ? "called" : "skipped");
 
@@ -215,7 +216,7 @@ void Emulator::BlockingCallFromMainThread(std::function<void()>&& func, bool tra
 
 	sys_log.trace("Blocking Callback from thread '%s' at [%s] is queued", thread_ctrl::get_name(), src_loc);
 
-	CallFromMainThread(std::move(func), &wake_up, track_emu_state, umax, src_loc);
+	CallFromMainThread(std::move(func), &wake_up, track_emu_state, stop_counter_t{u64{umax}}, src_loc);
 
 	bool logged = false;
 
@@ -413,6 +414,7 @@ extern void dump_executable(std::span<const u8> data, const ppu_module<lv2_obj>*
 			{
 				out.trunc(0);
 				out.write(data.data(), data.size());
+				sys_log.success("Saved decrypted ELF at %s", file_path);
 			}
 		}
 		else
@@ -844,6 +846,55 @@ void Emulator::SetUsr(const std::string& user)
 	m_usr = user;
 }
 
+void Emulator::BootWithoutExecutable(bool add_games)
+{
+	m_path.clear();
+	m_path_old.clear();
+	m_path_original.clear();
+	m_path_real.clear();
+	m_title_id.clear();
+	m_title.clear();
+	m_localized_title.clear();
+	m_app_version.clear();
+	m_hash.clear();
+	m_cat.clear();
+	m_dir.clear();
+	m_sfo_dir.clear();
+	m_ar.reset();
+
+	Init();
+
+	if (add_games)
+	{
+		AddGamesFromDir(rpcs3::utils::get_games_dir());
+	}
+
+	g_cfg.video.disable_on_disk_shader_cache.set(true);
+
+	vm::init();
+	vm::reserve_map(vm::main, 0x10000, 0x1FFF0000, vm::page_64k_size);
+	g_fxo->init(false);
+
+	// Initialize progress dialog
+	g_fxo->init<named_thread<progress_dialog_server>>();
+
+	// Initialize performance monitor
+	g_fxo->init<named_thread<perf_monitor>>();
+
+	// PS3 'executable'
+	m_state = system_state::ready;
+	g_emu_callbacks.on_ready();
+
+	g_emu_callbacks.init_gs_render(nullptr);
+	g_emu_callbacks.init_kb_handler();
+	g_emu_callbacks.init_mouse_handler();
+	g_emu_callbacks.init_pad_handler("");
+
+	g_emu_callbacks.on_run(false);
+	m_state = system_state::starting;
+	m_state.notify_all();
+}
+
 bool Emulator::BootRsxCapture(const std::string& path)
 {
 	if (m_state != system_state::stopped || m_restrict_emu_state_change)
@@ -922,45 +973,7 @@ bool Emulator::BootRsxCapture(const std::string& path)
 		return false;
 	}
 
-	m_path.clear();
-	m_path_old.clear();
-	m_path_original.clear();
-	m_path_real.clear();
-	m_title_id.clear();
-	m_title.clear();
-	m_localized_title.clear();
-	m_app_version.clear();
-	m_hash.clear();
-	m_cat.clear();
-	m_dir.clear();
-	m_sfo_dir.clear();
-	m_ar.reset();
-
-	Init();
-	g_cfg.video.disable_on_disk_shader_cache.set(true);
-
-	vm::init();
-	vm::reserve_map(vm::main, 0x10000, 0x1FFF0000, vm::page_64k_size);
-	g_fxo->init(false);
-
-	// Initialize progress dialog
-	g_fxo->init<named_thread<progress_dialog_server>>();
-
-	// Initialize performance monitor
-	g_fxo->init<named_thread<perf_monitor>>();
-
-	// PS3 'executable'
-	m_state = system_state::ready;
-	g_emu_callbacks.on_ready();
-
-	g_emu_callbacks.init_gs_render(nullptr);
-	g_emu_callbacks.init_kb_handler();
-	g_emu_callbacks.init_mouse_handler();
-	g_emu_callbacks.init_pad_handler("");
-
-	g_emu_callbacks.on_run(false);
-	m_state = system_state::starting;
-	m_state.notify_all();
+	BootWithoutExecutable(false);
 
 	ensure(g_fxo->init<named_thread<rsx::rsx_replay_thread>>("RSX Replay", std::move(frame)));
 
@@ -980,49 +993,7 @@ bool Emulator::BootBigPictureMode()
 	m_state = system_state::loading;
 	m_boot_mode = boot_mode::shell;
 
-	m_path.clear();
-	m_path_old.clear();
-	m_path_original.clear();
-	m_path_real.clear();
-	m_title_id.clear();
-	m_title.clear();
-	m_localized_title.clear();
-	m_app_version.clear();
-	m_hash.clear();
-	m_cat.clear();
-	m_dir.clear();
-	m_sfo_dir.clear();
-	m_ar.reset();
-
-	Init();
-
-	// Make sure the games folder is parsed before we enter big picture mode.
-	AddGamesFromDir(rpcs3::utils::get_games_dir());
-
-	g_cfg.video.disable_on_disk_shader_cache.set(true);
-
-	vm::init();
-	vm::reserve_map(vm::main, 0x10000, 0x1FFF0000, vm::page_64k_size);
-	g_fxo->init(false);
-
-	// Initialize progress dialog
-	g_fxo->init<named_thread<progress_dialog_server>>();
-
-	// Initialize performance monitor
-	g_fxo->init<named_thread<perf_monitor>>();
-
-	// No PS3 executable is loaded. rsx::thread/pad_thread only exist to host the Big Picture Mode overlay.
-	m_state = system_state::ready;
-	g_emu_callbacks.on_ready();
-
-	g_emu_callbacks.init_gs_render(nullptr);
-	g_emu_callbacks.init_kb_handler();
-	g_emu_callbacks.init_mouse_handler();
-	g_emu_callbacks.init_pad_handler("");
-
-	g_emu_callbacks.on_run(false);
-	m_state = system_state::starting;
-	m_state.notify_all();
+	BootWithoutExecutable(true); // Make sure the games folder is parsed before we enter big picture mode.
 
 	ensure(g_fxo->init<named_thread>("Big Picture Mode"sv, []()
 	{
@@ -1077,7 +1048,7 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 		return game_boot_result::currently_restricted;
 	}
 
-	auto save_args = std::make_tuple(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config);
+	auto save_args = std::make_tuple(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config, m_boot_argv);
 
 	auto restore_on_no_boot = [&](game_boot_result result)
 	{
@@ -1087,7 +1058,7 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 
 			if (m_state == system_state::stopped)
 			{
-				std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
+				std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config, m_boot_argv) = std::move(save_args);
 
 				if (result != game_boot_result::no_errors)
 				{
@@ -1102,7 +1073,7 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 				// Execute after Kill() is done
 				Emu.after_kill_callback = [this, result, save_args = std::move(save_args)]() mutable
 				{
-					std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
+					std::tie(m_path, m_path_original, argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config, m_boot_argv) = std::move(save_args);
 
 					if (result != game_boot_result::no_errors)
 					{
@@ -1120,6 +1091,12 @@ game_boot_result Emulator::BootGame(const std::string& path, const std::string& 
 	m_config_mode = config_mode;
 	m_config_path = config_path;
 	m_db_config = db_config;
+
+	if (config_mode != cfg_mode::continuous)
+	{
+		// Load() adds more arguments later on, so keep a copy of the original ones
+		m_boot_argv = argv;
+	}
 
 	// Handle files and special paths inside Load unmodified
 	if (direct || !fs::is_dir(path) || is_iso_file(path))
@@ -1891,9 +1868,8 @@ game_boot_result Emulator::Load(const std::string& title_id, bool is_disc_patch,
 			// Initialize patch engine
 			g_fxo->need<patch_engine>();
 
-			// Load patches from different locations
-			g_fxo->get<patch_engine>().append_global_patches();
-			g_fxo->get<patch_engine>().append_title_patches(m_title_id);
+			// Load patches
+			g_fxo->get<patch_engine>().load_patches();
 		}
 
 		// Set bdvd_dir
@@ -3313,7 +3289,7 @@ void Emulator::GracefulShutdown(bool allow_autoexit, bool async_op, bool savesta
 		{
 			qt_events_aware_op(5, [&]()
 			{
-				return old_emu_id != GetEmulationIdentifier() || m_state != system_state::stopping;
+				return old_emu_id != GetEmulationIdentifier() || m_state == system_state::stopped || !m_emu_state_close_pending;
 			});
 		}
 
@@ -3378,7 +3354,7 @@ void Emulator::GracefulShutdown(bool allow_autoexit, bool async_op, bool savesta
 			CallFromMainThread([this]()
 			{
 				Resume();
-			}, nullptr, true, read_counter);
+			}, info);
 
 			std::shared_lock rlock(id_manager::g_mutex, std::defer_lock);
 
@@ -3720,7 +3696,7 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
 
 		auto verbose_message = std::make_shared<atomic_ptr<std::string>>();
 		auto init_mtx = std::make_shared<stx::init_mutex>();
-		auto join_ended = std::make_shared<bool>(false);
+		auto join_ended = std::make_shared<atomic_t<bool>>(false);
 		auto to_ar = std::make_shared<atomic_ptr<utils::serial>>();
 
 		auto stop_watchdog = make_ptr(new named_thread("Stop Watchdog"sv,
@@ -4061,7 +4037,7 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
 			}
 			else
 			{
-				std::string old_path = path.substr(0, path.find_last_not_of(fs::delim));
+				std::string old_path = path.substr(0, path.find_last_not_of(fs::delim) + 1);
 				std::string old_path2 = old_path;
 
 				old_path2.insert(old_path.find_last_of(fs::delim) + 1, "old-"sv);
@@ -4328,7 +4304,7 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 		return game_boot_result::still_running;
 	}
 
-	Emu.after_kill_callback = [this, reset_path]
+	Emu.after_kill_callback = [this, reset_path, config_mode = m_config_mode, config_path = m_config_path]
 	{
 		// Reset boot path in case of ISO
 		if (m_path.starts_with(iso_device::virtual_device_name))
@@ -4349,6 +4325,16 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 		// Allow Boot (guarded by GracefulShutdown, which is the scope of this callback)
 		m_restrict_emu_state_change = 0;
 
+		// Restore explicitly selected configs.
+		if (config_mode != cfg_mode::custom && config_mode != cfg_mode::continuous)
+		{
+			m_config_mode = config_mode;
+			m_config_path = config_path;
+		}
+
+		// Restore the arguments of the initial boot
+		argv = m_boot_argv;
+
 		// Reload with prior configs.
 		if (const auto error = Load(m_title_id); error != game_boot_result::no_errors)
 		{
@@ -4358,14 +4344,10 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 
 	if (!IsStopped())
 	{
-		auto save_args = std::make_tuple(argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config);
-
 		if (graceful)
 			GracefulShutdown(false, false);
 		else
 			Kill(false);
-
-		std::tie(argv, envp, data, disc, klic, hdd1, m_config_mode, m_config_path, m_db_config) = std::move(save_args);
 	}
 	else
 	{
@@ -4374,6 +4356,29 @@ game_boot_result Emulator::Restart(bool graceful, bool reset_path)
 	}
 
 	return game_boot_result::no_errors;
+}
+
+void Emulator::ShutdownForExit()
+{
+	// Try a couple of times, e.g. if a pending savestate failed and the game is still running
+	constexpr int max_attempts = 3;
+
+	for (int attempt = 1; attempt <= max_attempts && !IsStopped(true); attempt++)
+	{
+		sys_log.notice("Shutting down emulation before exiting (attempt=%d/%d, state=%d)", attempt, max_attempts, static_cast<u32>(m_state.load()));
+
+		// Do not boot into any game or mode after the shutdown
+		SetContinuousMode(false);
+		after_kill_callback = nullptr;
+		g_big_picture_mode_active = false;
+
+		GracefulShutdown(false);
+	}
+
+	if (!IsStopped(true))
+	{
+		sys_log.error("Failed to stop the emulation before exiting (state=%d)", static_cast<u32>(m_state.load()));
+	}
 }
 
 bool Emulator::Quit(bool force_quit)
@@ -4397,6 +4402,11 @@ bool Emulator::Quit(bool force_quit)
 
 void Emulator::CleanUp()
 {
+#ifdef HAVE_OPENXR
+	// The OpenXR thread is not part of the emulation, so it has to be stopped separately before the program exits
+	openxr::stop_thread();
+#endif
+
 	// Deinitialize object manager to prevent any hanging objects at program exit
 	g_fxo->clear();
 }
@@ -4631,7 +4641,6 @@ game_boot_result Emulator::AddGameToYml(std::string path, bool is_iso)
 	{
 		if (IsPathInsideDir(path, dir))
 		{
-			sys_log.error("Adding games from dev_flash is not allowed.");
 			return game_boot_result::invalid_file_or_folder;
 		}
 

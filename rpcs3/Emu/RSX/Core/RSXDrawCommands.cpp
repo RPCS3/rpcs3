@@ -753,7 +753,7 @@ namespace rsx
 
 		if (fragment_program.ctrl & RSX_SHADER_CONTROL_PROGRAMMABLE_BLENDING)
 		{
-			const auto blend_enable_mask = REGS(m_ctx)->blend_enabled_mask() & REGS(m_ctx)->surface_color_target_mask();
+			const auto blend_enable_mask = REGS(m_ctx)->blend_enabled_mask() & REGS(m_ctx)->color_write_enabled_mask() & REGS(m_ctx)->surface_color_target_mask();
 			rop_control.set_blend_target_mask(blend_enable_mask);
 		}
 

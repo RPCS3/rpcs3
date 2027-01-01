@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "Emu/emu_callbacks.h"
 #include "Emu/System.h"
 #include "Emu/system_config.h"
 #include "Emu/VFS.h"
@@ -7,6 +6,8 @@
 #include "Emu/Cell/PPUModule.h"
 #include "Emu/Cell/timers.hpp"
 #include "Emu/Cell/Modules/cellMsgDialog.h"
+#include "Emu/RSX/Overlays/overlay_manager.h"
+#include "Emu/RSX/Overlays/overlay_trophy_notification.h"
 
 #include "Utilities/rXml.h"
 #include "Loader/TRP.h"
@@ -29,10 +30,6 @@
 #include "util/cctype.hpp"
 
 LOG_CHANNEL(sceNpTrophy);
-
-TrophyNotificationBase::~TrophyNotificationBase()
-{
-}
 
 struct trophy_context_t
 {
@@ -279,9 +276,11 @@ static void show_trophy_notification(const trophy_context_t* ctxt, s32 trophyId)
 		sceNpTrophy.error("Failed to get info for trophy dialog. Error code 0x%x", +ret);
 	}
 
-	if (auto trophy_notification_dialog = g_emu_callbacks.get_trophy_notification_dialog())
+	if (auto manager = g_fxo->try_get<rsx::overlays::display_manager>())
 	{
-		trophy_notification_dialog->ShowTrophyNotification(details, trophy_icon_data);
+		// Allow adding more than one trophy notification. The notification class manages scheduling
+		auto popup = std::make_shared<rsx::overlays::trophy_notification>();
+		manager->add(popup, false)->show(details, trophy_icon_data);
 	}
 }
 
@@ -1593,6 +1592,42 @@ error_code sceNpTrophyNetworkSync()
 	return CELL_OK;
 }
 
+error_code sceNpTrophy_0C941692()
+{
+	UNIMPLEMENTED_FUNC(sceNpTrophy);
+	return CELL_OK;
+}
+
+error_code sceNpTrophy_518CA6C0()
+{
+	UNIMPLEMENTED_FUNC(sceNpTrophy);
+	return CELL_OK;
+}
+
+error_code sceNpTrophy_54D014EE()
+{
+	UNIMPLEMENTED_FUNC(sceNpTrophy);
+	return CELL_OK;
+}
+
+error_code sceNpTrophy_7FACB0D7()
+{
+	UNIMPLEMENTED_FUNC(sceNpTrophy);
+	return CELL_OK;
+}
+
+error_code sceNpTrophy_92E0410E()
+{
+	UNIMPLEMENTED_FUNC(sceNpTrophy);
+	return CELL_OK;
+}
+
+error_code sceNpTrophy_B460AE5B()
+{
+	UNIMPLEMENTED_FUNC(sceNpTrophy);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sceNpTrophy)("sceNpTrophy", []()
 {
 	REG_FUNC(sceNpTrophy, sceNpTrophyGetGameProgress);
@@ -1617,4 +1652,10 @@ DECLARE(ppu_module_manager::sceNpTrophy)("sceNpTrophy", []()
 	REG_FUNC(sceNpTrophy, sceNpTrophyGetTrophyInfo);
 	REG_FUNC(sceNpTrophy, sceNpTrophyGetGameIcon);
 	REG_FUNC(sceNpTrophy, sceNpTrophyNetworkSync);
+	REG_FNID(sceNpTrophy, 0x0C941692, sceNpTrophy_0C941692);
+	REG_FNID(sceNpTrophy, 0x518CA6C0, sceNpTrophy_518CA6C0);
+	REG_FNID(sceNpTrophy, 0x54D014EE, sceNpTrophy_54D014EE);
+	REG_FNID(sceNpTrophy, 0x7FACB0D7, sceNpTrophy_7FACB0D7);
+	REG_FNID(sceNpTrophy, 0x92E0410E, sceNpTrophy_92E0410E);
+	REG_FNID(sceNpTrophy, 0xB460AE5B, sceNpTrophy_B460AE5B);
 });

@@ -607,6 +607,36 @@ s32 _sce_net_set_name_server()
 	return CELL_OK;
 }
 
+s32 sys_net_012F752F()
+{
+	UNIMPLEMENTED_FUNC(libnet);
+	return CELL_OK;
+}
+
+s32 sys_net_1C8FC14B()
+{
+	UNIMPLEMENTED_FUNC(libnet);
+	return CELL_OK;
+}
+
+s32 sys_net_3575B141()
+{
+	UNIMPLEMENTED_FUNC(libnet);
+	return CELL_OK;
+}
+
+s32 sys_net_D1A13957()
+{
+	UNIMPLEMENTED_FUNC(libnet);
+	return CELL_OK;
+}
+
+s32 sys_net_FB03C635()
+{
+	UNIMPLEMENTED_FUNC(libnet);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::sys_net)("sys_net", []()
 {
 	REG_FNID(sys_net, "accept", sys_net_accept);
@@ -712,4 +742,9 @@ DECLARE(ppu_module_manager::sys_net)("sys_net", []()
 	REG_FUNC(sys_net, _sce_net_set_default_gateway);
 	REG_FUNC(sys_net, _sce_net_set_ip_and_mask);
 	REG_FUNC(sys_net, _sce_net_set_name_server);
+	REG_FNID(sys_net, 0x012F752F, sys_net_012F752F);
+	REG_FNID(sys_net, 0x1C8FC14B, sys_net_1C8FC14B);
+	REG_FNID(sys_net, 0x3575B141, sys_net_3575B141);
+	REG_FNID(sys_net, 0xD1A13957, sys_net_D1A13957);
+	REG_FNID(sys_net, 0xFB03C635, sys_net_FB03C635);
 });

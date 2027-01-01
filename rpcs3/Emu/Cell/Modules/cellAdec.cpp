@@ -693,7 +693,10 @@ void LpcmDecContext::exec(ppu_thread& ppu)
 			break;
 		}
 		default:
-			fmt::throw_exception("Invalid command");
+			// The command queue is in guest memory, the guest may have corrupted the command
+			cellAdec.error("LpcmDecContext::exec(): Invalid command type: 0x%x", static_cast<u32>(cmd.type.get()));
+			error_occurred |= static_cast<u32>(lv2_syscall<sys_mutex_unlock>(ppu, output_mutex) != CELL_OK);
+			break;
 		}
 	}
 }
@@ -2030,6 +2033,12 @@ error_code cellAdecGetPcmItem(ppu_thread& ppu, vm::ptr<AdecContext> handle, vm::
 	return CELL_OK;
 }
 
+error_code cellAdec_F088280B()
+{
+	UNIMPLEMENTED_FUNC(cellAdec);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellAdec)("cellAdec", []()
 {
 	REG_FUNC(cellAdec, cellAdecQueryAttr);
@@ -2042,6 +2051,7 @@ DECLARE(ppu_module_manager::cellAdec)("cellAdec", []()
 	REG_FUNC(cellAdec, cellAdecDecodeAu);
 	REG_FUNC(cellAdec, cellAdecGetPcm);
 	REG_FUNC(cellAdec, cellAdecGetPcmItem);
+	REG_FNID(cellAdec, 0xF088280B, cellAdec_F088280B);
 
 	REG_HIDDEN_FUNC(adecNotifyAuDone);
 	REG_HIDDEN_FUNC(adecNotifyPcmOut);

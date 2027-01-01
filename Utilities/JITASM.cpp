@@ -11,7 +11,7 @@
 
 #ifdef __linux__
 #include <unistd.h>
-#define CAN_OVERCOMMIT
+//#define CAN_OVERCOMMIT
 #endif
 
 #if defined(__APPLE__)
@@ -117,18 +117,26 @@ void jit_announce(uptr func, usz size, std::string_view name)
 	}
 }
 
-static u8* get_jit_memory()
+static u8* get_jit_memory(bool reset = false)
 {
 	// Reserve 2G memory (magic static)
-	static void* const s_memory2 = []() -> void*
+	auto reserve = [](void* prev) -> void*
 	{
-		void* ptr = utils::memory_reserve(0x80000000, true);
+		void* ptr = FN(x ? x : utils::memory_reserve(0x80000000, true))(utils::memory_reserve(0x80000000, prev, false, true));
 #ifdef CAN_OVERCOMMIT
 		utils::memory_commit(ptr, 0x80000000);
 		utils::memory_protect(ptr, 0x40000000, utils::protection::wx);
 #endif
 		return ptr;
-	}();
+	};
+
+	static void* s_memory2 = reserve(nullptr);
+
+	if (reset)
+	{
+		utils::memory_release(s_memory2, 0x80000000);
+		s_memory2 = reserve(s_memory2);
+	}
 
 	return static_cast<u8*>(s_memory2);
 }
@@ -315,12 +323,7 @@ void jit_runtime::finalize() noexcept
 	pthread_jit_write_protect_np(false);
 #endif
 	// Reset JIT memory
-#ifdef CAN_OVERCOMMIT
-	utils::memory_reset(get_jit_memory(), 0x80000000, true);
-	utils::memory_protect(get_jit_memory(), 0x40000000, utils::protection::wx);
-#else
-	utils::memory_decommit(get_jit_memory(), 0x80000000, true);
-#endif
+	get_jit_memory(true);
 
 	s_code_pos = 0;
 	s_data_pos = 0;

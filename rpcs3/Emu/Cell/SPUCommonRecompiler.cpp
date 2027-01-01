@@ -170,25 +170,26 @@ static spu_function_t compile_spu_llvm_with_retry(std::unique_ptr<spu_recompiler
 }
 #endif
 
-// Move 4 args for calling native function from a GHC calling convention function
+// Convert SPU arguments from GHC to the native calling convention.
 #if defined(ARCH_X64)
+static constexpr u8 clear_patch_addr[] = {0x31, 0xed}; // xor ebp, ebp
+
 static u8* move_args_ghc_to_native(u8* raw)
 {
 #ifdef _WIN32
-	// mov  rcx, r13
-	// mov  rdx, rbp
-	// mov  r8,  r12
-	// mov  r9,  rbx
-	std::memcpy(raw, "\x4C\x89\xE9\x48\x89\xEA\x4D\x89\xE0\x49\x89\xD9", 12);
+	// lea  rcx, [rsi - thread_bias]
+	// mov  rdx, rbx
+	// mov  r8,  rbp
+	std::memcpy(raw, "\x48\x8D\x4E\x00\x48\x89\xDA\x49\x89\xE8", 10);
 #else
-	// mov  rdi, r13
-	// mov  rsi, rbp
-	// mov  rdx, r12
-	// mov  rcx, rbx
-	std::memcpy(raw, "\x4C\x89\xEF\x48\x89\xEE\x4C\x89\xE2\x48\x89\xD9", 12);
+	// lea  rdi, [rsi - thread_bias]
+	// mov  rsi, rbx
+	// mov  rdx, rbp
+	std::memcpy(raw, "\x48\x8D\x7E\x00\x48\x89\xDE\x48\x89\xEA", 10);
 #endif
 
-	return raw + 12;
+	raw[3] = ::narrow<s8>(-spu_runtime::thread_bias);
+	return raw + 10;
 }
 #elif defined(ARCH_ARM64)
 static void ghc_cpp_trampoline(u64 fn_target, native_asm& c, auto& args)
@@ -296,6 +297,11 @@ DECLARE(spu_runtime::g_dispatcher) = []
 	return ptr;
 }();
 
+static s8 thread_disp(u32 offset)
+{
+	return ::narrow<s8>(static_cast<s32>(offset) - spu_runtime::thread_bias);
+}
+
 DECLARE(spu_runtime::tr_all) = []
 {
 	jit_write_guard jit_guard;
@@ -304,18 +310,20 @@ DECLARE(spu_runtime::tr_all) = []
 	u8* const trptr = jit_runtime::alloc(32, 16);
 	u8* raw = trptr;
 
-	// Load PC: mov eax, [r13 + spu_thread::pc]
-	*raw++ = 0x41;
-	*raw++ = 0x8b;
-	*raw++ = 0x45;
-	*raw++ = ::narrow<s8>(::offset32(&spu_thread::pc));
+	// Unlinked jumps and invalidated patchpoints have no patch address.
+	std::memcpy(raw, clear_patch_addr, sizeof(clear_patch_addr));
+	raw += sizeof(clear_patch_addr);
 
-	// Get LS address starting from PC: lea rcx, [rbp + rax]
+	// Load PC: mov eax, [rsi - thread_bias + spu_thread::pc]
+	*raw++ = 0x8b;
+	*raw++ = 0x46;
+	*raw++ = thread_disp(::offset32(&spu_thread::pc));
+
+	// Get LS address starting from PC: lea rcx, [rbx + rax]
 	*raw++ = 0x48;
 	*raw++ = 0x8d;
-	*raw++ = 0x4c;
-	*raw++ = 0x05;
-	*raw++ = 0x00;
+	*raw++ = 0x0c;
+	*raw++ = 0x03;
 
 	// mov eax, [rcx]
 	*raw++ = 0x8b;
@@ -334,11 +342,11 @@ DECLARE(spu_runtime::tr_all) = []
 	std::memcpy(raw, &r32, 4);
 	raw += 4;
 
-	// Update block_hash (set zero): mov [r13 + spu_thread::m_block_hash], 0
-	*raw++ = 0x49;
+	// Update block_hash (set zero): mov [rsi - thread_bias + spu_thread::block_hash], 0
+	*raw++ = 0x48;
 	*raw++ = 0xc7;
-	*raw++ = 0x45;
-	*raw++ = ::narrow<s8>(::offset32(&spu_thread::block_hash));
+	*raw++ = 0x46;
+	*raw++ = thread_disp(::offset32(&spu_thread::block_hash));
 	*raw++ = 0x00;
 	*raw++ = 0x00;
 	*raw++ = 0x00;
@@ -430,18 +438,18 @@ DECLARE(spu_runtime::g_gateway) = build_function_asm<spu_function_t>("spu_gatewa
 	// Save native stack pointer for longjmp emulation
 	c.mov(x86::qword_ptr(args[0], ::offset32(&spu_thread::hv_ctx, &rpcs3::hypervisor_context_t::regs)), x86::rsp);
 
-	// Move 4 args (despite spu_function_t def)
-	c.mov(x86::r13, args[0]);
-	c.mov(x86::rbp, args[1]);
-	c.mov(x86::r12, args[2]);
-	c.mov(x86::rbx, args[3]);
+	// Save LS before overwriting RSI on SysV.
+	c.mov(x86::rbx, args[1]);
+	c.mov(x86::rbp, args[2]);
+	c.lea(x86::rsi, x86::ptr(args[0], spu_runtime::thread_bias));
 
 	if (utils::has_avx())
 	{
 		c.vzeroupper();
 	}
 
-	c.call(spu_runtime::tr_all);
+	// The native caller can supply a valid patch address in RBP.
+	c.call(Imm(reinterpret_cast<u64>(spu_runtime::tr_all) + sizeof(clear_patch_addr)));
 
 	if (utils::has_avx())
 	{
@@ -510,7 +518,7 @@ DECLARE(spu_runtime::g_gateway) = build_function_asm<spu_function_t>("spu_gatewa
 	c.mov(a64::x22, args[3]);
 
 	// Inject stack frame for scratchpad. Alternatively use per-function frames but that adds some overhead
-	c.sub(a64::sp, a64::sp, Imm(8192));
+	c.sub(a64::sp, a64::sp, Imm(g_gateway_scratch_size));
 
 	c.mov(a64::x0, Imm(reinterpret_cast<u64>(spu_runtime::tr_all)));
 	c.blr(a64::x0);
@@ -519,7 +527,7 @@ DECLARE(spu_runtime::g_gateway) = build_function_asm<spu_function_t>("spu_gatewa
 	c.bind(epilogue_addr);
 
 	// Cleanup scratchpad (not needed, we'll reload sp shortly)
-	// c.add(a64::sp, a64::sp, Imm(8192));
+	// c.add(a64::sp, a64::sp, Imm(g_gateway_scratch_size));
 
 	// Restore thread context
 	c.mov(a64::x14, Imm(hv_regs_base));
@@ -577,12 +585,11 @@ DECLARE(spu_runtime::g_tail_escape) = build_function_asm<void(*)(spu_thread*, sp
 	// Adjust stack for initial call instruction in the gateway
 	c.sub(x86::rsp, 16);
 
-	// Tail call, GHC CC (second arg)
-	c.mov(x86::r13, args[0]);
-	c.mov(x86::rbp, x86::qword_ptr(args[0], ::offset32(&spu_thread::ls)));
-	c.mov(x86::r12, args[2]);
-	c.xor_(x86::ebx, x86::ebx);
+	// Save the target before overwriting RSI on SysV.
 	c.mov(x86::qword_ptr(x86::rsp), args[1]);
+	c.mov(x86::rbx, x86::qword_ptr(args[0], ::offset32(&spu_thread::ls)));
+	c.mov(x86::rbp, args[2]);
+	c.lea(x86::rsi, x86::ptr(args[0], spu_runtime::thread_bias));
 	c.ret();
 #elif defined(ARCH_ARM64)
 	// HV pointer
@@ -606,14 +613,14 @@ DECLARE(spu_runtime::g_tail_escape) = build_function_asm<void(*)(spu_thread*, sp
 	c.str(args[0], arm::Mem(a64::sp));
 
 	// Allocate scratchpad. Not needed if using per-function frames, or if we just don't care about returning to C++ (jump to gw exit instead)
-	c.sub(a64::sp, a64::sp, Imm(8192));
+	c.sub(a64::sp, a64::sp, Imm(g_gateway_scratch_size));
 
 	// Make the far jump
 	c.mov(a64::x15, args[1]);
 	c.blr(a64::x15);
 
 	// Clear scratch allocation
-	c.add(a64::sp, a64::sp, Imm(8192));
+	c.add(a64::sp, a64::sp, Imm(g_gateway_scratch_size));
 
 	// Restore context. Escape point expects the current thread pointer at x19
 	c.ldr(a64::x19, arm::Mem(a64::sp));
@@ -1114,10 +1121,12 @@ void spu_cache::initialize(bool build_existing_cache)
 				if (func_i < passed_count + sec.funcs.size())
 				{
 					const usz func_idx = func_i - passed_count;
+					const usz next_idx = func_idx + 1;
 					sec_addr = sec.vaddr;
 					func_addr = ::at32(sec.funcs, func_idx);
 					inst_data = { sec.inst_data.data(), sec.inst_data.size() };
-					next_func = sec.funcs.size() >= func_idx ? ::narrow<u32>(sec_addr + inst_data.size() * 4) : sec.funcs[func_idx];
+					const u32 sec_end = ::narrow<u32>(sec_addr + inst_data.size() * 4);
+					next_func = next_idx >= sec.funcs.size() ? sec_end : std::min<u32>(sec.funcs[next_idx], sec_end);
 					break;
 				}
 
@@ -2028,10 +2037,10 @@ spu_function_t spu_runtime::make_branch_patchpoint(u16 data) const
 		return nullptr;
 	}
 
-	// Save address of the following jmp (GHC CC 3rd argument)
-	raw[0] = 0x4c; // lea r12, [rip+1]
+	// Pass the address of the following jump in the PC slot.
+	raw[0] = 0x48; // lea rbp, [rip+1]
 	raw[1] = 0x8d;
-	raw[2] = 0x25;
+	raw[2] = 0x2d;
 	raw[3] = 0x01;
 	raw[4] = 0x00;
 	raw[5] = 0x00;
@@ -9393,7 +9402,7 @@ struct spu_fast : public spu_recompiler_base
 		}
 
 		// Allocate executable area with necessary size
-		const auto result = jit_runtime::alloc(22 + 1 + 9 + ::size32(func.data) * (16 + 16) + 36 + 47, 16);
+		const auto result = jit_runtime::alloc(22 + 1 + 9 + ::size32(func.data) * (16 + 16) + 40 + 47, 16);
 
 		if (!result)
 		{
@@ -9434,24 +9443,22 @@ struct spu_fast : public spu_recompiler_base
 		std::memcpy(raw, &m_hash_start, sizeof(m_hash_start));
 		raw += 8;
 
-		// Update block_hash: mov [r13 + spu_thread::m_block_hash], rax
-		*raw++ = 0x49;
+		// Update block_hash: mov [rsi - thread_bias + spu_thread::block_hash], rax
+		*raw++ = 0x48;
 		*raw++ = 0x89;
-		*raw++ = 0x45;
-		*raw++ = ::narrow<s8>(::offset32(&spu_thread::block_hash));
+		*raw++ = 0x46;
+		*raw++ = thread_disp(::offset32(&spu_thread::block_hash));
 
-		// Load PC: mov eax, [r13 + spu_thread::pc]
-		*raw++ = 0x41;
+		// Load PC: mov eax, [rsi - thread_bias + spu_thread::pc]
 		*raw++ = 0x8b;
-		*raw++ = 0x45;
-		*raw++ = ::narrow<s8>(::offset32(&spu_thread::pc));
+		*raw++ = 0x46;
+		*raw++ = thread_disp(::offset32(&spu_thread::pc));
 
-		// Get LS address starting from PC: lea rcx, [rbp + rax]
+		// Get LS address starting from PC: lea rcx, [rbx + rax]
 		*raw++ = 0x48;
 		*raw++ = 0x8d;
-		*raw++ = 0x4c;
-		*raw++ = 0x05;
-		*raw++ = 0x00;
+		*raw++ = 0x0c;
+		*raw++ = 0x03;
 
 		// Verification (slow)
 		for (u32 i = 0; i < func.data.size(); i++)
@@ -9487,10 +9494,10 @@ struct spu_fast : public spu_recompiler_base
 		*raw++ = 0xec;
 		*raw++ = 0x28;
 
-		// Fix args: xchg r13,rbp
-		*raw++ = 0x49;
-		*raw++ = 0x87;
-		*raw++ = 0xed;
+		// Interpreter handlers expect LS in R13 and the thread in RBP.
+		std::memcpy(raw, "\x49\x89\xDD\x48\x8D\x6E", 6); // mov r13, rbx; lea rbp, [rsi - thread_bias]
+		raw += 6;
+		*raw++ = ::narrow<s8>(-spu_runtime::thread_bias);
 
 		// mov r12d, eax
 		*raw++ = 0x41;

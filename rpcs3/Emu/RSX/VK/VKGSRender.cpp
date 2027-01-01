@@ -1,4 +1,3 @@
-#include "Emu/RSX/VK/vkutils/descriptors.h"
 #include "stdafx.h"
 #include "../Overlays/overlay_compile_notification.h"
 #include "../Overlays/Shaders/shader_loading_dialog_native.h"
@@ -13,12 +12,15 @@
 #include "VKResourceManager.h"
 
 #include "vkutils/buffer_object.h"
+#include "vkutils/descriptors.h"
 #include "vkutils/scratch.h"
 
 #include "Emu/RSX/rsx_methods.h"
+#include "Emu/RSX/Common/simple_array.hpp"
 #include "Emu/RSX/Core/RSXRendererFactory.h"
 #include "Emu/RSX/Host/MM.h"
 #include "Emu/RSX/Host/RSXDMAWriter.h"
+#include "Emu/Io/openxr/openxr_thread.h"
 #include "Emu/RSX/NV47/HW/context_accessors.define.h"
 #include "Emu/Memory/vm_locking.h"
 
@@ -430,9 +432,7 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 		return;
 	}
 
-	bool gpu_found = false;
-	std::string adapter_name = g_cfg.video.vk.adapter;
-
+	const std::string adapter_name = g_cfg.video.vk.adapter;
 	display_handle_t display = m_frame->handle();
 
 #ifdef HAVE_X11
@@ -445,20 +445,19 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	}, display);
 #endif
 
-	for (auto &gpu : gpus)
+	auto selected_gpu = adapter_name.empty()
+		? gpus.end()
+		: std::ranges::find(gpus, adapter_name, FN(x.get_name()));
+
+	if (selected_gpu == gpus.end())
 	{
-		if (gpu.get_name() == adapter_name)
-		{
-			m_swapchain.reset(m_instance.create_swapchain(display, gpu));
-			gpu_found = true;
-			break;
-		}
+		selected_gpu = gpus.begin();
+		g_cfg.video.vk.adapter.set(selected_gpu->get_name());
+		rsx_log.warning("Configured GPU '%s' not found. Falling back to '%s'", adapter_name, selected_gpu->get_name());
 	}
 
-	if (!gpu_found || adapter_name.empty())
-	{
-		m_swapchain.reset(m_instance.create_swapchain(display, gpus[0]));
-	}
+	ensure(selected_gpu != gpus.end());
+	m_swapchain.reset(m_instance.create_swapchain(display, *selected_gpu));
 
 	if (!m_swapchain)
 	{
@@ -469,6 +468,10 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 
 	m_device = const_cast<vk::render_device*>(&m_swapchain->get_device());
 	m_device->set_error_handler(vk::on_device_lost);
+
+#ifdef HAVE_OPENXR
+	m_openxr_share.create(m_device);
+#endif
 
 	vk::set_current_renderer(m_swapchain->get_device());
 	vk::init();
@@ -701,6 +704,25 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 		}
 	}
 
+	switch (vk::get_driver_vendor())
+	{
+	case vk::driver_vendor::MVK:
+	case vk::driver_vendor::KOSMICKRISP:
+	case vk::driver_vendor::HONEYKRISP:
+	case vk::driver_vendor::QUALCOMM:
+	case vk::driver_vendor::TURNIP:
+	case vk::driver_vendor::ARM_MALI:
+	case vk::driver_vendor::PANVK:
+	case vk::driver_vendor::V3DV:
+		// Tiled hardware. Aliasing attachments causes odd behavior here.
+		break;
+	default:
+		// Spec violation, but harmless on immediate-mode hardware.
+		// Skipping the aliasing checks speeds up framebuffer reconfiguration which happens a lot mid-frame.
+		m_config.supports_aliased_framebuffer_image = !g_cfg.video.strict_rendering_mode;
+		break;
+	}
+
 	// Sanity checks
 	switch (vk::get_driver_vendor())
 	{
@@ -849,6 +871,21 @@ VKGSRender::~VKGSRender()
 	// Upscaler (references some global resources)
 	m_upscaler.reset();
 
+#ifdef HAVE_OPENXR
+	// No more frames for the headset
+	openxr::set_consumer(openxr::consumer::headset_rendering, false);
+
+	// The device is idle, so the copies of the frames that were not cleaned up yet are finished.
+	// Hand them to the OpenXR handler, so that their slots are freed.
+	for (auto& ctx : m_frame_context_storage)
+	{
+		m_openxr_share.on_frame_finished(std::exchange(ctx.openxr_frame, {}), true);
+	}
+
+	// Images imported from the OpenXR handler
+	m_openxr_share.destroy();
+#endif
+
 	// Heaps
 	vk::data_heap_manager::reset();
 
@@ -919,9 +956,34 @@ std::string VKGSRender::configured_logical_id() const
 
 	// An empty adapter selects the default GPU, which is the one in use
 	const std::string adapter = g_cfg.video.vk.adapter.to_string();
-	return adapter.empty()
-		? logical_id()
-		: "Vulkan | " + adapter;
+	if (adapter.empty())
+	{
+		// Default config. Return running config.
+		return logical_id();
+	}
+
+	const std::string configured_id = "Vulkan | " + adapter;
+	if (!m_device) [[ unlikely ]]
+	{
+		return configured_id;
+	}
+
+	const auto current_gpu = m_device->gpu().get_name();
+	if (adapter == current_gpu) [[ likely ]]
+	{
+		return configured_id;
+	}
+
+	// Adapter name does not match what we are currently running. Check if the selected GPU name is actually legit
+	if (!m_instance.is_gpu(adapter))
+	{
+		// Invalid config. Return running config
+		g_cfg.video.vk.adapter.set(current_gpu);
+		return logical_id();
+	}
+
+	// Real configuration change happened.
+	return configured_id;
 }
 
 bool VKGSRender::on_access_violation(rsx::context* ctx, u32 address, bool is_writing)
@@ -1312,28 +1374,26 @@ void VKGSRender::preload_shaders()
 	if (g_cfg.video.shadermode == shader_mode::async_with_interpreter ||
 		g_cfg.video.shadermode == shader_mode::interpreter_only)
 	{
-		std::unique_ptr<rsx::shader_loading_dialog> dlg = RSX(m_ctx)->overlay_manager()
+		std::unique_ptr<rsx::shader_loading_dialog_native> dlg = RSX(m_ctx)->overlay_manager()
 			? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
-			: std::make_unique<rsx::shader_loading_dialog>();
+			: nullptr;
+
 		m_shader_interpreter.preload(dlg.get());
-		dlg->close();
+
+		if (dlg)
+		{
+			dlg->close();
+		}
 	}
 
 	if (g_cfg.video.shadermode != shader_mode::interpreter_only)
 	{
-		if (!RSX(m_ctx)->overlay_manager())
-		{
-			m_frame->hide();
-			m_shaders_cache->load(nullptr);
-			m_frame->show();
-		}
-		else
-		{
-			rsx::shader_loading_dialog_native dlg(RSX(m_ctx));
+		std::unique_ptr<rsx::shader_loading_dialog_native> dlg = RSX(m_ctx)->overlay_manager()
+			? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
+			: nullptr;
 
-			// TODO: Handle window resize messages during loading on GPUs without OUT_OF_DATE_KHR support
-			m_shaders_cache->load(&dlg);
-		}
+		// TODO: Handle window resize messages during loading on GPUs without OUT_OF_DATE_KHR support
+		m_shaders_cache->load(dlg.get());
 	}
 }
 
@@ -1435,7 +1495,7 @@ void VKGSRender::clear()
 	constexpr u32 stencil_clear = 0;
 	u32 depth_stencil_mask = 0;
 
-	std::vector<VkClearAttachment> clear_descriptors;
+	rsx::simple_array<VkClearAttachment> clear_descriptors;
 	VkClearValue depth_stencil_clear_values = {}, color_clear_values = {};
 
 	u16 scissor_x = static_cast<u16>(m_scissor.offset.x);
@@ -1542,6 +1602,11 @@ void VKGSRender::clear()
 		{
 			for (u32 index = 0; index < m_draw_buffers.size(); ++index)
 			{
+				if (!m_fbo_images[index])
+				{
+					continue;
+				}
+
 				clear_descriptors.push_back({ VK_IMAGE_ASPECT_COLOR_BIT, index, color_clear_values });
 			}
 		}
@@ -1569,7 +1634,7 @@ void VKGSRender::clear()
 		{
 			// Partial stencil clear. Disables fast stencil clear
 			auto ds = std::get<1>(res()->surface_cache.m_bound_depth_stencil);
-			auto key = vk::get_renderpass_key({ ds });
+			auto key = vk::get_renderpass_key(std::to_array<vk::image*>({ ds }));
 			auto renderpass = vk::get_renderpass(*m_device, key);
 
 			vk::get_overlay_pass<vk::stencil_clear_pass>()->run(
@@ -2123,7 +2188,7 @@ void VKGSRender::load_program_env()
 			auto buf = m_fragment_constants_ring_info.map(m_fragment_constants_dynamic_offset, fragment_constants_size);
 
 			m_prog_buffer->fill_fragment_constants_buffer({ reinterpret_cast<float*>(buf), fragment_constants_size },
-				*ensure(m_fragment_prog), m_ctx->program.fragment_program, true);
+				*ensure(m_fragment_prog), m_ctx->program.fragment_program, false);
 
 			m_fragment_constants_ring_info.unmap();
 
@@ -2590,17 +2655,39 @@ bool VKGSRender::on_framebuffer_bound(const rsx::framebuffer_layout& layout)
 
 	for (u8 index : draw_buffers)
 	{
-		if (auto surface = std::get<1>(res()->surface_cache.m_bound_render_targets[index]))
+		auto surface = std::get<1>(res()->surface_cache.m_bound_render_targets[index]);
+		m_fbo_images.push_back(surface);
+		m_draw_buffers.push_back(index);
+
+		if (!surface)
 		{
-			m_fbo_images.push_back(surface);
-
-			m_ctx->fb.surface_info[index].address = m_ctx->fb.layout.color_addresses[index];
-			m_ctx->fb.surface_info[index].pitch = m_ctx->fb.layout.actual_color_pitch[index];
-			ensure(surface->rsx_pitch == m_ctx->fb.layout.actual_color_pitch[index]);
-
-			res()->texture_cache.notify_surface_changed(m_ctx->fb.surface_info[index].get_memory_range(m_ctx->fb.layout.aa_factors));
-			m_draw_buffers.push_back(index);
+			continue;
 		}
+
+		m_ctx->fb.surface_info[index].address = m_ctx->fb.layout.color_addresses[index];
+		m_ctx->fb.surface_info[index].pitch = m_ctx->fb.layout.actual_color_pitch[index];
+		ensure(surface->rsx_pitch == m_ctx->fb.layout.actual_color_pitch[index]);
+
+		res()->texture_cache.notify_surface_changed(m_ctx->fb.surface_info[index].get_memory_range(m_ctx->fb.layout.aa_factors));
+	}
+
+	if (std::ranges::none_of(m_fbo_images, FN(x != nullptr)))
+	{
+		m_fbo_images.clear();
+		m_draw_buffers.clear();
+	}
+
+	// Blanked aliases read the slot holding their memory.
+	m_read_buffers.clear();
+	const auto first_bound = static_cast<u8>(std::ranges::find_if(m_fbo_images, FN(x != nullptr)) - m_fbo_images.begin());
+
+	for (u8 slot = 0; slot < m_draw_buffers.size(); ++slot)
+	{
+		const auto owner = m_ctx->fb.layout.color_memory_owner[m_draw_buffers[slot]];
+		const auto source = static_cast<u8>(std::ranges::find(m_draw_buffers, owner) - m_draw_buffers.begin());
+		ensure(source < m_draw_buffers.size());
+
+		m_read_buffers.push_back(m_fbo_images[source] ? source : first_bound);
 	}
 
 	if (std::get<0>(res()->surface_cache.m_bound_depth_stencil) != 0)
@@ -2701,12 +2788,11 @@ bool VKGSRender::on_framebuffer_bound(const rsx::framebuffer_layout& layout)
 		}
 	}
 
-	std::vector<u8> input_attachments{};
+	rsx::simple_array<u8> input_attachments{};
 	if ((m_ctx->program.fragment_program.ctrl & RSX_SHADER_CONTROL_PROGRAMMABLE_BLENDING) &&
 		!m_ctx->draw_state.dirty.test(rsx::draw_state_t::group::fragment_program))
 	{
-		input_attachments.resize(m_draw_buffers.size());
-		std::iota(input_attachments.begin(), input_attachments.end(), 0);
+		input_attachments = m_read_buffers;
 	}
 
 	if (m_ctx->graphics_state.test(rsx::rtt_config_no_attachments))

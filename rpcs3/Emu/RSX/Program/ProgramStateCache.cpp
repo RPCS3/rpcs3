@@ -429,8 +429,9 @@ usz fragment_program_utils::get_fragment_program_ucode_size(const void* ptr)
 	{
 		const v128 inst = v128::loadu(instBuffer, instIndex);
 		const bool end = (inst._u32[0] >> 8) & 0x1;
+		const bool is_flow_control = !!(inst._u32[2] & 0x800000);
 
-		if (is_any_src_constant(inst))
+		if (!is_flow_control && is_any_src_constant(inst))
 		{
 			instIndex += 2;
 			if (end)
@@ -455,6 +456,7 @@ fragment_program_utils::fragment_program_metadata fragment_program_utils::analys
 	{
 		const auto inst = v128::loadu(instBuffer, index);
 
+		// NOTE: We don't need to check opcode_hi here. 0x40=BRK which doesn't matter outside flow-control.
 		const u32 opcode = (inst._u32[0] >> 16) & 0x3F;
 		if (opcode)
 		{
@@ -478,7 +480,8 @@ fragment_program_utils::fragment_program_metadata fragment_program_utils::analys
 	{
 		const auto inst = v128::loadu(instBuffer, index);
 		const auto d0 = OPDEST::from_be32(inst._u32[0]);
-		const auto opcode = static_cast<rsx::assembler::FP_opcode>(d0.opcode);
+		const auto opcode_hi = (inst._u32[2] >> 23u) & 0x1u; // SRC1::from_be32(inst._u32[2]).opcode_hi
+		const auto opcode = static_cast<rsx::assembler::FP_opcode>(d0.opcode | (opcode_hi << 6));
 
 		switch (opcode)
 		{
@@ -518,9 +521,10 @@ fragment_program_utils::fragment_program_metadata fragment_program_utils::analys
 			break;
 		}
 
-		if (is_any_src_constant(inst))
+		if (!opcode_hi && is_any_src_constant(inst))
 		{
 			// Instruction references constant, skip one slot occupied by data
+			// NOTE: Data slots are not skipped by flow-control instructions
 			index++;
 			result.program_constants_buffer_length += 16;
 		}
@@ -557,10 +561,13 @@ usz fragment_program_utils::get_fragment_program_ucode_hash(const RSXFragmentPro
 		acc0 += tmp0;
 		const usz tmp1 = std::rotr(inst._u64[1], (instIndex * 2) + 1);
 		acc1 += tmp1;
-		// Skip constants
-		if (fragment_program_utils::is_any_src_constant(inst))
-			instIndex++;
 
+		// Skip constants
+		if (const auto is_flow_control = !!(inst._u32[2] & 0x800000);
+			!is_flow_control && fragment_program_utils::is_any_src_constant(inst))
+		{
+			instIndex++;
+		}
 	}
 	return acc0 + acc1;
 }
@@ -615,8 +622,11 @@ bool fragment_program_compare::operator()(const RSXFragmentProgram& binary1, con
 		}
 
 		// Skip constants
-		if (fragment_program_utils::is_any_src_constant(inst1))
+		if (const auto is_flow_control = !!(inst1._u32[2] & 0x800000);
+			!is_flow_control && fragment_program_utils::is_any_src_constant(inst1))
+		{
 			instIndex++;
+		}
 	}
 	
 	return true;
@@ -635,7 +645,8 @@ bool fragment_program_compare::compare_properties(const RSXFragmentProgram& bina
 namespace rsx
 {
 #if defined(ARCH_X64) || defined(ARCH_ARM64)
-	static inline void write_fragment_constants_to_buffer_sse2(const std::span<f32>& buffer, const RSXFragmentProgram& rsx_prog, const std::vector<u32>& offsets_cache, bool sanitize)
+	template <bool SanitizeNan = false>
+	void write_fragment_constants_to_buffer_sse2(const std::span<f32>& buffer, const RSXFragmentProgram& rsx_prog, const std::vector<u32>& offsets_cache)
 	{
 		f32* dst = buffer.data();
 		for (u32 offset_in_fragment_program : offsets_cache)
@@ -645,7 +656,7 @@ namespace rsx
 			const __m128i vector = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data));
 			const __m128i shuffled_vector = _mm_or_si128(_mm_slli_epi16(vector, 8), _mm_srli_epi16(vector, 8));
 
-			if (sanitize)
+			if constexpr (SanitizeNan)
 			{
 				// Zero NaNs as a host driver workaround, realhw keeps NaN and Inf as is
 				const auto masked = _mm_and_si128(shuffled_vector, _mm_set1_epi32(0x7fffffff));
@@ -693,7 +704,10 @@ namespace rsx
 	void write_fragment_constants_to_buffer(const std::span<f32>& buffer, const RSXFragmentProgram& rsx_prog, const std::vector<u32>& offsets_cache, bool sanitize)
 	{
 #if defined(ARCH_X64) || defined(ARCH_ARM64)
-		write_fragment_constants_to_buffer_sse2(buffer, rsx_prog, offsets_cache, sanitize);
+		auto write_fn = sanitize
+			? write_fragment_constants_to_buffer_sse2<true>
+			: write_fragment_constants_to_buffer_sse2<false>;
+		write_fn(buffer, rsx_prog, offsets_cache);
 #else
 		write_fragment_constants_to_buffer_fallback(buffer, rsx_prog, offsets_cache, sanitize);
 #endif

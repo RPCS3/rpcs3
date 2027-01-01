@@ -1046,8 +1046,85 @@ s32 cellFsGetDirentCount()
 	return CELL_OK;
 }
 
+error_code cellFsWidgetOpen()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code cellFsWidgetOpendir()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code cellFsWidgetRename()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code cellFsWidgetRmdir()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code cellFsWidgetStat()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code cellFsWidgetUnlink()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code sys_fs_13BF1286()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code sys_fs_5731DF45()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code sys_fs_964DB398()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code sys_fs_9FDBBA89()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code sys_fs_AE4A225E()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
+error_code sys_fs_ps2disc_8160A811()
+{
+	UNIMPLEMENTED_FUNC(cellFs);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellFs)("sys_fs", []()
 {
+	static ppu_static_module sys_fs_ps2disc("sys_fs_ps2disc", []()
+	{
+		REG_FNID(sys_fs_ps2disc, 0x8160A811, sys_fs_ps2disc_8160A811);
+	});
+
 	REG_FUNC(sys_fs, cellFsAccess);
 	REG_FUNC(sys_fs, cellFsAclRead);
 	REG_FUNC(sys_fs, cellFsAclWrite);
@@ -1128,6 +1205,17 @@ DECLARE(ppu_module_manager::cellFs)("sys_fs", []()
 	REG_FUNC(sys_fs, cellFsUnlink);
 	REG_FUNC(sys_fs, cellFsUnregisterL10nCallbacks);
 	REG_FUNC(sys_fs, cellFsUtime);
+	REG_FUNC(sys_fs, cellFsWidgetOpen);
+	REG_FUNC(sys_fs, cellFsWidgetOpendir);
+	REG_FUNC(sys_fs, cellFsWidgetRename);
+	REG_FUNC(sys_fs, cellFsWidgetRmdir);
+	REG_FUNC(sys_fs, cellFsWidgetStat);
+	REG_FUNC(sys_fs, cellFsWidgetUnlink);
 	REG_FUNC(sys_fs, cellFsWrite).flag(MFF_PERFECT);
 	REG_FUNC(sys_fs, cellFsWriteWithOffset);
+	REG_FNID(sys_fs, 0x13BF1286, sys_fs_13BF1286);
+	REG_FNID(sys_fs, 0x5731DF45, sys_fs_5731DF45);
+	REG_FNID(sys_fs, 0x964DB398, sys_fs_964DB398);
+	REG_FNID(sys_fs, 0x9FDBBA89, sys_fs_9FDBBA89);
+	REG_FNID(sys_fs, 0xAE4A225E, sys_fs_AE4A225E);
 });

@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <vector>
+#include <span>
 
 namespace vk
 {
@@ -75,7 +76,7 @@ namespace vk
 			return attachments.back()->image()->format();
 		}
 
-		bool matches(const std::vector<vk::image*>& fbo_images, u32 width, u32 height) const
+		bool matches(std::span<const vk::image* const> fbo_images, u32 width, u32 height) const
 		{
 			if (m_width != width || m_height != height)
 				return false;

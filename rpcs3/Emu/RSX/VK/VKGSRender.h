@@ -187,6 +187,7 @@ private:
 	VkRect2D m_scissor {};
 
 	std::vector<u8> m_draw_buffers;
+	std::vector<u8> m_read_buffers; // Read buffers indirection in case of sparsity
 
 	shared_mutex m_flush_queue_mutex;
 	vk::flush_request_task m_flush_requests;
@@ -206,6 +207,11 @@ private:
 	std::vector<vk::image*> m_fbo_images;
 
 	std::unique_ptr<vk::image> m_overlay_recording_img;
+
+#ifdef HAVE_OPENXR
+	// Shares presented frames with the OpenXR handler for headset rendering
+	vk::openxr_frame_share m_openxr_share;
+#endif
 
 	// Vertex layout
 	rsx::vertex_input_layout m_vertex_layout;

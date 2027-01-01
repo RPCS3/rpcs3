@@ -2,6 +2,7 @@
 #include "../Overlays/overlay_compile_notification.h"
 #include "../Overlays/Shaders/shader_loading_dialog_native.h"
 #include "GLGSRender.h"
+#include "Emu/Io/openxr/openxr_thread.h"
 #include "GLCompute.h"
 #include "GLDMA.h"
 #include "GLResolveHelper.h"
@@ -46,6 +47,12 @@ GLGSRender::GLGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	// OpenGL 3.2+ defaults to GL_LAST_VERTEX_CONVENTION.
 	m_config.supports_last_provoking_vertex = true;
 	m_config.supports_extended_depth_range = gl::get_driver_caps().NV_depth_buffer_float_supported;
+
+	if (!g_cfg.video.strict_rendering_mode)
+	{
+		// Allowed by the spec. Results are undefined though
+		m_config.supports_aliased_framebuffer_image = true;
+	}
 
 	if (g_cfg.video.antialiasing_level != msaa_level::none)
 	{
@@ -453,26 +460,25 @@ void GLGSRender::preload_shaders()
 	if (shadermode == shader_mode::async_with_interpreter ||
 		shadermode == shader_mode::interpreter_only)
 	{
-		std::unique_ptr<rsx::shader_loading_dialog> dlg = RSX(m_ctx)->overlay_manager()
+		std::unique_ptr<rsx::shader_loading_dialog_native> dlg = RSX(m_ctx)->overlay_manager()
 			? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
-			: std::make_unique<rsx::shader_loading_dialog>();
+			: nullptr;
+
 		m_shader_interpreter.preload(dlg.get());
-		dlg->close();
+
+		if (dlg)
+		{
+			dlg->close();
+		}
 	}
 
 	if (shadermode != shader_mode::interpreter_only)
 	{
-		if (!RSX(m_ctx)->overlay_manager())
-		{
-			m_frame->hide();
-			m_shaders_cache->load(nullptr);
-			m_frame->show();
-		}
-		else
-		{
-			rsx::shader_loading_dialog_native dlg(RSX(m_ctx));
-			m_shaders_cache->load(&dlg);
-		}
+		std::unique_ptr<rsx::shader_loading_dialog_native> dlg = RSX(m_ctx)->overlay_manager()
+			? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
+			: nullptr;
+
+		m_shaders_cache->load(dlg.get());
 	}
 }
 
@@ -569,6 +575,14 @@ void GLGSRender::on_shutdown()
 	m_framebuffer_cache.clear();
 
 	m_upscaler.reset();
+
+#ifdef HAVE_OPENXR
+	// No more frames for the headset
+	openxr::set_consumer(openxr::consumer::headset_rendering, false);
+
+	// Images imported from the OpenXR handler
+	m_openxr_share.destroy();
+#endif
 
 	for (auto& flip_tex_image : m_flip_tex_color)
 	{
@@ -1023,7 +1037,7 @@ void GLGSRender::load_program_env()
 		auto buf = static_cast<u8*>(mapping.first);
 
 		m_prog_buffer.fill_fragment_constants_buffer({ reinterpret_cast<float*>(buf), fragment_constants_size },
-			*ensure(m_fragment_prog), m_ctx->program.fragment_program, true);
+			*ensure(m_fragment_prog), m_ctx->program.fragment_program, false);
 
 		m_fragment_constants_buffer->bind_range(GL_FRAGMENT_CONSTANT_BUFFERS_BIND_SLOT, mapping.second, fragment_constants_size);
 	}

@@ -1228,6 +1228,36 @@ extern void cellSysutil_AudioOut_init();
 extern void cellSysutil_VideoOut_init();
 extern void cellSysutil_SysCache_init();
 
+error_code cellSysutil_1D58430F()
+{
+	UNIMPLEMENTED_FUNC(cellSysutil);
+	return CELL_OK;
+}
+
+error_code cellSysutil_340F280B()
+{
+	UNIMPLEMENTED_FUNC(cellSysutil);
+	return CELL_OK;
+}
+
+error_code cellSysutil_44F288A7()
+{
+	UNIMPLEMENTED_FUNC(cellSysutil);
+	return CELL_OK;
+}
+
+error_code cellSysutil_987D910E()
+{
+	UNIMPLEMENTED_FUNC(cellSysutil);
+	return CELL_OK;
+}
+
+error_code cellSysutil_ADEF7C02()
+{
+	UNIMPLEMENTED_FUNC(cellSysutil);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellSysutil)("cellSysutil", []()
 {
 	REG_HIDDEN_FUNC(sysutilModuleStart);
@@ -1316,4 +1346,9 @@ DECLARE(ppu_module_manager::cellSysutil)("cellSysutil", []()
 	REG_FUNC(cellSysutil, _ZN16sysutil_cxmlutil12PacketWriterC1EiiRN4cxml8DocumentE);
 
 	REG_FNID(cellSysutil, 0xE1EC7B6A, cellSysutil_E1EC7B6A);
+	REG_FNID(cellSysutil, 0x1D58430F, cellSysutil_1D58430F);
+	REG_FNID(cellSysutil, 0x340F280B, cellSysutil_340F280B);
+	REG_FNID(cellSysutil, 0x44F288A7, cellSysutil_44F288A7);
+	REG_FNID(cellSysutil, 0x987D910E, cellSysutil_987D910E);
+	REG_FNID(cellSysutil, 0xADEF7C02, cellSysutil_ADEF7C02);
 });

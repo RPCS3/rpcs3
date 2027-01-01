@@ -64,6 +64,204 @@ error_code cellMediatorSign()
 }
 
 
+error_code libmedi_05A32CAB()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_07D543C9()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_0E234FD5()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_171F4E82()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_19B0E5DA()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_1D78724D()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_2DECE23D()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_3134876F()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_34248619()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_39EE2B1C()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_42E96C91()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_47B210E2()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_4F60BB15()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_57FF9BFF()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_5C94F752()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_5E415F25()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_64AF8CA3()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_6A503294()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_6B2EB131()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_6CDCF1B3()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_6E36B28A()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_8F3EA763()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_9E482132()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_A5E7431E()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_ABE055B1()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_AE5BE3F0()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_B7FDC42F()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_C2FC0A91()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_CF11CA12()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_D587B5AF()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_D9D9578E()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_FC219C9D()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
+error_code libmedi_FD939B86()
+{
+	UNIMPLEMENTED_FUNC(libmedi);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::libmedi)("libmedi", []()
 {
 	REG_FUNC(libmedi, cellMediatorCloseContext);
@@ -76,4 +274,37 @@ DECLARE(ppu_module_manager::libmedi)("libmedi", []()
 	REG_FUNC(libmedi, cellMediatorPostReports);
 	REG_FUNC(libmedi, cellMediatorReliablePostReports);
 	REG_FUNC(libmedi, cellMediatorSign);
+	REG_FNID(libmedi, 0x05A32CAB, libmedi_05A32CAB);
+	REG_FNID(libmedi, 0x07D543C9, libmedi_07D543C9);
+	REG_FNID(libmedi, 0x0E234FD5, libmedi_0E234FD5);
+	REG_FNID(libmedi, 0x171F4E82, libmedi_171F4E82);
+	REG_FNID(libmedi, 0x19B0E5DA, libmedi_19B0E5DA);
+	REG_FNID(libmedi, 0x1D78724D, libmedi_1D78724D);
+	REG_FNID(libmedi, 0x2DECE23D, libmedi_2DECE23D);
+	REG_FNID(libmedi, 0x3134876F, libmedi_3134876F);
+	REG_FNID(libmedi, 0x34248619, libmedi_34248619);
+	REG_FNID(libmedi, 0x39EE2B1C, libmedi_39EE2B1C);
+	REG_FNID(libmedi, 0x42E96C91, libmedi_42E96C91);
+	REG_FNID(libmedi, 0x47B210E2, libmedi_47B210E2);
+	REG_FNID(libmedi, 0x4F60BB15, libmedi_4F60BB15);
+	REG_FNID(libmedi, 0x57FF9BFF, libmedi_57FF9BFF);
+	REG_FNID(libmedi, 0x5C94F752, libmedi_5C94F752);
+	REG_FNID(libmedi, 0x5E415F25, libmedi_5E415F25);
+	REG_FNID(libmedi, 0x64AF8CA3, libmedi_64AF8CA3);
+	REG_FNID(libmedi, 0x6A503294, libmedi_6A503294);
+	REG_FNID(libmedi, 0x6B2EB131, libmedi_6B2EB131);
+	REG_FNID(libmedi, 0x6CDCF1B3, libmedi_6CDCF1B3);
+	REG_FNID(libmedi, 0x6E36B28A, libmedi_6E36B28A);
+	REG_FNID(libmedi, 0x8F3EA763, libmedi_8F3EA763);
+	REG_FNID(libmedi, 0x9E482132, libmedi_9E482132);
+	REG_FNID(libmedi, 0xA5E7431E, libmedi_A5E7431E);
+	REG_FNID(libmedi, 0xABE055B1, libmedi_ABE055B1);
+	REG_FNID(libmedi, 0xAE5BE3F0, libmedi_AE5BE3F0);
+	REG_FNID(libmedi, 0xB7FDC42F, libmedi_B7FDC42F);
+	REG_FNID(libmedi, 0xC2FC0A91, libmedi_C2FC0A91);
+	REG_FNID(libmedi, 0xCF11CA12, libmedi_CF11CA12);
+	REG_FNID(libmedi, 0xD587B5AF, libmedi_D587B5AF);
+	REG_FNID(libmedi, 0xD9D9578E, libmedi_D9D9578E);
+	REG_FNID(libmedi, 0xFC219C9D, libmedi_FC219C9D);
+	REG_FNID(libmedi, 0xFD939B86, libmedi_FD939B86);
 });

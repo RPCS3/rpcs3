@@ -93,6 +93,18 @@ error_code cellPesmUnloadAsync()
 	return CELL_OK;
 }
 
+error_code cellPesmGetVersion()
+{
+	UNIMPLEMENTED_FUNC(cellPesmUtility);
+	return CELL_OK;
+}
+
+error_code cellPesmUtility_8AB3156B()
+{
+	UNIMPLEMENTED_FUNC(cellPesmUtility);
+	return CELL_OK;
+}
+
 DECLARE(ppu_module_manager::cellPesmUtility)("cellPesmUtility", []()
 {
 	REG_FUNC(cellPesmUtility, cellPesmInitialize);
@@ -110,4 +122,6 @@ DECLARE(ppu_module_manager::cellPesmUtility)("cellPesmUtility", []()
 	REG_FUNC(cellPesmUtility, cellPesmCloseDevice);
 	REG_FUNC(cellPesmUtility, cellPesmInitEntry2);
 	REG_FUNC(cellPesmUtility, cellPesmPrepareRec);
+	REG_FUNC(cellPesmUtility, cellPesmGetVersion);
+	REG_FNID(cellPesmUtility, 0x8AB3156B, cellPesmUtility_8AB3156B);
 });
