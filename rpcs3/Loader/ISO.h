@@ -11,7 +11,7 @@
 
 bool is_iso_file(const std::string& path, u64* size = nullptr, bool* is_raw_device = nullptr);
 
-void load_iso(const std::string& path);
+bool load_iso(const std::string& path);
 void unload_iso();
 
 // Why the image currently loaded cannot be read back. Either failure turns every read into garbage, so both are
@@ -31,17 +31,17 @@ constexpr u64 ISO_SECTOR_SIZE = 2048;
 constexpr u64 ISO_DESCRIPTORS_OFFSET = ISO_SECTOR_SIZE * 16;
 
 /*
-- Hijacked the "iso_archive::iso_archive" method to test if the ".iso" file is encrypted and sets a flag.
+- Hijacked the "iso_archive::iso_archive" method to test if the ".iso" (or ".chd") file is encrypted and sets a flag.
   The flag is set according to the first matching encryption type found following the order below:
-  - Redump: ".dkey" or ".key" (as alternative) file, with the same name of the ".iso" file,
-            exists in the same folder of the ".iso" file
+  - Redump: ".dkey" or ".key" (as alternative) file, with the same name of the ".iso" (or ".chd") file,
+            exists in the same folder of the ".iso" (or ".chd") file
   - 3k3y:   3k3y watermark exists at offset 0xF70
   If the flag is set then the "iso_file::read" method will decrypt the data on the fly
 
 - Supported ISO encryption type:
-  - Decrypted (.iso)
-  - 3k3y (decrypted / encrypted) (.iso)
-  - Redump (encrypted) (.iso + .dkey / .key)
+  - Decrypted (.iso / .chd)
+  - 3k3y (decrypted / encrypted) (.iso / .chd)
+  - Redump (encrypted) (.iso / .chd + .dkey / .key)
 
 - Unsupported ISO encryption type:
   - Encrypted split ISO files
@@ -215,7 +215,6 @@ private:
 	std::string m_path;
 	std::shared_ptr<fs::file> m_source;
 	bool m_raw_device = false;
-	bool m_is_chd = false;
 	iso_fs_node m_root {};
 	std::shared_ptr<iso_file_decryption> m_dec;
 
@@ -269,6 +268,7 @@ public:
 	~iso_device() override = default;
 
 	const std::string& get_loaded_iso() const { return m_path; }
+	bool is_valid() const { return m_archive.is_valid(); }
 	iso_key_status get_key_status() { return m_archive.get_key_status(); }
 
 	bool stat(const std::string& path, fs::stat_t& info) override;

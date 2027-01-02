@@ -61,12 +61,11 @@ static void* get_aligned_buf()
 	return ensure(s_aligned_buf.buf);
 }
 
-static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device, bool& is_chd)
+static std::shared_ptr<fs::file> open_iso_source(const std::string& path, bool raw_device)
 {
 	fs::file file(path);
-	is_chd = file && !raw_device && is_chd_image(file);
 
-	if (is_chd)
+	if (file && !raw_device && is_chd_image(file))
 	{
 		file = fs::file(open_chd_image(std::move(file), path));
 	}
@@ -1368,7 +1367,7 @@ iso_archive::iso_archive(const std::string& path)
 
 	// "m_path" is updated with the raw device path in case "path" points to a BD drive
 	m_raw_device = fs::get_optical_raw_device(path, &m_path);
-	m_source = open_iso_source(m_path, m_raw_device, m_is_chd);
+	m_source = open_iso_source(m_path, m_raw_device);
 	::iso_file probe(m_source, m_raw_device, { .name = m_path, .extents = {{0, *m_source ? m_source->size() : 0}} });
 
 	// Recognize and parse the same opened source, including optical drives.
@@ -1389,19 +1388,6 @@ iso_archive::iso_archive(const std::string& path)
 
 	// Only when the archive object is fully set, we can finally initialize the decryption object needing the archive object
 	m_dec = std::make_shared<iso_file_decryption>();
-
-	if (m_is_chd)
-	{
-		// CHDs expose decrypted bytes. Never activate decryption from a sidecar key.
-		std::array<char, 16> watermark{};
-		if (m_source->read_at(0xF70, watermark.data(), watermark.size()) != watermark.size()
-			|| std::memcmp(watermark.data(), "Encrypted 3K BLD", 16) == 0)
-		{
-			iso_log.error("iso_archive: Encrypted or unreadable CHD is unsupported: '%s'", path);
-			invalidate();
-		}
-		return;
-	}
 
 	if (!m_dec->init(m_path, this))
 	{
@@ -2016,17 +2002,25 @@ std::unique_ptr<fs::dir_base> iso_device::open_dir(const std::string& path)
 // Set while an image is loaded, so that a boot failing over its decryption key can be told apart
 static atomic_t<iso_key_status> s_iso_key_status = iso_key_status::OK;
 
-void load_iso(const std::string& path)
+bool load_iso(const std::string& path)
 {
 	sys_log.notice("Loading ISO '%s'", path);
 
 	stx::shared_ptr<iso_device> device = stx::make_shared<iso_device>(path);
+
+	if (!device->is_valid())
+	{
+		sys_log.error("Failed to load ISO '%s'", path);
+		unload_iso();
+		return false;
+	}
 
 	s_iso_key_status = device->get_key_status();
 
 	fs::set_virtual_device("iso_overlay_fs_dev", std::move(device));
 
 	vfs::mount("/dev_bdvd/"sv, iso_device::virtual_device_name + "/");
+	return true;
 }
 
 void unload_iso()
