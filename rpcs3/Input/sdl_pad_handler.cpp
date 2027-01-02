@@ -308,7 +308,7 @@ SDLDevice::sdl_info sdl_pad_handler::get_sdl_info(SDL_JoystickID id)
 		else
 		{
 			info.data_rate_gyro = SDL_GetGamepadSensorDataRate(info.gamepad, SDL_SENSOR_GYRO);
-			sdl_log.notice("Gyro sensor data rate of device %d = %.2f/s", id, info.data_rate_accel);
+			sdl_log.notice("Gyro sensor data rate of device %d = %.2f/s", id, info.data_rate_gyro);
 		}
 	}
 
