@@ -390,6 +390,8 @@ void sdl_pad_handler::enumerate_devices()
 	if (!m_is_init)
 		return;
 
+	SDL_UpdateGamepads();
+
 	int count = 0;
 	SDL_JoystickID* gamepads = SDL_GetGamepads(&count);
 	for (int i = 0; i < count && gamepads; i++)
