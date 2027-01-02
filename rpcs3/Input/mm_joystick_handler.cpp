@@ -223,7 +223,7 @@ pad_preview_values mm_joystick_handler::get_preview_values(const std::unordered_
 {
 	pad_preview_values preview_values{};
 
-	if (buttons.size() != 10)
+	if (buttons.size() < 10)
 		return preview_values;
 
 	const auto get_key_value = [this, &data](std::string_view str) -> u16

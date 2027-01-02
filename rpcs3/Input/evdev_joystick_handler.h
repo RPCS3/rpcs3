@@ -408,6 +408,16 @@ private:
 	std::unordered_map<std::string, std::shared_ptr<evdev_joystick_handler::EvdevDevice>> m_motion_settings_added;
 	std::shared_ptr<EvdevDevice> m_dev;
 
+	// The key codes of the button strings that were last checked for the input preview, so they are only searched again when the strings change
+	struct preview_combo
+	{
+		std::set<u32> rev_axes;
+		std::set<u32> axes;
+		std::set<u32> buttons;
+	};
+	std::vector<std::string> m_preview_mapping_strings;
+	std::vector<std::vector<preview_combo>> m_preview_mapping_combos;
+
 	bool check_button_set(const std::set<u32>& indices, const u32 code);
 	bool check_button_combos(const std::vector<std::set<u32>>& combos, const u32 code);
 	bool check_button_combos(const std::array<std::vector<std::set<u32>>, 4>& combo_array, const u32 code);
