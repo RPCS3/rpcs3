@@ -2015,8 +2015,13 @@ bool VKGSRender::load_program()
 
 		// Load current program from cache
 		// The shader interpreter does not emulate the depth range; compile those programs synchronously instead
+		// The Vulkan shader interpreter does not support vertex texture fetches yet.
+		// Compile shaders that use vertex textures inline instead of falling back to
+		// the interpreter while the asynchronous compilation is pending.
+		const bool has_vertex_textures = m_ctx->program.vp_metadata.referenced_textures_mask != 0;
 		const bool allow_async = shadermode != shader_mode::recompiler &&
-			!(fragment_program.ctrl & RSX_SHADER_CONTROL_EMULATE_DEPTH_RANGE);
+			!(fragment_program.ctrl & RSX_SHADER_CONTROL_EMULATE_DEPTH_RANGE) &&
+			!(shadermode == shader_mode::async_with_interpreter && has_vertex_textures);
 
 		std::tie(m_program, m_vertex_prog, m_fragment_prog) = m_prog_buffer->get_graphics_pipeline(
 			&m_ctx->program.cache_hint,
