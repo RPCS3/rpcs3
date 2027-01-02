@@ -107,6 +107,7 @@ namespace gui
 
 			// pad settings
 			"QLabel#l_controller { color: #434343; }"
+			"QLabel#l_controller_pressed { color: #0078D7; }"
 
 			// Top menu bar (Workaround for transparent menus in Qt 6.7.3)
 			"QMenu { color: #000; background-color: #F0F0F0; alternate-background-color: #f2f2f2; }"

@@ -385,7 +385,7 @@ public:
 	bool Init() override;
 	std::vector<pad_list_entry> list_devices() override;
 	bool bindPadToDevice(std::shared_ptr<Pad> pad) override;
-	connection get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons) override;
+	connection get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons, const cfg_pad* emulation_cfg) override;
 	void get_motion_sensors(const std::string& padId, const motion_callback& callback, const motion_fail_callback& fail_callback, motion_preview_values preview_values, const std::array<AnalogSensor, 4>& sensors) override;
 	std::unordered_map<u32, std::string> get_motion_axis_list() const override;
 	void SetPadData(const std::string& padId, u8 player_id, u8 large_motor, u8 small_motor, s32 r, s32 g, s32 b, bool player_led, bool battery_led, u32 battery_led_brightness) override;
@@ -414,11 +414,15 @@ private:
 
 	void apply_input_events(const std::shared_ptr<Pad>& pad);
 
+	void init_pad_mapping(EvdevDevice& dev, Pad& pad, const cfg_pad& cfg);
+	std::shared_ptr<EvdevDevice> m_emulation_dev;
+
 	u16 get_sensor_value(const libevdev* dev, const AnalogSensor& sensor, const input_event& evt) const;
 
 protected:
 	PadHandlerBase::connection update_connection(const std::shared_ptr<PadDevice>& device) override;
 	void get_mapping(const pad_ensemble& binding) override;
+	pad_emulated_values get_emulated_values(const std::shared_ptr<PadDevice>& device, const cfg_pad& cfg) override;
 	void get_extended_info(const pad_ensemble& binding) override;
 	void apply_pad_data(const pad_ensemble& binding) override;
 	bool get_is_left_trigger(const std::shared_ptr<PadDevice>& device, u32 keyCode) override;

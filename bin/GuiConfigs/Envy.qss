@@ -483,6 +483,10 @@ QLabel#l_controller {
 	color: #8cf944;
 }
 
+QLabel#l_controller_pressed {
+	color: #f8f8f8;
+}
+
 /* Slider on Toolbar */
 QWidget#sizeSliderContainer {
 	background: transparent;

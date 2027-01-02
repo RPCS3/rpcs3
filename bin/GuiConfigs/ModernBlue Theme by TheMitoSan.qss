@@ -193,6 +193,9 @@ QListWidget::item:hover {
 QLabel#l_controller {
 	color: #fff;
 }
+QLabel#l_controller_pressed {
+	color: #849ad2;
+}
 
 /* Slider on toolbar */
 QWidget#sizeSliderContainer {

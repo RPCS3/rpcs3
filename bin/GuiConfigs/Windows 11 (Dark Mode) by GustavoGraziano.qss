@@ -1074,6 +1074,10 @@ QGroupBox#gb_l1, QGroupBox#gb_select, QGroupBox#gb_start, QGroupBox#gb_r1, QGrou
     padding: 20px 0;
 }
 
+#l_controller_pressed {
+    color: #4CC2FF;
+}
+
 
 /* PATCH MANAGER DIALOG */
 QGroupBox#gb_patch_info QGroupBox {

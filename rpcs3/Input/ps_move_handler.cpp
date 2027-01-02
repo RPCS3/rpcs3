@@ -820,18 +820,6 @@ void ps_move_handler::get_extended_info(const pad_ensemble& binding)
 	handle_external_device(binding);
 }
 
-pad_preview_values ps_move_handler::get_preview_values(const std::unordered_map<u32, u16>& data, const std::vector<std::string>& /*buttons*/)
-{
-	return {
-		std::max(::at32(data, ps_move_key_codes::L2), ::at32(data, ps_move_key_codes::t)),
-		std::max(::at32(data, ps_move_key_codes::R2), ::at32(data, ps_move_key_codes::throttle)),
-		0,
-		0,
-		0,
-		0
-	};
-}
-
 int ps_move_handler::send_output_report(ps_move_device* device)
 {
 	if (!device || !device->hidDevice)

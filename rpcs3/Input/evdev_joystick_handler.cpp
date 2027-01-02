@@ -326,7 +326,7 @@ std::shared_ptr<evdev_joystick_handler::EvdevDevice> evdev_joystick_handler::get
 	return evdev_device;
 }
 
-PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons)
+PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const std::string& padId, const pad_callback& callback, const pad_fail_callback& fail_callback, gui_call_type call_type, const std::vector<std::string>& buttons, const cfg_pad* emulation_cfg)
 {
 	if (call_type == gui_call_type::blacklist)
 		m_blacklist.clear();
@@ -371,6 +371,8 @@ PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const s
 
 	const auto data = GetButtonValues(device);
 
+	pad_emulated_values emulated_values = (callback && emulation_cfg) ? get_emulated_values(device, *emulation_cfg) : pad_emulated_values{};
+
 	const auto find_value = [&, this](std::string_view str)
 	{
 		const std::vector<pad::combo> combos = cfg_pad::get_combos(str);
@@ -408,21 +410,19 @@ PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const s
 
 	pad_preview_values preview_values{};
 
-	if (buttons.size() == 10)
+	if (buttons.size() == 8)
 	{
-		preview_values[0] = find_value(buttons[0]);                          // Left Trigger
-		preview_values[1] = find_value(buttons[1]);                          // Right Trigger
-		preview_values[2] = find_value(buttons[3]) - find_value(buttons[2]); // Left Stick X
-		preview_values[3] = find_value(buttons[5]) - find_value(buttons[4]); // Left Stick Y
-		preview_values[4] = find_value(buttons[7]) - find_value(buttons[6]); // Right Stick X
-		preview_values[5] = find_value(buttons[9]) - find_value(buttons[8]); // Right Stick Y
+		preview_values[0] = find_value(buttons[1]) - find_value(buttons[0]); // Left Stick X
+		preview_values[1] = find_value(buttons[3]) - find_value(buttons[2]); // Left Stick Y
+		preview_values[2] = find_value(buttons[5]) - find_value(buttons[4]); // Right Stick X
+		preview_values[3] = find_value(buttons[7]) - find_value(buttons[6]); // Right Stick Y
 	}
 
 	// return if nothing new has happened. ignore this to get the current state for blacklist or reset_input
 	if (call_type != gui_call_type::blacklist && call_type != gui_call_type::reset_input && !has_new_event)
 	{
 		if (callback)
-			callback({}, {}, padId, 0, std::move(preview_values), get_capabilities(padId));
+			callback({}, {}, padId, 0, std::move(preview_values), get_capabilities(padId), std::move(emulated_values));
 		return connection::no_data;
 	}
 
@@ -557,7 +557,7 @@ PadHandlerBase::connection evdev_joystick_handler::get_next_button_press(const s
 	{
 		pad_capabilities capabilities = get_capabilities(padId);
 
-		callback(std::move(pressed_buttons), std::move(pressed_sticks), padId, 0, std::move(preview_values), std::move(capabilities));
+		callback(std::move(pressed_buttons), std::move(pressed_sticks), padId, 0, std::move(preview_values), std::move(capabilities), std::move(emulated_values));
 	}
 
 	return connection::connected;
@@ -1344,38 +1344,26 @@ void evdev_joystick_handler::apply_pad_data(const pad_ensemble& binding)
 	SetRumble(evdev_device, force_large, force_small);
 }
 
-bool evdev_joystick_handler::bindPadToDevice(std::shared_ptr<Pad> pad)
+void evdev_joystick_handler::init_pad_mapping(EvdevDevice& dev, Pad& pad, const cfg_pad& cfg)
 {
-	if (!pad || pad->m_player_id >= g_cfg_input.player.size())
-		return false;
-
-	const cfg_player* player_config = g_cfg_input.player[pad->m_player_id];
-	if (!pad)
-		return false;
-
-	Init();
-
-	m_dev = std::make_shared<EvdevDevice>();
-
-	m_pad_configs[pad->m_player_id].from_string(player_config->config.to_string());
-	m_dev->config = &m_pad_configs[pad->m_player_id];
-	m_dev->player_id = pad->m_player_id;
-	cfg_pad* cfg = m_dev->config;
-	if (!cfg)
-		return false;
+	dev.all_buttons.clear();
+	pad.m_buttons.clear();
+	pad.m_pressure_intensity_button_index = -1;
+	pad.m_analog_limiter_button_index = -1;
+	pad.m_orientation_reset_button_index = -1;
 
 	// We need to register EvdevButtons due to their axis directions.
-	const auto register_evdevbutton = [this](u32 code, bool is_axis, bool is_reverse) -> u32
+	const auto register_evdevbutton = [&dev](u32 code, bool is_axis, bool is_reverse) -> u32
 	{
-		const u32 index = ::narrow<u32>(m_dev->all_buttons.size());
+		const u32 index = ::narrow<u32>(dev.all_buttons.size());
 
 		if (is_axis)
 		{
-			m_dev->all_buttons.push_back(EvdevButton{ code, is_reverse ? 1 : 0, EV_ABS });
+			dev.all_buttons.push_back(EvdevButton{ code, is_reverse ? 1 : 0, EV_ABS });
 		}
 		else
 		{
-			m_dev->all_buttons.push_back(EvdevButton{ code, -1, EV_KEY });
+			dev.all_buttons.push_back(EvdevButton{ code, -1, EV_KEY });
 		}
 
 		return index;
@@ -1416,6 +1404,179 @@ bool evdev_joystick_handler::bindPadToDevice(std::shared_ptr<Pad> pad)
 		return index_combos;
 	};
 
+	if (b_has_pressure_intensity_button)
+	{
+		pad.m_buttons.emplace_back(special_button_offset, find_buttons(cfg.pressure_intensity_button), special_button_value::pressure_intensity);
+		pad.m_pressure_intensity_button_index = static_cast<s32>(pad.m_buttons.size()) - 1;
+	}
+
+	if (b_has_analog_limiter_button)
+	{
+		pad.m_buttons.emplace_back(special_button_offset, find_buttons(cfg.analog_limiter_button), special_button_value::analog_limiter);
+		pad.m_analog_limiter_button_index = static_cast<s32>(pad.m_buttons.size()) - 1;
+	}
+
+	if (b_has_orientation)
+	{
+		pad.m_buttons.emplace_back(special_button_offset, find_buttons(cfg.orientation_reset_button), special_button_value::orientation_reset);
+		pad.m_orientation_reset_button_index = static_cast<s32>(pad.m_buttons.size()) - 1;
+	}
+
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg.triangle), CELL_PAD_CTRL_TRIANGLE);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg.circle),   CELL_PAD_CTRL_CIRCLE);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg.cross),    CELL_PAD_CTRL_CROSS);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg.square),   CELL_PAD_CTRL_SQUARE);
+
+	dev.trigger_left = find_buttons(cfg.l2);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, dev.trigger_left,         CELL_PAD_CTRL_L2);
+
+	dev.trigger_right = find_buttons(cfg.r2);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, dev.trigger_right,        CELL_PAD_CTRL_R2);
+
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg.l1),       CELL_PAD_CTRL_L1);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg.r1),       CELL_PAD_CTRL_R1);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.start),    CELL_PAD_CTRL_START);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.select),   CELL_PAD_CTRL_SELECT);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.l3),       CELL_PAD_CTRL_L3);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.r3),       CELL_PAD_CTRL_R3);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.ps),       CELL_PAD_CTRL_PS);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.up),       CELL_PAD_CTRL_UP);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.down),     CELL_PAD_CTRL_DOWN);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.left),     CELL_PAD_CTRL_LEFT);
+	pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg.right),    CELL_PAD_CTRL_RIGHT);
+
+	if (pad.m_class_type == CELL_PAD_PCLASS_TYPE_SKATEBOARD)
+	{
+		pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg.ir_nose), CELL_PAD_CTRL_PRESS_TRIANGLE);
+		pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg.ir_tail), CELL_PAD_CTRL_PRESS_CIRCLE);
+		pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg.ir_left), CELL_PAD_CTRL_PRESS_CROSS);
+		pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg.ir_right), CELL_PAD_CTRL_PRESS_SQUARE);
+		pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg.tilt_left), CELL_PAD_CTRL_PRESS_L1);
+		pad.m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg.tilt_right), CELL_PAD_CTRL_PRESS_R1);
+	}
+
+	dev.axis_left[0]  = find_buttons(cfg.ls_right);
+	dev.axis_left[1]  = find_buttons(cfg.ls_left);
+	dev.axis_left[2]  = find_buttons(cfg.ls_up);
+	dev.axis_left[3]  = find_buttons(cfg.ls_down);
+	dev.axis_right[0] = find_buttons(cfg.rs_right);
+	dev.axis_right[1] = find_buttons(cfg.rs_left);
+	dev.axis_right[2] = find_buttons(cfg.rs_up);
+	dev.axis_right[3] = find_buttons(cfg.rs_down);
+
+	pad.m_sticks[0] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_LEFT_X,  dev.axis_left[1],  dev.axis_left[0]);
+	pad.m_sticks[1] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y,  dev.axis_left[3],  dev.axis_left[2]);
+	pad.m_sticks[2] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X, dev.axis_right[1], dev.axis_right[0]);
+	pad.m_sticks[3] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_Y, dev.axis_right[3], dev.axis_right[2]);
+}
+
+pad_emulated_values evdev_joystick_handler::get_emulated_values(const std::shared_ptr<PadDevice>& device, const cfg_pad& cfg)
+{
+	const EvdevDevice* evdev_device = static_cast<const EvdevDevice*>(device.get());
+	if (!evdev_device || !evdev_device->device)
+		return {};
+
+	libevdev* dev = evdev_device->device;
+
+	if (!m_pad_for_pad_settings || m_pad_for_pad_settings->m_pad_handler != m_type)
+	{
+		m_pad_for_pad_settings = std::make_shared<Pad>(m_type, 0, 0, 0, 0);
+	}
+
+	Pad& pad = *m_pad_for_pad_settings;
+	pad.m_class_type = cfg.device_class_type.get();
+	pad.m_pressure_intensity = static_cast<u8>((255 * cfg.pressure_intensity.get()) / 100);
+
+	if (!m_emulation_dev)
+	{
+		m_emulation_dev = std::make_shared<EvdevDevice>();
+	}
+
+	EvdevDevice& emulation_dev = *m_emulation_dev;
+	emulation_dev.device = dev;
+	emulation_dev.config = const_cast<cfg_pad*>(&cfg);
+
+	init_pad_mapping(emulation_dev, pad, cfg);
+
+	emulation_dev.events_by_code.clear();
+
+	for (const EvdevButton& button : emulation_dev.all_buttons)
+	{
+		std::shared_ptr<input_event_wrapper>& wrapper = emulation_dev.events_by_code[button.code];
+		if (wrapper)
+			continue;
+
+		int val = 0;
+
+		if (button.type == EV_KEY)
+		{
+			auto key_wrapper = std::make_shared<key_event_wrapper>();
+
+			if (libevdev_fetch_event_value(dev, EV_KEY, button.code, &val) != 0)
+			{
+				key_wrapper->value = val > 0 ? 255 : 0;
+				key_wrapper->is_initialized = true;
+			}
+
+			wrapper = std::move(key_wrapper);
+			continue;
+		}
+
+		auto axis_wrapper = std::make_shared<axis_event_wrapper>();
+
+		if (libevdev_fetch_event_value(dev, EV_ABS, button.code, &val) != 0)
+		{
+			axis_wrapper->min = libevdev_get_abs_minimum(dev, button.code);
+			axis_wrapper->max = libevdev_get_abs_maximum(dev, button.code);
+			axis_wrapper->flat = libevdev_get_abs_flat(dev, button.code);
+			axis_wrapper->is_initialized = true;
+
+			axis_wrapper->is_trigger = axis_wrapper->min >= 0 && !m_positive_axis.contains(button.code);
+
+			if (axis_wrapper->is_trigger)
+			{
+				axis_wrapper->values[false] = static_cast<u16>(ScaledInput(val, axis_wrapper->min, axis_wrapper->max, axis_wrapper->flat));
+			}
+			else
+			{
+				const float fvalue = ScaledAxisInput(val, axis_wrapper->min, axis_wrapper->max, axis_wrapper->flat);
+				const bool is_negative = fvalue < 0;
+
+				axis_wrapper->values[is_negative] = static_cast<u16>(std::abs(fvalue));
+				axis_wrapper->values[!is_negative] = 0;
+			}
+		}
+
+		wrapper = std::move(axis_wrapper);
+	}
+
+	const std::shared_ptr<EvdevDevice> current_dev = std::exchange(m_dev, m_emulation_dev);
+	apply_input_events(m_pad_for_pad_settings);
+	m_dev = current_dev;
+
+	return make_emulated_values(pad);
+}
+
+bool evdev_joystick_handler::bindPadToDevice(std::shared_ptr<Pad> pad)
+{
+	if (!pad || pad->m_player_id >= g_cfg_input.player.size())
+		return false;
+
+	const cfg_player* player_config = g_cfg_input.player[pad->m_player_id];
+	if (!pad)
+		return false;
+
+	Init();
+
+	m_dev = std::make_shared<EvdevDevice>();
+
+	m_pad_configs[pad->m_player_id].from_string(player_config->config.to_string());
+	m_dev->config = &m_pad_configs[pad->m_player_id];
+	m_dev->player_id = pad->m_player_id;
+	cfg_pad* cfg = m_dev->config;
+	if (!cfg)
+		return false;
+
 	const auto find_motion_button = [&](const cfg_sensor& sensor) -> evdev_sensor
 	{
 		evdev_sensor e_sensor{};
@@ -1450,70 +1611,7 @@ bool evdev_joystick_handler::bindPadToDevice(std::shared_ptr<Pad> pad)
 		cfg->pressure_intensity
 	);
 
-	if (b_has_pressure_intensity_button)
-	{
-		pad->m_buttons.emplace_back(special_button_offset, find_buttons(cfg->pressure_intensity_button), special_button_value::pressure_intensity);
-		pad->m_pressure_intensity_button_index = static_cast<s32>(pad->m_buttons.size()) - 1;
-	}
-
-	if (b_has_analog_limiter_button)
-	{
-		pad->m_buttons.emplace_back(special_button_offset, find_buttons(cfg->analog_limiter_button), special_button_value::analog_limiter);
-		pad->m_analog_limiter_button_index = static_cast<s32>(pad->m_buttons.size()) - 1;
-	}
-
-	if (b_has_orientation)
-	{
-		pad->m_buttons.emplace_back(special_button_offset, find_buttons(cfg->orientation_reset_button), special_button_value::orientation_reset);
-		pad->m_orientation_reset_button_index = static_cast<s32>(pad->m_buttons.size()) - 1;
-	}
-
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg->triangle), CELL_PAD_CTRL_TRIANGLE);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg->circle),   CELL_PAD_CTRL_CIRCLE);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg->cross),    CELL_PAD_CTRL_CROSS);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg->square),   CELL_PAD_CTRL_SQUARE);
-
-	m_dev->trigger_left = find_buttons(cfg->l2);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, m_dev->trigger_left,         CELL_PAD_CTRL_L2);
-
-	m_dev->trigger_right = find_buttons(cfg->r2);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, m_dev->trigger_right,        CELL_PAD_CTRL_R2);
-
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg->l1),       CELL_PAD_CTRL_L1);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL2, find_buttons(cfg->r1),       CELL_PAD_CTRL_R1);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->start),    CELL_PAD_CTRL_START);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->select),   CELL_PAD_CTRL_SELECT);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->l3),       CELL_PAD_CTRL_L3);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->r3),       CELL_PAD_CTRL_R3);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->ps),       CELL_PAD_CTRL_PS);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->up),       CELL_PAD_CTRL_UP);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->down),     CELL_PAD_CTRL_DOWN);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->left),     CELL_PAD_CTRL_LEFT);
-	pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_DIGITAL1, find_buttons(cfg->right),    CELL_PAD_CTRL_RIGHT);
-
-	if (pad->m_class_type == CELL_PAD_PCLASS_TYPE_SKATEBOARD)
-	{
-		pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg->ir_nose), CELL_PAD_CTRL_PRESS_TRIANGLE);
-		pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg->ir_tail), CELL_PAD_CTRL_PRESS_CIRCLE);
-		pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg->ir_left), CELL_PAD_CTRL_PRESS_CROSS);
-		pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg->ir_right), CELL_PAD_CTRL_PRESS_SQUARE);
-		pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg->tilt_left), CELL_PAD_CTRL_PRESS_L1);
-		pad->m_buttons.emplace_back(CELL_PAD_BTN_OFFSET_PRESS_PIGGYBACK, find_buttons(cfg->tilt_right), CELL_PAD_CTRL_PRESS_R1);
-	}
-
-	m_dev->axis_left[0]  = find_buttons(cfg->ls_right);
-	m_dev->axis_left[1]  = find_buttons(cfg->ls_left);
-	m_dev->axis_left[2]  = find_buttons(cfg->ls_up);
-	m_dev->axis_left[3]  = find_buttons(cfg->ls_down);
-	m_dev->axis_right[0] = find_buttons(cfg->rs_right);
-	m_dev->axis_right[1] = find_buttons(cfg->rs_left);
-	m_dev->axis_right[2] = find_buttons(cfg->rs_up);
-	m_dev->axis_right[3] = find_buttons(cfg->rs_down);
-
-	pad->m_sticks[0] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_LEFT_X,  m_dev->axis_left[1],  m_dev->axis_left[0]);
-	pad->m_sticks[1] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y,  m_dev->axis_left[3],  m_dev->axis_left[2]);
-	pad->m_sticks[2] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X, m_dev->axis_right[1], m_dev->axis_right[0]);
-	pad->m_sticks[3] = AnalogStick(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_Y, m_dev->axis_right[3], m_dev->axis_right[2]);
+	init_pad_mapping(*m_dev, *pad, *cfg);
 
 	m_dev->axis_motion[0] = find_motion_button(cfg->motion_sensor_x);
 	m_dev->axis_motion[1] = find_motion_button(cfg->motion_sensor_y);

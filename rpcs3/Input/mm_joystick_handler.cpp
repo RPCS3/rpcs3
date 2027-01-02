@@ -223,7 +223,7 @@ pad_preview_values mm_joystick_handler::get_preview_values(const std::unordered_
 {
 	pad_preview_values preview_values{};
 
-	if (buttons.size() != 10)
+	if (buttons.size() != 8)
 		return preview_values;
 
 	const auto get_key_value = [this, &data](std::string_view str) -> u16
@@ -260,12 +260,10 @@ pad_preview_values mm_joystick_handler::get_preview_values(const std::unordered_
 
 		return value;
 	};
-	preview_values[0] = get_key_value(buttons[0]);
-	preview_values[1] = get_key_value(buttons[1]);
-	preview_values[2] = get_key_value(buttons[3]) - get_key_value(buttons[2]);
-	preview_values[3] = get_key_value(buttons[5]) - get_key_value(buttons[4]);
-	preview_values[4] = get_key_value(buttons[7]) - get_key_value(buttons[6]);
-	preview_values[5] = get_key_value(buttons[9]) - get_key_value(buttons[8]);
+	preview_values[0] = get_key_value(buttons[1]) - get_key_value(buttons[0]);
+	preview_values[1] = get_key_value(buttons[3]) - get_key_value(buttons[2]);
+	preview_values[2] = get_key_value(buttons[5]) - get_key_value(buttons[4]);
+	preview_values[3] = get_key_value(buttons[7]) - get_key_value(buttons[6]);
 
 	return preview_values;
 }

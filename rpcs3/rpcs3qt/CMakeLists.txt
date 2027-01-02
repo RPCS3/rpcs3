@@ -17,6 +17,7 @@ add_library(rpcs3_ui STATIC
     config_checker.cpp
     config_database.cpp
     content_integrity.cpp
+    controller_svg_renderer.cpp
     curl_handle.cpp
     custom_dialog.cpp
     custom_table_widget_item.cpp

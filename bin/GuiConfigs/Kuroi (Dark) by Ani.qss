@@ -269,6 +269,10 @@ QLabel#gamelist_icon_background_color {
 	color: transparent;
 }
 
+QLabel#l_controller_pressed {
+	color: #2ecc71; /* Green */
+}
+
 /* Memory Viewer */
 QLabel#memory_viewer_address_panel {
 	color: #00cbff; /* Font Color: Blue */

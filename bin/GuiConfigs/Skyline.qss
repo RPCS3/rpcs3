@@ -556,6 +556,10 @@ QLabel#l_controller {
 	color: #4343c1;
 }
 
+QLabel#l_controller_pressed {
+	color: #8500ae;
+}
+
 /* Game Icon Background */
 QLabel#gamelist_icon_background_color {
 	color: transparent;

@@ -186,6 +186,9 @@ QMenu::item:disabled {
 QLabel#l_controller {
 	color: #FFF;
 }
+QLabel#l_controller_pressed {
+	color: #0078D7;
+}
 
 /* Slider on toolbar */
 QWidget#sizeSliderContainer {
