@@ -36,7 +36,7 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 	bool use_buffer = false;
 
 	// Scale image if necessary
-	const bool scale_image = m_width > 0 && m_height > 0 && m_width != static_cast<u32>(frame->w) && m_height != static_cast<u32>(frame->h);
+	const bool scale_image = m_width > 0 && m_height > 0 && (m_width != static_cast<u32>(frame->w) || m_height != static_cast<u32>(frame->h));
 
 	// Determine image flip
 	const camera_flip flip_setting = g_cfg.io.camera_flip_option;

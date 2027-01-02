@@ -43,7 +43,7 @@ bool qt_camera_video_sink::present(const QVideoFrame& frame)
 	else
 	{
 		// Scale image if necessary
-		if (m_width > 0 && m_height > 0 && m_width != width && m_height != height)
+		if (m_width > 0 && m_height > 0 && (m_width != width || m_height != height))
 		{
 			image = image.scaled(m_width, m_height, Qt::AspectRatioMode::IgnoreAspectRatio, Qt::SmoothTransformation);
 			width = static_cast<u32>(image.width());
