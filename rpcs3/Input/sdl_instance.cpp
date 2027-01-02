@@ -37,22 +37,25 @@ void sdl_instance::pump_events()
 {
 	std::lock_guard lock(m_instance_mutex);
 
-	if (m_initialized)
+	if (!m_initialized)
 	{
-		const u64 sleep_us = std::clamp<u64>(g_cfg.io.pad_sleep.get(), 1000, 16000); // 1ms to 16ms
-
-		if ((get_system_time() - m_last_pump_us) < sleep_us)
-		{
-			return;
-		}
-
-		Emu.CallFromMainThread([this]()
-		{
-			if (!m_initialized) return;
-			SDL_PumpEvents();
-			m_last_pump_us = get_system_time();
-		}, nullptr, false);
+		return;
 	}
+
+	const u64 sleep_us = std::clamp<u64>(g_cfg.io.pad_sleep.get(), 1000, 16000); // 1ms to 16ms
+
+	if ((get_system_time() - m_last_pump_us) < sleep_us)
+	{
+		return;
+	}
+
+	Emu.CallFromMainThread([this]()
+	{
+		if (!m_initialized) return;
+		SDL_PumpEvents();
+		SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST); // Discard the events, otherwise the queue fills up. We don't need the events at the moment.
+		m_last_pump_us = get_system_time();
+	}, nullptr, false);
 }
 
 void sdl_instance::set_hint(const char* name, const char* value)
