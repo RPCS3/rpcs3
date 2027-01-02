@@ -14,6 +14,7 @@
 // Error codes
 enum sys_net_error : s32
 {
+	SYS_NET_EPERM           = 1,
 	SYS_NET_ENOENT          = 2,
 	SYS_NET_EINTR           = 4,
 	SYS_NET_EBADF           = 9,
@@ -66,6 +67,7 @@ enum lv2_socket_type : s32
 	SYS_NET_SOCK_DGRAM      = 2,
 	SYS_NET_SOCK_RAW        = 3,
 	SYS_NET_SOCK_DGRAM_P2P  = 6,
+	SYS_NET_SOCK_LINK       = 7, // Link level socket, used by libnet for ARP
 	SYS_NET_SOCK_STREAM_P2P = 10,
 };
 
@@ -119,6 +121,8 @@ enum lv2_socket_family : s32
 	SYS_NET_AF_LOCAL        = 1,
 	SYS_NET_AF_UNIX         = SYS_NET_AF_LOCAL,
 	SYS_NET_AF_INET         = 2,
+	SYS_NET_AF_ROUTE        = 17,
+	SYS_NET_AF_LINK         = 18,
 	SYS_NET_AF_INET6        = 24,
 };
 
@@ -393,7 +397,7 @@ error_code _sys_net_close_dump(ppu_thread&, s32 id, vm::ptr<s32> pflags);
 error_code _sys_net_write_dump(ppu_thread&, s32 id, vm::cptr<void> buf, s32 len, u32 unknown);
 error_code sys_net_abort(ppu_thread&, s32 type, u64 arg, s32 flags);
 error_code sys_net_infoctl(ppu_thread&, s32 cmd, vm::ptr<void> arg);
-error_code sys_net_control(ppu_thread&, u32 arg1, s32 arg2, vm::ptr<void> arg3, s32 arg4);
+error_code sys_net_control(ppu_thread&, u32 arg1, s32 cmd, vm::ptr<void> buf, s32 len);
 error_code sys_net_bnet_ioctl(ppu_thread&, s32 arg1, u32 arg2, u32 arg3);
-error_code sys_net_bnet_sysctl(ppu_thread&, u32 arg1, u32 arg2, u32 arg3, vm::ptr<void> arg4, u32 arg5, u32 arg6);
+error_code sys_net_bnet_sysctl(ppu_thread&, vm::cptr<s32> name, u32 namelen, vm::ptr<void> oldp, vm::ptr<u64> oldlenp, vm::cptr<void> newp, u32 newlen);
 error_code sys_net_eurus_post_command(ppu_thread&, s32 arg1, u32 arg2, u32 arg3);

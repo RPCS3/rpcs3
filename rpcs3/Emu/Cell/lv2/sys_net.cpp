@@ -6,6 +6,7 @@
 #include "Utilities/Thread.h"
 
 #include "sys_sync.h"
+#include "sys_event.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -56,6 +57,7 @@ void fmt_class_string<sys_net_error>::format(std::string& out, u64 arg)
 	case -x: return "-" #x;   \
 	case x:                   \
 		return #x
+				SYS_NET_ERROR_CASE(SYS_NET_EPERM);
 				SYS_NET_ERROR_CASE(SYS_NET_ENOENT);
 				SYS_NET_ERROR_CASE(SYS_NET_EINTR);
 				SYS_NET_ERROR_CASE(SYS_NET_EBADF);
@@ -111,6 +113,7 @@ void fmt_class_string<lv2_socket_type>::format(std::string& out, u64 arg)
 			case SYS_NET_SOCK_STREAM: return "STREAM";
 			case SYS_NET_SOCK_DGRAM: return "DGRAM";
 			case SYS_NET_SOCK_RAW: return "RAW";
+			case SYS_NET_SOCK_LINK: return "LINK";
 			case SYS_NET_SOCK_DGRAM_P2P: return "DGRAM-P2P";
 			case SYS_NET_SOCK_STREAM_P2P: return "STREAM-P2P";
 			}
@@ -129,6 +132,8 @@ void fmt_class_string<lv2_socket_family>::format(std::string& out, u64 arg)
 			case SYS_NET_AF_UNSPEC: return "UNSPEC";
 			case SYS_NET_AF_LOCAL: return "LOCAL";
 			case SYS_NET_AF_INET: return "INET";
+			case SYS_NET_AF_ROUTE: return "ROUTE";
+			case SYS_NET_AF_LINK: return "LINK";
 			case SYS_NET_AF_INET6: return "INET6";
 			}
 
@@ -290,7 +295,8 @@ std::function<void(void*)> lv2_socket::load(utils::serial& ar)
 		sock_lv2 = std::move(lv2_native);
 		break;
 	}
-	case SYS_NET_SOCK_RAW: sock_lv2 = make_shared<lv2_socket_raw>(ar, type); break;
+	case SYS_NET_SOCK_RAW:
+	case SYS_NET_SOCK_LINK: sock_lv2 = make_shared<lv2_socket_raw>(ar, type); break;
 	case SYS_NET_SOCK_DGRAM_P2P: sock_lv2 = make_shared<lv2_socket_p2p>(ar, type); break;
 	case SYS_NET_SOCK_STREAM_P2P: sock_lv2 = make_shared<lv2_socket_p2ps>(ar, type); break;
 	}
@@ -331,7 +337,8 @@ void lv2_socket::save(utils::serial& ar, bool save_only_this_class)
 		static_cast<lv2_socket_native*>(this)->save(ar);
 		break;
 	}
-	case SYS_NET_SOCK_RAW: static_cast<lv2_socket_raw*>(this)->save(ar); break;
+	case SYS_NET_SOCK_RAW:
+	case SYS_NET_SOCK_LINK: static_cast<lv2_socket_raw*>(this)->save(ar); break;
 	case SYS_NET_SOCK_DGRAM_P2P: static_cast<lv2_socket_p2p*>(this)->save(ar); break;
 	case SYS_NET_SOCK_STREAM_P2P: static_cast<lv2_socket_p2ps*>(this)->save(ar); break;
 	}
@@ -1135,13 +1142,23 @@ error_code sys_net_bnet_setsockopt(ppu_thread& ppu, s32 s, s32 level, s32 optnam
 		break;
 	}
 
+	// BSD also accepts a single byte for the multicast TTL and loopback options (the DHCP client of the system does this)
+	const bool is_byte_option = optlen == 1 && level == SYS_NET_IPPROTO_IP && (optname == SYS_NET_IP_MULTICAST_TTL || optname == SYS_NET_IP_MULTICAST_LOOP);
+
 	// setsockopt will succeed for any len >= expected len
-	if (optlen < sizeof(s32))
+	if (optlen < sizeof(s32) && !is_byte_option)
 	{
 		return -SYS_NET_EINVAL;
 	}
 
 	std::vector<u8> optval_copy(vm::_ptr<u8>(optval.addr()), vm::_ptr<u8>(optval.addr() + optlen));
+
+	if (is_byte_option)
+	{
+		const be_t<s32> value = static_cast<s32>(optval_copy[0]);
+		optval_copy.resize(sizeof(value));
+		std::memcpy(optval_copy.data(), &value, sizeof(value));
+	}
 
 	const auto sock = idm::check<lv2_socket>(s, [&, notify = lv2_obj::notify_all_t()](lv2_socket& sock) -> s32
 		{
@@ -1196,15 +1213,23 @@ error_code sys_net_bnet_socket(ppu_thread& ppu, lv2_socket_family family, lv2_so
 
 	sys_net.warning("sys_net_bnet_socket(family=%s, type=%s, protocol=%s)", family, type, protocol);
 
-	if (family != SYS_NET_AF_INET)
+	// AF_ROUTE sockets are opened by libnet to manage the routing table
+	if (family != SYS_NET_AF_INET && family != SYS_NET_AF_ROUTE)
 	{
 		sys_net.error("sys_net_bnet_socket(): unknown family (%d)", family);
 	}
 
-	if (type != SYS_NET_SOCK_STREAM && type != SYS_NET_SOCK_DGRAM && type != SYS_NET_SOCK_RAW && type != SYS_NET_SOCK_DGRAM_P2P && type != SYS_NET_SOCK_STREAM_P2P)
+	if (type != SYS_NET_SOCK_STREAM && type != SYS_NET_SOCK_DGRAM && type != SYS_NET_SOCK_RAW && type != SYS_NET_SOCK_LINK && type != SYS_NET_SOCK_DGRAM_P2P && type != SYS_NET_SOCK_STREAM_P2P)
 	{
 		sys_net.error("sys_net_bnet_socket(): unsupported type (%d)", type);
 		return -SYS_NET_EPROTONOSUPPORT;
+	}
+
+	// libnet opens the link level socket, which it uses for ARP, with the INET family
+	if (type == SYS_NET_SOCK_LINK && family != SYS_NET_AF_INET)
+	{
+		sys_net.error("sys_net_bnet_socket(): unsupported family of a link level socket (%s)", family);
+		return -SYS_NET_EAFNOSUPPORT;
 	}
 
 	shared_ptr<lv2_socket> sock_lv2;
@@ -1223,7 +1248,8 @@ error_code sys_net_bnet_socket(ppu_thread& ppu, lv2_socket_family family, lv2_so
 		sock_lv2 = std::move(lv2_native);
 		break;
 	}
-	case SYS_NET_SOCK_RAW: sock_lv2 = make_shared<lv2_socket_raw>(family, type, protocol); break;
+	case SYS_NET_SOCK_RAW:
+	case SYS_NET_SOCK_LINK: sock_lv2 = make_shared<lv2_socket_raw>(family, type, protocol); break;
 	case SYS_NET_SOCK_DGRAM_P2P: sock_lv2 = make_shared<lv2_socket_p2p>(family, type, protocol); break;
 	case SYS_NET_SOCK_STREAM_P2P: sock_lv2 = make_shared<lv2_socket_p2ps>(family, type, protocol); break;
 	}
@@ -1849,23 +1875,6 @@ error_code sys_net_abort(ppu_thread& ppu, s32 type, u64 arg, s32 flags)
 	return CELL_OK;
 }
 
-struct net_infoctl_cmd_6_t
-{
-	be_t<s32> sock_id;
-	be_t<u32> zero_0;
-	be_t<u32> zero_1;
-	vm::bptr<sys_net_sockinfo_t> sock_info;
-	be_t<s32> n;
-	be_t<u32> zero_2;
-};
-
-struct net_infoctl_cmd_9_t
-{
-	be_t<u32> zero;
-	vm::bptr<char> server_name;
-	// More (TODO)
-};
-
 static void net_write_sockinfo(s32 s, lv2_socket& sock, sys_net_sockinfo_t& info)
 {
 	info = {};
@@ -1905,11 +1914,64 @@ static void net_write_sockinfo(s32 s, lv2_socket& sock, sys_net_sockinfo_t& info
 	sys_net.trace("sys_net_infoctl(cmd=6): %s", info);
 }
 
+// Event queue in which libnet waits for the events of the network interface (registered with sys_net_infoctl)
+struct sys_net_if_events
+{
+	atomic_t<u32> equeue_id = 0;
+	atomic_t<u64> event_key = 0;
+
+	sys_net_if_events() = default;
+
+	sys_net_if_events(utils::serial& ar)
+	{
+		if (GET_SERIALIZATION_VERSION(lv2_net) >= 4)
+		{
+			ar(equeue_id, event_key);
+		}
+	}
+
+	void save(utils::serial& ar)
+	{
+		USING_SERIALIZATION_VERSION(lv2_net);
+
+		ar(equeue_id, event_key);
+	}
+
+	SAVESTATE_INIT_POS(56);
+};
+
 error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 {
 	ppu.state += cpu_flag::wait;
 
-	if (cmd == 6 || cmd == 9)
+	struct net_infoctl_cmd_6_t
+	{
+		be_t<s32> sock_id;
+		be_t<u32> zero_0;
+		be_t<u32> zero_1;
+		vm::bptr<sys_net_sockinfo_t> sock_info;
+		be_t<s32> n;
+		be_t<u32> zero_2;
+	};
+
+	struct net_infoctl_cmd_9_t
+	{
+		be_t<u32> zero;
+		vm::bptr<char> server_name;
+		// More (TODO)
+	};
+
+	// Registers the event queue of a network interface (command 56 unregisters it)
+	struct net_infoctl_cmd_55_t
+	{
+		be_t<u64> equeue_id;
+		be_t<u64> event_key; // Sent as the first value (data1) of each event
+		be_t<u64> ifname;
+	};
+
+	CHECK_SIZE(net_infoctl_cmd_55_t, 0x18);
+
+	if (cmd == 6 || cmd == 9 || cmd == 55 || cmd == 56)
 		sys_net.notice("sys_net_infoctl(cmd=%d, arg=*0x%x)", cmd, arg);
 	else
 		sys_net.todo("sys_net_infoctl(cmd=%d, arg=*0x%x)", cmd, arg);
@@ -1994,17 +2056,88 @@ error_code sys_net_infoctl(ppu_thread& ppu, s32 cmd, vm::ptr<void> arg)
 		std::memcpy(cmd_arg->server_name.get_ptr(), nameserver.c_str(), nameserver.size() + 1);
 		break;
 	}
+	case 55:
+	{
+		if (!arg)
+		{
+			return -SYS_NET_EINVAL;
+		}
+
+		vm::ptr<net_infoctl_cmd_55_t> cmd_arg = vm::static_ptr_cast<net_infoctl_cmd_55_t>(arg);
+
+		auto& events = g_fxo->get<sys_net_if_events>();
+		events.event_key = cmd_arg->event_key;
+		events.equeue_id = static_cast<u32>(cmd_arg->equeue_id);
+		break;
+	}
+	case 56:
+	{
+		g_fxo->get<sys_net_if_events>().equeue_id = 0;
+		break;
+	}
 	default: break;
 	}
 
 	return CELL_OK;
 }
 
-error_code sys_net_control(ppu_thread& ppu, u32 arg1, s32 arg2, vm::ptr<void> arg3, s32 arg4)
+error_code sys_net_control(ppu_thread& ppu, u32 arg1, s32 cmd, vm::ptr<void> buf, s32 len)
 {
 	ppu.state += cpu_flag::wait;
 
-	sys_net.todo("sys_net_control(0x%x, %d, *0x%x, %d)", arg1, arg2, arg3, arg4);
+	// Read the link speed and duplex of the network device
+	constexpr u32 cmd_get_link_type = 0x80020001;
+	// Set the media type (speed and duplex, 0x80 = automatic) of the network device, which renegotiates the link
+	constexpr u32 cmd_set_media = 0x81020000;
+
+	// Link speed and duplex: one bit per link type, in the order of CELL_NET_CTL_LINK_TYPE_* (0 means no link)
+	constexpr u32 link_100base_full = 0x8;
+
+	const auto send_link_up_event = [&]()
+	{
+		// Second value (data2) of an interface event: link up, data3 holds the link speed and duplex
+		constexpr u64 event_link_up = 4;
+
+		auto& events = g_fxo->get<sys_net_if_events>();
+		const u32 equeue_id = events.equeue_id;
+
+		if (!equeue_id || !is_net_connected())
+		{
+			return;
+		}
+
+		if (const auto queue = idm::get_unlocked<lv2_obj, lv2_event_queue>(equeue_id))
+		{
+			queue->send(0, events.event_key, event_link_up, link_100base_full);
+		}
+	};
+
+	switch (static_cast<u32>(cmd))
+	{
+	case cmd_get_link_type:
+	{
+		if (!buf || len != 4)
+		{
+			break;
+		}
+
+		sys_net.trace("sys_net_control(0x%x, link type, *0x%x, %d)", arg1, buf, len);
+
+		*vm::static_ptr_cast<u32>(buf) = is_net_connected() ? link_100base_full : 0;
+		return CELL_OK;
+	}
+	case cmd_set_media:
+	{
+		sys_net.notice("sys_net_control(0x%x, set media, *0x%x, %d)", arg1, buf, len);
+
+		// libnet waits for the link up event of the renegotiation before it configures the IP address
+		send_link_up_event();
+		return CELL_OK;
+	}
+	default: break;
+	}
+
+	sys_net.todo("sys_net_control(0x%x, 0x%x, *0x%x, %d)", arg1, cmd, buf, len);
 	return CELL_OK;
 }
 
@@ -2012,15 +2145,166 @@ error_code sys_net_bnet_ioctl(ppu_thread& ppu, s32 arg1, u32 arg2, u32 arg3)
 {
 	ppu.state += cpu_flag::wait;
 
+	// ioctl requests of NetBSD on interfaces
+	constexpr u32 siocsifflags = 0x80206910;
+	constexpr u32 siocgifflags = 0xc0206911;
+	constexpr u32 siocgifaddr = 0xc0206921;
+	constexpr u32 siocgifnetmask = 0xc0206925;
+	constexpr u32 siocgifmtu = 0xc020697e;
+	constexpr u32 siocsifmtu = 0x8020697f;
+	constexpr u32 siocgiflladdr = 0xc020698c; // Returns the MAC address at offset 2 of the union (the sa_data of its sockaddr)
+
+	// struct ifreq, the argument of the requests above
+	struct sys_net_ifreq
+	{
+		char ifr_name[16];
+		u8 ifr_data[16]; // ifr_flags (be_t<u16>) / ifr_mtu (be_t<s32>) / ifr_addr (sockaddr)
+	};
+
+	CHECK_SIZE(sys_net_ifreq, 0x20);
+
+	switch (arg2)
+	{
+	case siocgifaddr:
+	case siocgifnetmask:
+	case siocgifmtu:
+	case siocsifflags:
+	case siocgifflags:
+	case siocsifmtu:
+	case siocgiflladdr:
+	{
+		sys_net.trace("sys_net_bnet_ioctl(%d, 0x%x, 0x%x)", arg1, arg2, arg3);
+
+		if (!vm::check_addr(arg3, vm::page_writable, sizeof(sys_net_ifreq)))
+		{
+			return -SYS_NET_EFAULT;
+		}
+
+		sys_net_ifreq* ifr = vm::get_super_ptr<sys_net_ifreq>(arg3);
+
+		const std::string_view name(ifr->ifr_name, strnlen(ifr->ifr_name, sizeof(ifr->ifr_name)));
+
+		if (arg2 == siocgifflags && (name == "lo0" || name == "eth0"))
+		{
+			const be_t<u16> flags = static_cast<u16>(get_net_interface_flags(name));
+			std::memcpy(ifr->ifr_data, &flags, sizeof(flags));
+		}
+		else if (arg2 == siocgiflladdr && name == "eth0")
+		{
+			const std::array<u8, 6> mac = g_fxo->get<named_thread<np::np_handler>>().get_ether_addr();
+			std::memcpy(ifr->ifr_data + 2, mac.data(), mac.size());
+		}
+		else if ((arg2 == siocgifaddr || arg2 == siocgifnetmask) && (name == "lo0" || name == "eth0"))
+		{
+			const bool is_loopback = name == "lo0";
+
+			if (!is_loopback && !is_net_connected())
+			{
+				return -SYS_NET_EADDRNOTAVAIL;
+			}
+
+			auto& nph = g_fxo->get<named_thread<np::np_handler>>();
+
+			u32 address = 0;
+
+			if (arg2 == siocgifaddr)
+			{
+				address = is_loopback ? std::bit_cast<u32, be_t<u32>>(0x7f000001) : nph.get_local_ip_addr();
+			}
+			else
+			{
+				address = is_loopback ? std::bit_cast<u32, be_t<u32>>(0xff000000) : nph.get_netmask();
+			}
+
+			const sys_net_sockaddr_in sin = make_sys_net_sockaddr_in(address);
+			std::memcpy(ifr->ifr_data, &sin, sizeof(sin));
+		}
+		else if (arg2 == siocgifmtu && (name == "lo0" || name == "eth0"))
+		{
+			const be_t<s32> mtu = name == "lo0" ? 16384 : 1500;
+			std::memcpy(ifr->ifr_data, &mtu, sizeof(mtu));
+		}
+
+		// Setting the flags or the MTU is accepted without changing anything
+		return CELL_OK;
+	}
+	default: break;
+	}
+
 	sys_net.todo("sys_net_bnet_ioctl(%d, 0x%x, 0x%x)", arg1, arg2, arg3);
 	return CELL_OK;
 }
 
-error_code sys_net_bnet_sysctl(ppu_thread& ppu, u32 arg1, u32 arg2, u32 arg3, vm::ptr<void> arg4, u32 arg5, u32 arg6)
+error_code sys_net_bnet_sysctl(ppu_thread& ppu, vm::cptr<s32> name, u32 namelen, vm::ptr<void> oldp, vm::ptr<u64> oldlenp, vm::cptr<void> newp, u32 newlen)
 {
 	ppu.state += cpu_flag::wait;
 
-	sys_net.todo("sys_net_bnet_sysctl(0x%x, 0x%x, 0x%x, *0x%x, 0x%x, 0x%x)", arg1, arg2, arg3, arg4, arg5, arg6);
+	// NetBSD management information base of the routing socket
+	constexpr s32 ctl_net = 4;
+	constexpr s32 net_rt_dump = 1;
+	constexpr s32 net_rt_iflist = 4;
+
+	std::array<s32, 6> mib{};
+
+	if (name && namelen == mib.size())
+	{
+		for (usz i = 0; i < mib.size(); i++)
+		{
+			mib[i] = name[i];
+		}
+
+		const bool is_route_query = mib[0] == ctl_net && mib[1] == SYS_NET_AF_ROUTE;
+		const bool is_iflist = is_route_query && mib[4] == net_rt_iflist;
+		const bool is_route_dump = is_route_query && mib[4] == net_rt_dump && (mib[3] == 0 || mib[3] == SYS_NET_AF_INET);
+
+		// libnet calls these twice: first with oldp = null to get the required size, then with a buffer of that size
+		if (is_iflist || is_route_dump)
+		{
+			sys_net.trace("sys_net_bnet_sysctl(): mib[4]=%d (oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", mib[4], oldp, oldlenp, newp, newlen);
+
+			if (newp)
+			{
+				return -SYS_NET_EPERM;
+			}
+
+			if (!oldlenp)
+			{
+				return -SYS_NET_EFAULT;
+			}
+
+			const std::vector<u8> reply = is_iflist ? make_iflist_reply() : make_route_dump_reply();
+
+			if (!oldp)
+			{
+				*oldlenp = static_cast<u64>(reply.size());
+				return CELL_OK;
+			}
+
+			const u64 copy_size = std::min<u64>(*oldlenp, reply.size());
+			std::memcpy(oldp.get_ptr(), reply.data(), copy_size);
+			*oldlenp = copy_size;
+
+			if (copy_size < reply.size())
+			{
+				return -SYS_NET_ENOMEM;
+			}
+
+			return CELL_OK;
+		}
+
+		sys_net.todo("sys_net_bnet_sysctl(): unimplemented mib {%d, %d, %d, %d, %d, %d} (oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", mib[0], mib[1], mib[2], mib[3], mib[4], mib[5], oldp, oldlenp, newp, newlen);
+	}
+	else
+	{
+		sys_net.todo("sys_net_bnet_sysctl(name=*0x%x, namelen=%d, oldp=*0x%x, oldlenp=*0x%x, newp=*0x%x, newlen=0x%x)", name, namelen, oldp, oldlenp, newp, newlen);
+	}
+
+	// Report an empty reply, otherwise the caller allocates a buffer with an uninitialized size
+	if (oldlenp)
+	{
+		*oldlenp = 0;
+	}
+
 	return CELL_OK;
 }
 
