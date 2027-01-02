@@ -28,15 +28,19 @@ sdl_camera_video_sink::~sdl_camera_video_sink()
 
 void sdl_camera_video_sink::present(SDL_Surface* frame)
 {
+	const sink_settings settings = get_settings();
+	const u32 width = settings.width;
+	const u32 height = settings.height;
+
 	const int bytes_per_pixel = SDL_BYTESPERPIXEL(frame->format);
-	const u32 src_width_in_bytes = std::max(0, frame->w * bytes_per_pixel);
-	const u32 dst_width_in_bytes = std::max<u32>(0, m_width * bytes_per_pixel);
+	const u32 src_pitch = std::max(0, frame->pitch);
+	const u32 dst_width_in_bytes = std::max<u32>(0, width * bytes_per_pixel);
 	const u8* pixels = reinterpret_cast<const u8*>(frame->pixels);
 
 	bool use_buffer = false;
 
 	// Scale image if necessary
-	const bool scale_image = m_width > 0 && m_height > 0 && (m_width != static_cast<u32>(frame->w) || m_height != static_cast<u32>(frame->h));
+	const bool scale_image = width > 0 && height > 0 && (width != static_cast<u32>(frame->w) || height != static_cast<u32>(frame->h));
 
 	// Determine image flip
 	const camera_flip flip_setting = g_cfg.io.camera_flip_option;
@@ -46,7 +50,7 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 	{
 		flip_horizontally = !flip_horizontally;
 	}
-	if (m_mirrored) // Set by the game
+	if (settings.mirrored) // Set by the game
 	{
 		flip_horizontally = !flip_horizontally;
 	}
@@ -60,23 +64,23 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 	// Flip image if necessary
 	if (flip_horizontally || flip_vertically || scale_image)
 	{
-		m_buffer.resize(m_height * dst_width_in_bytes);
+		m_buffer.resize(height * dst_width_in_bytes);
 		use_buffer = true;
 
-		if (m_width > 0 && m_height > 0 && frame->w > 0 && frame->h > 0)
+		if (width > 0 && height > 0 && frame->w > 0 && frame->h > 0)
 		{
-			const f32 scale_x = frame->w / static_cast<f32>(m_width);
-			const f32 scale_y = frame->h / static_cast<f32>(m_height);
+			const f32 scale_x = frame->w / static_cast<f32>(width);
+			const f32 scale_y = frame->h / static_cast<f32>(height);
 
 			if (flip_horizontally && flip_vertically)
 			{
-				for (u32 y = 0; y < m_height; y++)
+				for (u32 y = 0; y < height; y++)
 				{
 					const u32 src_y = frame->h - static_cast<u32>(scale_y * y) - 1;
-					const u8* src = pixels + src_y * src_width_in_bytes;
+					const u8* src = pixels + src_y * src_pitch;
 					u8* dst = &m_buffer[y * dst_width_in_bytes];
 
-					for (u32 x = 0; x < m_width; x++)
+					for (u32 x = 0; x < width; x++)
 					{
 						const u32 src_x = frame->w - static_cast<u32>(scale_x * x) - 1;
 						std::memcpy(dst + x * bytes_per_pixel, src + src_x * bytes_per_pixel, bytes_per_pixel);
@@ -85,13 +89,13 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 			}
 			else if (flip_horizontally)
 			{
-				for (u32 y = 0; y < m_height; y++)
+				for (u32 y = 0; y < height; y++)
 				{
 					const u32 src_y = static_cast<u32>(scale_y * y);
-					const u8* src = pixels + src_y * src_width_in_bytes;
+					const u8* src = pixels + src_y * src_pitch;
 					u8* dst = &m_buffer[y * dst_width_in_bytes];
 
-					for (u32 x = 0; x < m_width; x++)
+					for (u32 x = 0; x < width; x++)
 					{
 						const u32 src_x = frame->w - static_cast<u32>(scale_x * x) - 1;
 						std::memcpy(dst + x * bytes_per_pixel, src + src_x * bytes_per_pixel, bytes_per_pixel);
@@ -100,13 +104,13 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 			}
 			else if (flip_vertically)
 			{
-				for (u32 y = 0; y < m_height; y++)
+				for (u32 y = 0; y < height; y++)
 				{
 					const u32 src_y = frame->h - static_cast<u32>(scale_y * y) - 1;
-					const u8* src = pixels + src_y * src_width_in_bytes;
+					const u8* src = pixels + src_y * src_pitch;
 					u8* dst = &m_buffer[y * dst_width_in_bytes];
 
-					for (u32 x = 0; x < m_width; x++)
+					for (u32 x = 0; x < width; x++)
 					{
 						const u32 src_x = static_cast<u32>(scale_x * x);
 						std::memcpy(dst + x * bytes_per_pixel, src + src_x * bytes_per_pixel, bytes_per_pixel);
@@ -115,13 +119,13 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 			}
 			else
 			{
-				for (u32 y = 0; y < m_height; y++)
+				for (u32 y = 0; y < height; y++)
 				{
 					const u32 src_y = static_cast<u32>(scale_y * y);
-					const u8* src = pixels + src_y * src_width_in_bytes;
+					const u8* src = pixels + src_y * src_pitch;
 					u8* dst = &m_buffer[y * dst_width_in_bytes];
 
-					for (u32 x = 0; x < m_width; x++)
+					for (u32 x = 0; x < width; x++)
 					{
 						const u32 src_x = static_cast<u32>(scale_x * x);
 						std::memcpy(dst + x * bytes_per_pixel, src + src_x * bytes_per_pixel, bytes_per_pixel);
@@ -133,7 +137,7 @@ void sdl_camera_video_sink::present(SDL_Surface* frame)
 
 	if (use_buffer)
 	{
-		camera_video_sink::present(m_width, m_height, dst_width_in_bytes, bytes_per_pixel, [src = m_buffer.data(), dst_width_in_bytes](u32 y){ return src + y * dst_width_in_bytes; });
+		camera_video_sink::present(width, height, dst_width_in_bytes, bytes_per_pixel, [src = m_buffer.data(), dst_width_in_bytes](u32 y){ return src + y * dst_width_in_bytes; });
 	}
 	else
 	{

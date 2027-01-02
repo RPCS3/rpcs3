@@ -21,6 +21,18 @@ public:
 protected:
 	u32 read_index() const;
 
+	struct sink_settings
+	{
+		bool mirrored = false;
+		s32 format = 0;
+		u32 bytesize = 0;
+		u32 width = 0;
+		u32 height = 0;
+	};
+
+	sink_settings get_settings() const;
+
+	mutable std::mutex m_settings_mutex;
 	bool m_front_facing = false;
 	bool m_mirrored = false; // Set by cellCamera
 	s32 m_format = 2; // CELL_CAMERA_RAW8, set by cellCamera
