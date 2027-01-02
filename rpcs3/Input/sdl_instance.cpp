@@ -92,27 +92,6 @@ bool sdl_instance::initialize_impl()
 
 	sdl_log.notice("Initializing SDL ...");
 
-	// Set non-dynamic hints before SDL_Init
-	set_hint(SDL_HINT_JOYSTICK_THREAD, "1");
-
-	// DS3 pressure sensitive buttons
-#ifdef _WIN32
-	set_hint(SDL_HINT_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER, "1");
-#else
-	set_hint(SDL_HINT_JOYSTICK_HIDAPI_PS3, "1");
-#endif
-
-	// Disable LG4FF driver on windows
-#if _WIN32
-	set_hint(SDL_HINT_JOYSTICK_HIDAPI_LG4FF, "0");
-#endif
-
-	if (!SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC | SDL_INIT_CAMERA))
-	{
-		sdl_log.error("Could not initialize! SDL Error: %s", SDL_GetError());
-		return false;
-	}
-
 	SDL_SetLogPriorities(SDL_LOG_PRIORITY_VERBOSE);
 	SDL_SetLogOutputFunction([](void*, int category, SDL_LogPriority priority, const char* message)
 		{
@@ -177,6 +156,27 @@ bool sdl_instance::initialize_impl()
 			}
 		},
 		nullptr);
+
+	// Set non-dynamic hints before SDL_Init
+	set_hint(SDL_HINT_JOYSTICK_THREAD, "1");
+
+	// DS3 pressure sensitive buttons
+#ifdef _WIN32
+	set_hint(SDL_HINT_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER, "1");
+#else
+	set_hint(SDL_HINT_JOYSTICK_HIDAPI_PS3, "1");
+#endif
+
+	// Disable LG4FF driver on windows
+#if _WIN32
+	set_hint(SDL_HINT_JOYSTICK_HIDAPI_LG4FF, "0");
+#endif
+
+	if (!SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC | SDL_INIT_CAMERA))
+	{
+		sdl_log.error("Could not initialize! SDL Error: %s", SDL_GetError());
+		return false;
+	}
 
 	m_initialized = true;
 	return true;
