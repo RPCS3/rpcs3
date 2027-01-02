@@ -3289,7 +3289,7 @@ void Emulator::GracefulShutdown(bool allow_autoexit, bool async_op, bool savesta
 		{
 			qt_events_aware_op(5, [&]()
 			{
-				return old_emu_id != GetEmulationIdentifier() || m_state != system_state::stopping;
+				return old_emu_id != GetEmulationIdentifier() || m_state == system_state::stopped || !m_emu_state_close_pending;
 			});
 		}
 
