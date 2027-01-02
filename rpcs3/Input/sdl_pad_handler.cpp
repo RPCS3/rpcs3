@@ -594,7 +594,7 @@ void sdl_pad_handler::SetPadData(const std::string& padId, u8 player_id, u8 larg
 		dev->config->colorB.set(b);
 	}
 
-	if ((dev->sdl.has_led || dev->sdl.has_mono_led) && !SDL_SetGamepadLED(dev->sdl.gamepad, r, g, b))
+	if ((dev->sdl.has_led || dev->sdl.has_mono_led) && !SDL_SetGamepadLED(dev->sdl.gamepad, dev->config->colorR, dev->config->colorG, dev->config->colorB))
 	{
 		sdl_log.error("Could not set LED of device %d! SDL Error: %s", player_id, SDL_GetError());
 	}
