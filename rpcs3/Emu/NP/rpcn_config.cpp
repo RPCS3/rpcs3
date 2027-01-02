@@ -28,6 +28,9 @@ void cfg_rpcn::load()
 		version.set(2);
 		save();
 	}
+
+	// The active account is missing from the list if the config was last saved by a version without multiple accounts
+	store_active_account();
 }
 
 void cfg_rpcn::save() const
@@ -75,6 +78,21 @@ std::string cfg_rpcn::get_host() const
 	return host.to_string();
 }
 
+std::string cfg_rpcn::get_host_description()
+{
+	const std::string cur_host = get_host();
+
+	for (const auto& [desc, host] : get_hosts())
+	{
+		if (host == cur_host)
+		{
+			return desc;
+		}
+	}
+
+	return "Unknown";
+}
+
 std::vector<std::pair<std::string, std::string>> cfg_rpcn::get_hosts()
 {
 	std::vector<std::pair<std::string, std::string>> vec_hosts;
@@ -100,6 +118,30 @@ std::vector<std::pair<std::string, std::string>> cfg_rpcn::get_hosts()
 	}
 
 	return vec_hosts;
+}
+
+std::vector<std::string> cfg_rpcn::get_accounts() const
+{
+	std::vector<std::string> npids;
+	const std::string cur_host = get_host();
+
+	for (account& acc : load_accounts())
+	{
+		if (acc.host == cur_host)
+		{
+			npids.push_back(std::move(acc.npid));
+		}
+	}
+
+	std::sort(npids.begin(), npids.end());
+
+	return npids;
+}
+
+bool cfg_rpcn::has_account(std::string_view npid) const
+{
+	const auto npids = get_accounts();
+	return std::find(npids.begin(), npids.end(), npid) != npids.end();
 }
 
 std::string cfg_rpcn::get_npid()
@@ -131,22 +173,54 @@ bool cfg_rpcn::get_ipv6_support() const
 
 void cfg_rpcn::set_host(std::string_view host)
 {
+	if (get_host() == host)
+	{
+		return;
+	}
+
 	this->host.from_string(host);
+	select_last_used_account();
 }
 
 void cfg_rpcn::set_npid(std::string_view npid)
 {
+	erase_account(this->npid.to_string());
 	this->npid.from_string(npid);
+	store_active_account();
 }
 
 void cfg_rpcn::set_password(std::string_view password)
 {
 	this->password.from_string(password);
+	store_active_account();
+}
+
+void cfg_rpcn::set_password(std::string_view npid, std::string_view password)
+{
+	if (this->npid.to_string() == npid)
+	{
+		set_password(password);
+		return;
+	}
+
+	const std::string cur_host = get_host();
+	auto vec_accounts = load_accounts();
+
+	for (account& acc : vec_accounts)
+	{
+		if (acc.host == cur_host && acc.npid == npid)
+		{
+			acc.password = password;
+		}
+	}
+
+	store_accounts(vec_accounts);
 }
 
 void cfg_rpcn::set_token(std::string_view token)
 {
 	this->token.from_string(token);
+	store_active_account();
 }
 
 void cfg_rpcn::set_ipv6_support(bool ipv6_support)
@@ -188,10 +262,15 @@ bool cfg_rpcn::add_host(std::string_view new_description, std::string_view new_h
 	return true;
 }
 
-bool cfg_rpcn::del_host(std::string_view del_description, std::string_view del_host)
+bool cfg_rpcn::is_official_host(std::string_view description, std::string_view host)
 {
-	// Do not delete default server
-	if (del_description == "Official RPCN Server" && del_host == "np.rpcs3.net")
+	return description == "Official RPCN Server" && host == "np.rpcs3.net";
+}
+
+bool cfg_rpcn::remove_host(std::string_view description, std::string_view host)
+{
+	// Do not remove default server
+	if (is_official_host(description, host))
 	{
 		return true;
 	}
@@ -200,15 +279,144 @@ bool cfg_rpcn::del_host(std::string_view del_description, std::string_view del_h
 
 	for (auto it = cur_hosts.begin(); it != cur_hosts.end(); it++)
 	{
-		if (it->first == del_description && it->second == del_host)
+		if (it->first == description && it->second == host)
 		{
 			cur_hosts.erase(it);
 			set_hosts(cur_hosts);
+			erase_orphan_accounts();
 			return true;
 		}
 	}
 
 	return false;
+}
+
+void cfg_rpcn::add_account(std::string_view npid, std::string_view password, std::string_view token)
+{
+	this->npid.from_string(npid);
+	this->password.from_string(password);
+	this->token.from_string(token);
+	store_active_account();
+}
+
+bool cfg_rpcn::select_account(std::string_view npid)
+{
+	const std::string cur_host = get_host();
+
+	for (const account& acc : load_accounts())
+	{
+		if (acc.host == cur_host && acc.npid == npid)
+		{
+			add_account(acc.npid, acc.password, acc.token);
+			return true;
+		}
+	}
+
+	return false;
+}
+
+void cfg_rpcn::remove_account(std::string_view npid)
+{
+	erase_account(npid);
+
+	if (this->npid.to_string() == npid)
+	{
+		select_last_used_account();
+	}
+}
+
+std::vector<cfg_rpcn::account> cfg_rpcn::load_accounts() const
+{
+	std::vector<account> vec_accounts;
+
+	for (const std::string& cur_account : fmt::split(accounts.to_string(), {"|||"}))
+	{
+		// Password and token can be empty
+		auto fields = fmt::split(cur_account, {","}, false);
+		if (fields.size() != 4 || fields[0].empty())
+		{
+			// Do not log the content, it can hold credentials
+			rpcn_log.error("Invalid account in the list of accounts");
+			continue;
+		}
+
+		vec_accounts.push_back({std::move(fields[0]), std::move(fields[1]), std::move(fields[2]), std::move(fields[3])});
+	}
+
+	return vec_accounts;
+}
+
+void cfg_rpcn::store_accounts(const std::vector<account>& vec_accounts)
+{
+	std::string final_string;
+	for (const account& acc : vec_accounts)
+	{
+		fmt::append(final_string, "%s%s,%s,%s,%s", final_string.empty() ? "" : "|||", acc.npid, acc.password, acc.token, acc.host);
+	}
+
+	accounts.from_string(final_string);
+}
+
+void cfg_rpcn::erase_account(std::string_view npid)
+{
+	const std::string cur_host = get_host();
+
+	auto vec_accounts = load_accounts();
+	std::erase_if(vec_accounts, [&](const account& acc) { return acc.host == cur_host && acc.npid == npid; });
+	store_accounts(vec_accounts);
+}
+
+void cfg_rpcn::erase_orphan_accounts()
+{
+	const auto cur_hosts = get_hosts();
+	const auto is_orphan = [&](std::string_view host)
+	{
+		return std::none_of(cur_hosts.begin(), cur_hosts.end(), [&](const auto& cur_host) { return cur_host.second == host; });
+	};
+
+	auto vec_accounts = load_accounts();
+	std::erase_if(vec_accounts, [&](const account& acc) { return is_orphan(acc.host); });
+	store_accounts(vec_accounts);
+
+	if (is_orphan(get_host()))
+	{
+		select_last_used_account();
+	}
+}
+
+void cfg_rpcn::store_active_account()
+{
+	account active{npid.to_string(), password.to_string(), token.to_string(), get_host()};
+
+	if (active.npid.empty() || active.host.empty())
+	{
+		return;
+	}
+
+	// Update the list in a single step, other threads can load the config at the same time
+	auto vec_accounts = load_accounts();
+	std::erase_if(vec_accounts, [&](const account& acc) { return acc.host == active.host && acc.npid == active.npid; });
+	vec_accounts.insert(vec_accounts.begin(), std::move(active));
+	store_accounts(vec_accounts);
+}
+
+void cfg_rpcn::select_last_used_account()
+{
+	const std::string cur_host = get_host();
+
+	for (const account& acc : load_accounts())
+	{
+		if (acc.host == cur_host)
+		{
+			add_account(acc.npid, acc.password, acc.token);
+			return;
+		}
+	}
+
+	// No account for this host
+	npid.from_string("");
+	password.from_string("");
+	token.from_string("");
 }
 
 std::optional<std::pair<std::string, u16>> parse_rpcn_host(std::string_view host)

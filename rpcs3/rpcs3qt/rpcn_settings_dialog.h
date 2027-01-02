@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPushButton>
 
 #include "Emu/NP/rpcn_client.h"
 
@@ -24,9 +25,17 @@ public:
 
 private:
 	void refresh_combobox();
+	void refresh_accounts();
+	void update_remove_server_button();
+	void change_server(const std::string& host);
 
 private:
 	QComboBox* cbx_servers = nullptr;
+	QComboBox* cbx_accounts = nullptr;
+	QPushButton* btn_remove_server = nullptr;
+	QPushButton* btn_remove_account = nullptr;
+	QPushButton* btn_edit = nullptr;
+	QPushButton* btn_test = nullptr;
 };
 
 class rpcn_add_server_dialog : public QDialog
@@ -44,7 +53,7 @@ class rpcn_ask_username_dialog : public QDialog
 {
 	Q_OBJECT
 public:
-	rpcn_ask_username_dialog(QWidget* parent, const QString& description);
+	rpcn_ask_username_dialog(QWidget* parent, const QString& description, const QString& username);
 	const std::optional<std::string>& get_username() const;
 
 private:

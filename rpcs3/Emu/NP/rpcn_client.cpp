@@ -1289,7 +1289,8 @@ namespace rpcn
 		if (reply.is_error())
 			return error_and_disconnect("Malformed reply to Login command");
 
-		rpcn_log.success("You are now logged in RPCN(%s | %s)!", npid, online_name);
+		// Log the description only, the address of a private server must not end up in shared logs
+		rpcn_log.success("You are now logged in RPCN(%s | %s) on server \"%s\"!", npid, online_name, g_cfg_rpcn.get_host_description());
 		authentified = true;
 
 		return true;
