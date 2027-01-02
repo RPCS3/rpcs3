@@ -1618,7 +1618,7 @@ void usb_device_logitech_g27::interrupt_transfer(u32 buf_size, u8* buf, u32 endp
 						const u8 t3 = buf[6] >> 4;
 						const u8 s = buf[6] & 0xf;
 						const u16 total_flat_time = logitech_g27_loops_to_ms(t1 + t2, !m_fixed_loop);
-						const u16 total_slope_time = (((l1 - l2) * logitech_g27_loops_to_ms(t3, !m_fixed_loop)) / s) * 2;
+						const u16 total_slope_time = s == 0 ? 0 : ((((l1 - l2) * logitech_g27_loops_to_ms(t3, !m_fixed_loop)) / s) * 2);
 						if (total_flat_time > total_slope_time)
 						{
 							new_effect.type = SDL_HAPTIC_SQUARE;
