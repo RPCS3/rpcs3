@@ -18,7 +18,8 @@ bool camera_video_sink::present(u32 src_width, u32 src_height, u32 src_pitch, u3
 {
 	ensure(!!src_line_ptr);
 
-	const u64 new_size = m_bytesize;
+	const sink_settings settings = get_settings();
+	const u64 new_size = settings.bytesize;
 	image_buffer& image_buffer = m_image_buffer[m_write_index];
 
 	// Reset buffer if necessary
@@ -31,8 +32,8 @@ bool camera_video_sink::present(u32 src_width, u32 src_height, u32 src_pitch, u3
 	if (image_buffer.data.empty() && new_size > 0)
 	{
 		image_buffer.data.resize(new_size);
-		image_buffer.width = m_width;
-		image_buffer.height = m_height;
+		image_buffer.width = settings.width;
+		image_buffer.height = settings.height;
 	}
 
 	if (!image_buffer.data.empty() && src_width && src_height)
@@ -44,7 +45,7 @@ bool camera_video_sink::present(u32 src_width, u32 src_height, u32 src_pitch, u3
 		const u32 width = std::min<u32>(image_buffer.width, src_width);
 		const u32 height = std::min<u32>(image_buffer.height, src_height);
 
-		switch (m_format)
+		switch (settings.format)
 		{
 		case CELL_CAMERA_RAW8: // The game seems to expect BGGR
 		{
@@ -115,10 +116,10 @@ bool camera_video_sink::present(u32 src_width, u32 src_height, u32 src_pitch, u3
 			constexpr s32 yuv_bytes_per_pixel = 2;
 			const s32 yuv_pitch = image_buffer.width * yuv_bytes_per_pixel;
 
-			const s32 y0_offset = (m_format == CELL_CAMERA_Y0_U_Y1_V) ? 0 : 3;
-			const s32 u_offset  = (m_format == CELL_CAMERA_Y0_U_Y1_V) ? 1 : 2;
-			const s32 y1_offset = (m_format == CELL_CAMERA_Y0_U_Y1_V) ? 2 : 1;
-			const s32 v_offset  = (m_format == CELL_CAMERA_Y0_U_Y1_V) ? 3 : 0;
+			const s32 y0_offset = (settings.format == CELL_CAMERA_Y0_U_Y1_V) ? 0 : 3;
+			const s32 u_offset  = (settings.format == CELL_CAMERA_Y0_U_Y1_V) ? 1 : 2;
+			const s32 y1_offset = (settings.format == CELL_CAMERA_Y0_U_Y1_V) ? 2 : 1;
+			const s32 v_offset  = (settings.format == CELL_CAMERA_Y0_U_Y1_V) ? 3 : 0;
 
 			for (u32 y = 0; y < height; y++)
 			{
@@ -171,7 +172,7 @@ bool camera_video_sink::present(u32 src_width, u32 src_height, u32 src_pitch, u3
 	}
 
 	camera_log.trace("Wrote image to video surface. index=%d, m_frame_number=%d, width=%d, height=%d, bytesize=%d",
-		m_write_index, m_frame_number.load(), m_width, m_height, m_bytesize);
+		m_write_index, m_frame_number.load(), settings.width, settings.height, settings.bytesize);
 
 	// Toggle write/read index
 	std::lock_guard lock(m_mutex);
@@ -185,6 +186,7 @@ void camera_video_sink::set_format(s32 format, u32 bytesize)
 {
 	camera_log.notice("Setting format: format=%d, bytesize=%d", format, bytesize);
 
+	std::lock_guard lock(m_settings_mutex);
 	m_format = format;
 	m_bytesize = bytesize;
 }
@@ -193,6 +195,7 @@ void camera_video_sink::set_resolution(u32 width, u32 height)
 {
 	camera_log.notice("Setting resolution: width=%d, height=%d", width, height);
 
+	std::lock_guard lock(m_settings_mutex);
 	m_width = width;
 	m_height = height;
 }
@@ -201,7 +204,22 @@ void camera_video_sink::set_mirrored(bool mirrored)
 {
 	camera_log.notice("Setting mirrored: mirrored=%d", mirrored);
 
+	std::lock_guard lock(m_settings_mutex);
 	m_mirrored = mirrored;
+}
+
+camera_video_sink::sink_settings camera_video_sink::get_settings() const
+{
+	std::lock_guard lock(m_settings_mutex);
+
+	return sink_settings
+	{
+		.mirrored = m_mirrored,
+		.format = m_format,
+		.bytesize = m_bytesize,
+		.width = m_width,
+		.height = m_height
+	};
 }
 
 u64 camera_video_sink::frame_number() const

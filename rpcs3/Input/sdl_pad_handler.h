@@ -37,6 +37,7 @@ public:
 		SDL_GamepadType type = SDL_GamepadType::SDL_GAMEPAD_TYPE_UNKNOWN;
 		SDL_GamepadType real_type = SDL_GamepadType::SDL_GAMEPAD_TYPE_UNKNOWN;
 		SDL_GUID guid {};
+		SDL_PowerState power_state = SDL_PowerState::SDL_POWERSTATE_UNKNOWN;
 		int power_level = 0;
 		int last_power_level = 0;
 

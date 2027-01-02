@@ -308,7 +308,7 @@ SDLDevice::sdl_info sdl_pad_handler::get_sdl_info(SDL_JoystickID id)
 		else
 		{
 			info.data_rate_gyro = SDL_GetGamepadSensorDataRate(info.gamepad, SDL_SENSOR_GYRO);
-			sdl_log.notice("Gyro sensor data rate of device %d = %.2f/s", id, info.data_rate_accel);
+			sdl_log.notice("Gyro sensor data rate of device %d = %.2f/s", id, info.data_rate_gyro);
 		}
 	}
 
@@ -389,6 +389,8 @@ void sdl_pad_handler::enumerate_devices()
 {
 	if (!m_is_init)
 		return;
+
+	SDL_UpdateGamepads();
 
 	int count = 0;
 	SDL_JoystickID* gamepads = SDL_GetGamepads(&count);
@@ -505,14 +507,7 @@ PadHandlerBase::connection sdl_pad_handler::update_connection(const std::shared_
 		{
 			if (SDL_GamepadConnected(dev->sdl.gamepad))
 			{
-				if (SDL_HasEvents(SDL_EventType::SDL_EVENT_GAMEPAD_AXIS_MOTION, SDL_EventType::SDL_EVENT_GAMEPAD_BUTTON_UP) ||
-					SDL_HasEvents(SDL_EventType::SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN, SDL_EventType::SDL_EVENT_GAMEPAD_SENSOR_UPDATE) ||
-					SDL_HasEvent(SDL_EventType::SDL_EVENT_JOYSTICK_BATTERY_UPDATED))
-				{
-					return connection::connected;
-				}
-
-				return connection::no_data;
+				return connection::connected;
 			}
 
 			SDL_CloseGamepad(dev->sdl.gamepad);
@@ -549,6 +544,10 @@ PadHandlerBase::connection sdl_pad_handler::update_connection(const std::shared_
 				if (SDLDevice::sdl_info info = get_sdl_info(gamepads[i]); info.gamepad)
 				{
 					dev->sdl = std::move(info);
+
+					// Restore the LED state of the reconnected device
+					dev->led_needs_update = true;
+					dev->update_player_leds = true;
 				}
 				break;
 			}
@@ -590,7 +589,7 @@ void sdl_pad_handler::SetPadData(const std::string& padId, u8 player_id, u8 larg
 		dev->config->colorB.set(b);
 	}
 
-	if ((dev->sdl.has_led || dev->sdl.has_mono_led) && !SDL_SetGamepadLED(dev->sdl.gamepad, r, g, b))
+	if ((dev->sdl.has_led || dev->sdl.has_mono_led) && !SDL_SetGamepadLED(dev->sdl.gamepad, dev->config->colorR, dev->config->colorG, dev->config->colorB))
 	{
 		sdl_log.error("Could not set LED of device %d! SDL Error: %s", player_id, SDL_GetError());
 	}
@@ -648,8 +647,8 @@ void sdl_pad_handler::get_extended_info(const pad_ensemble& binding)
 
 	if (dev->sdl.gamepad)
 	{
-		const SDL_PowerState power_state = SDL_GetGamepadPowerInfo(dev->sdl.gamepad, &dev->sdl.power_level);
-		switch (power_state)
+		dev->sdl.power_state = SDL_GetGamepadPowerInfo(dev->sdl.gamepad, &dev->sdl.power_level);
+		switch (dev->sdl.power_state)
 		{
 		case SDL_PowerState::SDL_POWERSTATE_ON_BATTERY:
 			pad->m_battery_level = std::clamp(dev->sdl.power_level, 0, 100);
@@ -814,11 +813,12 @@ void sdl_pad_handler::apply_pad_data(const pad_ensemble& binding)
 		// Blink LED when battery is low
 		if (cfg->led_low_battery_blink)
 		{
-			const bool low_battery = pad->m_battery_level <= 20;
+			const bool low_battery = dev->sdl.power_state == SDL_PowerState::SDL_POWERSTATE_ON_BATTERY && dev->sdl.power_level >= 0 && dev->sdl.power_level <= 20;
 
 			if (dev->led_is_blinking && !low_battery)
 			{
 				dev->led_is_blinking = false;
+				dev->led_is_on = true;
 				dev->led_needs_update = true;
 			}
 			else if (!dev->led_is_blinking && low_battery)

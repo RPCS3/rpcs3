@@ -42,10 +42,12 @@ bool qt_camera_video_sink::present(const QVideoFrame& frame)
 	}
 	else
 	{
+		const sink_settings settings = get_settings();
+
 		// Scale image if necessary
-		if (m_width > 0 && m_height > 0 && m_width != width && m_height != height)
+		if (settings.width > 0 && settings.height > 0 && (settings.width != width || settings.height != height))
 		{
-			image = image.scaled(m_width, m_height, Qt::AspectRatioMode::IgnoreAspectRatio, Qt::SmoothTransformation);
+			image = image.scaled(settings.width, settings.height, Qt::AspectRatioMode::IgnoreAspectRatio, Qt::SmoothTransformation);
 			width = static_cast<u32>(image.width());
 			height = static_cast<u32>(image.height());
 		}
@@ -58,7 +60,7 @@ bool qt_camera_video_sink::present(const QVideoFrame& frame)
 		{
 			flip_horizontally = !flip_horizontally;
 		}
-		if (m_mirrored) // Set by the game
+		if (settings.mirrored) // Set by the game
 		{
 			flip_horizontally = !flip_horizontally;
 		}
